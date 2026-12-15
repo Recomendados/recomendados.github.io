@@ -105,7 +105,7 @@ async function loadFirebase() {
   const [a, au, fs] = await Promise.all([import(FB + 'firebase-app.js'), import(FB + 'firebase-auth.js'), import(FB + 'firebase-firestore.js')]);
   F = { ...a, ...au, ...fs };
   const app = F.initializeApp(CONFIG.firebase);
-  auth = F.getAuth(app);
+  auth = F.getAuth(app); auth.languageCode = 'es';
   try { db = F.initializeFirestore(app, { localCache: F.persistentLocalCache({ tabManager: F.persistentMultipleTabManager() }) }) } catch (e) { db = F.getFirestore(app) }
 }
 const D = (...p) => F.doc(db, ...p);
@@ -123,9 +123,22 @@ async function run(fn, ok) {
 /* ---------- pantallas de acceso ---------- */
 const gate = html => { $('#gate').innerHTML = `<div class="box">${html}</div>`; $('#gate').hidden = false; $('#app').hidden = true };
 const GLOGO = '<svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.1H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.6-.4-3.9z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.1H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.6-.4-3.9z"/></svg>';
-function showLogin(err) {
-  gate(`<h2>Entra para empezar</h2><p class="mut">Usa tu cuenta de Google. Solo sirve para saber quién eres: tus listas se guardan a tu nombre.</p>
-  <button class="gbtn" data-act="login">${GLOGO} Entrar con Google</button>${err ? `<p class="err">${esc(err)}</p>` : ''}`);
+function showLogin(msg, mode = 'in', email = '', ok = false) {
+  gate(`<h2>Entra para empezar</h2><p class="mut">Con tu cuenta de Google o con cualquier email. Solo sirve para saber quién eres: tus listas se guardan a tu nombre.</p>
+  <button class="gbtn" data-act="login">${GLOGO} Entrar con Google</button>
+  <p class="mut small">o con email y contraseña</p>
+  <form data-form="email" data-mode="${mode}"><label>Email<input name="email" type="email" autocomplete="email" required value="${esc(email)}"></label>
+  <label>Contraseña${mode === 'up' ? ' (mínimo 6 caracteres)' : ''}<input name="pass" type="password" minlength="6" autocomplete="${mode === 'up' ? 'new-password' : 'current-password'}" required></label>
+  <button class="pri wide" type="submit">${mode === 'up' ? 'Crear cuenta' : 'Entrar'}</button></form>
+  <div class="acts" style="justify-content:center"><button class="ghost sm" data-act="mode" data-v="${mode === 'up' ? 'in' : 'up'}">${mode === 'up' ? 'Ya tengo cuenta' : 'Crear cuenta nueva'}</button>${mode === 'up' ? '' : '<button class="ghost sm" data-act="reset">He olvidado la contraseña</button>'}</div>
+  ${msg ? `<p class="${ok ? 'linked' : 'err'}">${esc(msg)}</p>` : ''}`);
+}
+const AUTH_ERR = { 'auth/invalid-credential': 'Email o contraseña incorrectos.', 'auth/wrong-password': 'Email o contraseña incorrectos.', 'auth/user-not-found': 'Email o contraseña incorrectos.', 'auth/invalid-login-credentials': 'Email o contraseña incorrectos.', 'auth/email-already-in-use': 'Ya hay una cuenta con ese email. Pulsa «Ya tengo cuenta».', 'auth/weak-password': 'La contraseña debe tener al menos 6 caracteres.', 'auth/invalid-email': 'Ese email no es válido.', 'auth/too-many-requests': 'Demasiados intentos. Espera un poco y vuelve a probar.', 'auth/network-request-failed': 'Sin conexión. Revisa internet.' };
+async function emailAuth(f) {
+  const d = new FormData(f), email = String(d.get('email') || '').trim(), pass = String(d.get('pass') || ''), mode = f.dataset.mode;
+  const b = f.querySelector('[type=submit]'); b.disabled = true; b.textContent = mode === 'up' ? 'Creando cuenta…' : 'Entrando…';
+  try { mode === 'up' ? await F.createUserWithEmailAndPassword(auth, email, pass) : await F.signInWithEmailAndPassword(auth, email, pass) }
+  catch (e) { showLogin(AUTH_ERR[e?.code] || 'No se pudo entrar (' + (e?.code || 'error') + ').', mode, email) }
 }
 function showJoin(err) {
   let code = ''; try { code = new URLSearchParams(location.search).get('c') || localStorage.getItem('rec.code') || '' } catch (e) { }
@@ -387,6 +400,13 @@ async function keepEnv(id, dest) {
 const A = {
   login: async () => { try { await F.signInWithPopup(auth, new F.GoogleAuthProvider()) } catch (e) { if (e?.code === 'auth/popup-blocked' || e?.code === 'auth/operation-not-supported-in-this-environment') F.signInWithRedirect(auth, new F.GoogleAuthProvider()); else if (e?.code !== 'auth/popup-closed-by-user' && e?.code !== 'auth/cancelled-popup-request') showLogin('No se pudo entrar: ' + (e?.code || 'error')) } },
   logout: async () => { closeSheet(); await F.signOut(auth) },
+  mode: b => { const em = $('form[data-form=email]')?.elements.email.value || ''; showLogin('', b.dataset.v, em) },
+  reset: async () => {
+    const em = ($('form[data-form=email]')?.elements.email.value || '').trim();
+    if (!em) { showLogin('Escribe tu email arriba y vuelve a pulsar «He olvidado la contraseña».'); return }
+    try { await F.sendPasswordResetEmail(auth, em); showLogin('Si hay una cuenta con ese email, te hemos enviado un enlace para crear una contraseña nueva. Mira también en spam.', 'in', em, true) }
+    catch (e) { showLogin(AUTH_ERR[e?.code] || 'No se pudo enviar el email.', 'in', em) }
+  },
   open: b => openItem(b.dataset.ctx, b.dataset.id),
   kind: b => { S.kind = b.dataset.v; savePrefs(); render() },
   box: b => { S.box = b.dataset.v; render() },
@@ -416,7 +436,7 @@ const A = {
   }
 };
 document.addEventListener('click', e => { if (e.target.id === 'sheet') { closeSheet(); return } const b = e.target.closest('[data-act]'); if (b && A[b.dataset.act]) { e.preventDefault(); A[b.dataset.act](b) } });
-document.addEventListener('submit', e => { const f = e.target.closest('form[data-form]'); if (!f) return; e.preventDefault(); ({ item: saveItem, send: sendItem, name: saveName, join })[f.dataset.form]?.(f) });
+document.addEventListener('submit', e => { const f = e.target.closest('form[data-form]'); if (!f) return; e.preventDefault(); ({ item: saveItem, send: sendItem, name: saveName, join, email: emailAuth })[f.dataset.form]?.(f) });
 document.addEventListener('change', e => {
   const t = e.target;
   if (t.id === 'status') { S.status = t.value; savePrefs(); render() }
