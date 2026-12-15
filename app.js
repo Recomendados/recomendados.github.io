@@ -11,9 +11,9 @@ const ICON = { libro: '<path d="M3 5h6a3 3 0 0 1 3 3v12a2 2 0 0 0-2-2H3z"/><path
 const TABS = ['mi-lista', 'familia', 'recibidas', 'descubrir'];
 const WEEK = 7 * 864e5;
 
-const S = { tab: 'mi-lista', kind: 'todo', status: 'pendiente', q: '', box: 'in', mine: [], fam: [], inbox: [], sent: [], mem: {}, fichas: {}, sugg: [], uid: null, member: null, busyK: new Set(), lerr: {}, sheet: '', cur: null, form: null, loaded: false };
-try { const p = JSON.parse(localStorage.getItem('rec.prefs') || '{}'); if (p.kind) S.kind = p.kind; if (p.status) S.status = p.status } catch (e) { }
-const savePrefs = () => { try { localStorage.setItem('rec.prefs', JSON.stringify({ kind: S.kind, status: S.status })) } catch (e) { } };
+const S = { tab: 'mi-lista', kind: 'todo', status: 'todos', q: '', box: 'in', mine: [], fam: [], inbox: [], sent: [], mem: {}, fichas: {}, sugg: [], uid: null, member: null, busyK: new Set(), lerr: {}, sheet: '', cur: null, form: null, loaded: false };
+try { const p = JSON.parse(localStorage.getItem('rec.prefs2') || '{}'); if (p.kind) S.kind = p.kind; if (p.status) S.status = p.status } catch (e) { }
+const savePrefs = () => { try { localStorage.setItem('rec.prefs2', JSON.stringify({ kind: S.kind, status: S.status })) } catch (e) { } };
 
 /* ---------- utilidades ---------- */
 const hash = s => { let h = 7; for (const c of String(s)) h = (h * 31 + c.charCodeAt(0)) | 0; return Math.abs(h) };
@@ -34,10 +34,8 @@ function ago(ms) { if (!ms) return ''; const d = new Date(ms), t = new Date(); c
 function toast(m) { const t = $('#toast'); t.textContent = m; clearTimeout(S.tt); S.tt = setTimeout(() => t.textContent = '', 2600) }
 function note(m) { $('#note').textContent = m }
 function coverHTML(it) {
-  const p = posterOf(it);
-  if (p) return `<span class="cv"><img src="${esc(p)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()"></span>`;
-  const [b, f] = PAL[hash(it.title || '') % PAL.length];
-  return `<span class="cv gen" style="--b:${b};--f:${f}">${svg(it.kind)}<span style="display:grid;gap:6px"><b>${esc(it.title)}</b>${it.creator ? `<i>${esc(it.creator)}</i>` : ''}</span></span>`;
+  const p = posterOf(it), [b, f] = PAL[hash(it.title || '') % PAL.length];
+  return `<span class="cv gen" style="--b:${b};--f:${f}">${svg(it.kind)}<span style="display:grid;gap:6px"><b>${esc(it.title)}</b>${it.creator ? `<i>${esc(it.creator)}</i>` : ''}</span>${p ? `<img class="poster" src="${esc(p)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : ''}</span>`;
 }
 
 /* ---------- fuentes externas ---------- */
@@ -187,7 +185,8 @@ async function join(f) {
 }
 
 /* ---------- vistas ---------- */
-function filt(arr, ctx) { return arr.filter(it => (S.kind === 'todo' || it.kind === S.kind) && match(it) && (S.status === 'todos' || ((S.status === 'visto') === (ctx === 'fam' ? (it.seenBy || []).includes(S.uid) : it.status === 'terminado')))).sort((a, b) => (b.created || 0) - (a.created || 0)) }
+function filt(arr, ctx) { return arr.filter(it => (S.kind === 'todo' || it.kind === S.kind) && match(it) && (S.status === 'todos' || ((S.status === 'visto') === (ctx === 'fam' ? (it.seenBy || []).includes(S.uid) : it.status === 'terminado')))).sort((a, b) => isDone(a, ctx) - isDone(b, ctx) || (b.created || 0) - (a.created || 0)) }
+const isDone = (it, ctx) => ctx === 'fam' ? (it.seenBy || []).includes(S.uid) : it.status === 'terminado';
 function rtLine(it) {
   const f = fichaOf(it), a = avg(f), p = [];
   if (f?.imdb) p.push('IMDb ' + f.imdb); if (f?.gb) p.push('Google ' + f.gb); else if (f?.ol) p.push('OL ' + Number(f.ol).toFixed(1));
@@ -244,8 +243,28 @@ function render() {
 }
 
 /* ---------- hojas ---------- */
-function openSheet(html, kind, keep) { const sh = $('.sh'), y = sh.scrollTop; S.sheet = kind || ''; $('#shb').innerHTML = html; $('#sheet').hidden = false; document.body.classList.add('lock'); sh.scrollTop = keep ? y : 0; if (!keep) sh.focus({ preventScroll: true }) }
-function closeSheet() { $('#sheet').hidden = true; $('#shb').innerHTML = ''; S.sheet = ''; document.body.classList.remove('lock'); S.form = null }
+function openSheet(html, kind, keep) {
+  const sh = $('.sh'), y = sh.scrollTop, wasOpen = !$('#sheet').hidden;
+  if (!wasOpen && !S.hist) { try { history.pushState({ sheet: 1 }, ''); S.hist = true } catch (e) { } }
+  if (!keep) S.dirty = false;
+  S.sheet = kind || ''; $('#shb').innerHTML = html; $('#sheet').hidden = false; document.body.classList.add('lock');
+  sh.scrollTop = keep ? y : 0; if (!keep) sh.focus({ preventScroll: true });
+}
+function hideSheet() { $('#sheet').hidden = true; $('#shb').innerHTML = ''; S.sheet = ''; S.dirty = false; document.body.classList.remove('lock'); S.form = null }
+function closeSheet() { const h = S.hist; hideSheet(); if (h) { S.hist = false; S.popping = true; history.back() } }
+function askDiscard() {
+  if ($('#discard')) return;
+  const d = document.createElement('div'); d.id = 'discard'; d.className = 'confirm';
+  d.innerHTML = '<p>Tienes cambios sin guardar.</p><div class="acts"><button class="sm danger" data-act="discardok">Descartar</button><button class="pri sm" data-act="keepedit">Seguir editando</button></div>';
+  $('#shb').prepend(d); $('.sh').scrollTop = 0;
+}
+function requestClose() { if (S.dirty) askDiscard(); else closeSheet() }
+addEventListener('popstate', () => {
+  if (S.popping) { S.popping = false; return }
+  if ($('#sheet').hidden) return;
+  if (S.dirty) { try { history.pushState({ sheet: 1 }, ''); S.hist = true } catch (e) { } askDiscard(); return }
+  S.hist = false; hideSheet();
+});
 const refreshDetail = () => { if (S.sheet === 'item' && S.cur) openItem(S.cur.ctx, S.cur.id, true) };
 const srcOf = ctx => ({ mine: S.mine, fam: S.fam, inbox: S.inbox, sent: S.sent, sugg: S.sugg.map((x, i) => ({ ...x, id: String(i) })) }[ctx] || []);
 function links(it) {
@@ -267,26 +286,27 @@ function infoHTML(it) {
     plat = `<div class="plat"><h4>Dónde verla en España</h4>${(f.plataformas || []).length ? order.filter(([k]) => g[k]).map(([k, l]) => `<p><span class="mut">${l}:</span> ${g[k].map(p => `<span class="logo">${p.logo ? `<img src="${esc(img(p.logo, 'w92'))}" alt="" onerror="this.remove()">` : ''}${esc(p.n)}</span>`).join('')}</p>`).join('') : '<p class="mut">Ahora mismo no está en ninguna plataforma de streaming en España.</p>'}<p class="mut small">Datos de JustWatch${f.jw ? ` · <a href="${esc(f.jw)}" target="_blank" rel="noopener">ver en JustWatch</a>` : ''}</p></div>`;
   }
   const state = busy ? '<p class="mut">Buscando datos…</p>' : S.lerr[key] ? `<p class="err">${esc(S.lerr[key])}</p>` : f?.act && !f.ref ? '<p class="mut">No encontré este título en la base de datos. Usa «Editar» para elegir el correcto.</p>' : '';
-  return `<div class="info"><div class="scores">${notas}</div>${f?.sinopsis ? `<p class="syn">${esc(f.sinopsis)}</p>` : ''}${plat}${state}
+  return `<div class="info"><div class="scores">${notas}</div>${f?.sinopsis ? `<p class="syn${S.synOpen ? ' open' : ''}">${esc(f.sinopsis)}</p>${f.sinopsis.length > 220 && !S.synOpen ? '<button class="ghost sm" data-act="synmore" style="justify-self:start">Ver más</button>' : ''}` : ''}${plat}${state}
    <p class="mut small">${f?.act ? 'Actualizado ' + esc(ago(f.act)) : ''} ${busy ? '' : `<button class="ghost sm" data-act="lookup">${f?.act ? 'Actualizar' : 'Buscar datos'}</button>`}</p></div>`;
 }
 function openItem(ctx, id, keep) {
   const it = srcOf(ctx).find(x => x.id === id); if (!it) { closeSheet(); return }
+  if (!keep) S.synOpen = false;
   S.cur = { ctx, id, it }; const k = K[it.kind] || K.peli, lib = it.kind === 'libro', f = fichaOf(it);
   const line = [it.by && ctx !== 'inbox' && ctx !== 'sent' ? 'Recomendado por ' + it.by : '', ctx === 'fam' && it.addedBy ? 'Añadido por ' + who(it.addedBy) : '', ctx === 'inbox' ? 'Te lo envió ' + who(it.from) : '', ctx === 'sent' ? 'Enviado a ' + who(it.to) : ''].filter(Boolean).join(' · ');
   const stars = (act, cur) => `<div class="rate" role="group" aria-label="Tu nota">${[1, 2, 3, 4, 5].map(n => `<button data-act="${act}" data-v="${n}" aria-pressed="${cur >= n}" aria-label="${n} de 5">★</button>`).join('')}</div>`;
-  let c = '';
-  if (ctx === 'mine') c = `<div class="seg">${ST.map((s, i) => `<button data-act="status" data-v="${s}" aria-pressed="${(it.status || 'pendiente') === s}">${k.s[i]}</button>`).join('')}</div>${stars('rate', it.rating || 0)}
+  let c = '', top = '';
+  if (ctx === 'mine') top = `<div class="seg">${ST.map((s, i) => `<button data-act="status" data-v="${s}" aria-pressed="${(it.status || 'pendiente') === s}">${k.s[i]}</button>`).join('')}</div>${stars('rate', it.rating || 0)}`, c = `
     <div class="acts"><button class="pri" data-act="send">Enviar a…</button><button data-act="copyfam">Añadir a Familia</button><button data-act="edit">Editar</button><button class="ghost danger" data-act="del">Borrar</button></div>`;
   if (ctx === 'fam') {
     const seen = it.seenBy || [], me = seen.includes(S.uid);
-    c = `${stars('vote', f?.votos?.[S.uid] || 0)}<button class="wide ${me ? 'ok' : ''}" data-act="seen">${me ? '✓ ' + (lib ? 'Lo he leído' : 'Lo he visto') : (lib ? 'Marcar como leído' : 'Marcar como visto')}</button>${seen.length ? `<p class="mut">${lib ? 'Leído' : 'Visto'} por: ${esc(seen.map(who).join(', '))}</p>` : ''}
+    top = `${stars('vote', f?.votos?.[S.uid] || 0)}<button class="wide ${me ? 'ok' : ''}" data-act="seen">${me ? '✓ ' + (lib ? 'Lo he leído' : 'Lo he visto') : (lib ? 'Marcar como leído' : 'Marcar como visto')}</button>${seen.length ? `<p class="mut">${lib ? 'Leído' : 'Visto'} por: ${esc(seen.map(who).join(', '))}</p>` : ''}`; c = `
     <div class="acts"><button class="pri" data-act="send">Enviar a…</button><button data-act="copymine">Guardar en mi lista</button><button data-act="edit">Editar</button><button class="ghost danger" data-act="del">Borrar</button></div>`;
   }
   if (ctx === 'inbox') c = it.state === 'nueva' ? `<div class="acts"><button class="pri" data-act="keep" data-id="${esc(id)}">Guardar en mi lista</button><button data-act="tofam" data-id="${esc(id)}">Añadir a Familia</button><button class="ghost" data-act="discard" data-id="${esc(id)}">Descartar</button></div>` : `<p class="mut">${it.state === 'guardada' ? 'Ya la guardaste.' : 'La descartaste.'}</p>`;
   if (ctx === 'sugg') c = `<div class="acts"><button class="pri" data-act="savesugg">Guardar en mi lista</button><button data-act="suggfam">Añadir a Familia</button></div>`;
   openSheet(`<div class="det">${coverHTML(it)}<div><span class="kind">${k.n}${(it.year || f?.year) ? ' · ' + esc(it.year || f.year) : ''}</span><h2>${esc(it.title)}</h2>${(it.creator || f?.creator) ? `<p class="m">${esc(it.creator || f.creator)}</p>` : ''}${line ? `<p class="by">${esc(line)}</p>` : ''}</div></div>
-   ${it.note ? `<p class="note">${esc(it.note)}</p>` : ''}${infoHTML(it)}${c}
+   ${it.note ? `<p class="note">${esc(it.note)}</p>` : ''}${top ? `<div class="mine">${top}</div>` : ''}${infoHTML(it)}${c}
    <p class="mut small">Ver en: ${links(it).map(([n, u]) => `<a href="${esc(safeUrl(u))}" target="_blank" rel="noopener">${esc(n)}</a>`).join(' · ')}</p>`, 'item', keep);
   if (!keep) enrich(it, false);
 }
@@ -550,7 +570,7 @@ async function doImport(f) {
     if (ok) made.push(base);
   }
   closeSheet(); toast(`${made.length} título${made.length === 1 ? '' : 's'} importado${made.length === 1 ? '' : 's'}`);
-  location.hash = dest === 'fam' ? 'familia' : 'mi-lista';
+  setTimeout(() => { location.hash = dest === 'fam' ? 'familia' : 'mi-lista' }, 200);
   for (const it of made.slice(0, 60)) await enrich(it, false);
 }
 
@@ -568,7 +588,8 @@ const A = {
   open: b => openItem(b.dataset.ctx, b.dataset.id),
   kind: b => { S.kind = b.dataset.v; savePrefs(); render() },
   box: b => { S.box = b.dataset.v; render() },
-  add: () => openForm(), close: closeSheet, import: openImport,
+  synmore: () => { S.synOpen = true; refreshDetail() },
+  add: () => openForm(), close: requestClose, discardok: () => { S.dirty = false; closeSheet() }, keepedit: () => $('#discard')?.remove(), import: openImport,
   impalt: b => { const r = S.imp.rows[+b.dataset.v], k = r.cands[r.pick]?.kind, idx = r.cands.map((c, j) => c.kind === k ? j : -1).filter(j => j >= 0); r.pick = idx[(idx.indexOf(r.pick) + 1) % idx.length]; renderImport() }, me: openMe, discover, lookup: () => { if (S.cur) enrich(S.cur.it, true) },
   pick: b => {
     const r = S.form?.results?.[+b.dataset.v], f = $('form[data-form=item]'); if (!r || !f) return;
@@ -579,7 +600,7 @@ const A = {
   share: async b => { try { await navigator.share({ title: 'Recomendados', text: 'Únete a nuestras recomendaciones de libros, series y películas', url: b.dataset.v }) } catch (e) { } },
   keep: b => keepEnv(b.dataset.id, 'mine'), tofam: b => keepEnv(b.dataset.id, 'fam'),
   discard: async b => { await run(() => patch('envios', b.dataset.id, { state: 'descartada' }), 'Descartada'); if (!$('#sheet').hidden) closeSheet() },
-  status: async b => { const { id } = S.cur; if (await run(() => patch(P.mine(), id, { status: b.dataset.v }))) openItem('mine', id, true) },
+  status: async b => { const { id, it } = S.cur, v = b.dataset.v; if (await run(() => patch(P.mine(), id, { status: v }))) { openItem('mine', id, true); if (S.status === 'pendiente' && v === 'terminado') toast(`Marcado como ${(K[it.kind] || K.peli).s[2].toLowerCase()}: lo tienes en «Vistos / leídos»`); else if (S.status === 'visto' && v !== 'terminado') toast('Vuelve a estar en «Pendientes»') } },
   rate: async b => { const { id, it } = S.cur, n = +b.dataset.v, r = it.rating === n ? 0 : n; if (await run(() => patch(P.mine(), id, { rating: r }))) { await vote(it, r); openItem('mine', id, true) } },
   vote: async b => { const { id, it } = S.cur, n = +b.dataset.v, cur = fichaOf(it)?.votos?.[S.uid] || 0; await vote(it, cur === n ? 0 : n); openItem('fam', id, true) },
   seen: async () => { const { id, it } = S.cur, s = it.seenBy || [], nx = s.includes(S.uid) ? s.filter(x => x !== S.uid) : [...s, S.uid]; if (await run(() => patch('familia', id, { seenBy: nx }))) openItem('fam', id, true) },
@@ -594,7 +615,7 @@ const A = {
     const { ctx, id } = S.cur; if (await run(() => del(ctx === 'fam' ? 'familia' : P.mine(), id), 'Borrado')) closeSheet()
   }
 };
-document.addEventListener('click', e => { if (e.target.id === 'sheet') { closeSheet(); return } const b = e.target.closest('[data-act]'); if (b && A[b.dataset.act]) { e.preventDefault(); A[b.dataset.act](b) } });
+document.addEventListener('click', e => { if (e.target.id === 'sheet') { requestClose(); return } const b = e.target.closest('[data-act]'); if (b && A[b.dataset.act]) { e.preventDefault(); A[b.dataset.act](b) } });
 document.addEventListener('submit', e => { const f = e.target.closest('form[data-form]'); if (!f) return; e.preventDefault(); ({ item: saveItem, send: sendItem, name: saveName, join, email: emailAuth, import: analyzeImport, doimport: doImport })[f.dataset.form]?.(f) });
 document.addEventListener('change', e => {
   const t = e.target;
@@ -606,10 +627,11 @@ document.addEventListener('change', e => {
 });
 document.addEventListener('input', e => {
   const t = e.target;
+  if (t.closest?.('#shb form')) S.dirty = true;
   if (t.id === 'q') { S.q = t.value; render() }
   else if (S.form && t.name === 'title') { if (S.form.ref && t.value !== S.form.picked) { S.form.ref = null; S.form.poster = ''; $('#linked').textContent = '' } liveSearch() }
 });
-document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#sheet').hidden) closeSheet() });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#sheet').hidden) requestClose() });
 function route() { const h = location.hash.slice(1); S.tab = TABS.includes(h) ? h : 'mi-lista'; render(); window.scrollTo(0, 0); if (S.tab === 'descubrir' && !S.discovered && !S.dbusy && S.loaded) discover() }
 addEventListener('hashchange', route);
 
