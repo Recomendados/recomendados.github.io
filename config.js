@@ -10,5 +10,5 @@ export const CONFIG = {
   },
   tmdbKey: "95fe8c79675782797092b13316eab5da",   // TMDB: "API Key" (v3) o "API Read Access Token" (v4)
   omdbKey: "4e757bfd",   // OMDb: clave gratuita (notas de IMDb)
-  booksKey: ""   // Opcional: clave de Google Books API (si no, se usa la cuota compartida)
+  booksKey: "AIzaSyC3d6pKw8SylsyQcSpiQJ6g-v1CY8mJIRU"   // Opcional: clave de Google Books API (si no, se usa la cuota compartida)
 };
