@@ -22,7 +22,7 @@ const norm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ
 const slug = s => norm(s).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 100) || 'x';
 const nid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 const safeUrl = u => /^https:\/\/[^\s"'<>]+$/.test(String(u || '')) ? String(u) : '';
-const fkey = it => it.ref?.src === 'tmdb' ? `tmdb-${it.ref.type}-${it.ref.id}` : it.ref?.src === 'gb' ? `gb-${String(it.ref.id).replace(/[^\w-]/g, '')}` : `t-${it.kind || 'peli'}-${slug(it.title)}`;
+const fkey = it => it.ref?.src === 'tmdb' ? `tmdb-${it.ref.type}-${it.ref.id}` : it.ref?.src === 'gb' ? `gb-${String(it.ref.id).replace(/[^\w-]/g, '')}` : it.ref?.src === 'ol' ? `ol-${String(it.ref.id).replace(/[^\w-]/g, '')}` : `t-${it.kind || 'peli'}-${slug(it.title)}`;
 const fichaOf = it => S.fichas[fkey(it)] || null;
 const posterOf = it => safeUrl(it.poster) || safeUrl(fichaOf(it)?.poster) || '';
 const avg = f => { const v = Object.values(f?.votos || {}).filter(n => n > 0); return v.length ? { a: (v.reduce((s, n) => s + n, 0) / v.length).toFixed(1), n: v.length } : null };
@@ -55,13 +55,28 @@ async function gbooks(path, params = {}) {
   const u = new URL('https://www.googleapis.com/books/v1' + path);
   for (const [k, v] of Object.entries(params)) u.searchParams.set(k, v);
   if (CONFIG.booksKey) u.searchParams.set('key', CONFIG.booksKey);
-  const r = await fetch(u); if (!r.ok) throw new Error('Google Books ' + r.status); return r.json();
+  const r = await fetch(u); if (!r.ok) { if (r.status === 429 || r.status === 403) S.gbDown = true; throw new Error('Google Books ' + r.status) } return r.json();
+}
+const olCover = id => id ? `https://covers.openlibrary.org/b/id/${id}-M.jpg` : '';
+async function olSearch(q, creator, n = 8) {
+  const u = new URL('https://openlibrary.org/search.json');
+  if (creator) { if (q) u.searchParams.set('title', q); u.searchParams.set('author', creator.split(',')[0]) } else u.searchParams.set('q', q);
+  u.searchParams.set('limit', String(n)); u.searchParams.set('fields', 'key,title,author_name,first_publish_year,cover_i,ratings_count,edition_count');
+  const r = await fetch(u); if (!r.ok) throw new Error('Open Library ' + r.status);
+  return ((await r.json()).docs || []).filter(d => d.title && d.key).map(d => ({ kind: 'libro', ref: { src: 'ol', id: d.key.split('/').pop() }, title: d.title, creator: (d.author_name || []).slice(0, 2).join(', '), year: d.first_publish_year ? String(d.first_publish_year) : '', poster: olCover(d.cover_i), rc: (d.ratings_count || 0) + (d.edition_count || 0) }));
+}
+async function bookSearch(q, creator, n = 8) {
+  if (!S.gbDown) {
+    try {
+      const j = await gbooks('/volumes', { q: creator ? `intitle:${q} inauthor:${creator.split(',')[0]}` : q, maxResults: String(n), printType: 'books' });
+      const res = (j.items || []).map(v => { const i = v.volumeInfo || {}; return { kind: 'libro', ref: { src: 'gb', id: v.id }, title: i.title || '', creator: (i.authors || []).slice(0, 2).join(', '), year: (i.publishedDate || '').slice(0, 4), poster: gbImg(i.imageLinks), rc: i.ratingsCount || 0 } }).filter(x => x.title);
+      if (res.length) return res;
+    } catch (e) { }
+  }
+  return olSearch(q, creator, n);
 }
 async function searchTitles(kind, q, year) {
-  if (kind === 'libro') {
-    const j = await gbooks('/volumes', { q, maxResults: '8', printType: 'books' });
-    return (j.items || []).map(v => { const i = v.volumeInfo || {}; return { kind, ref: { src: 'gb', id: v.id }, title: i.title || '', creator: (i.authors || []).slice(0, 2).join(', '), year: (i.publishedDate || '').slice(0, 4), poster: gbImg(i.imageLinks) } }).filter(x => x.title);
-  }
+  if (kind === 'libro') return bookSearch(q, '', 8);
   const type = kind === 'serie' ? 'tv' : 'movie';
   const j = await tmdb(`/search/${type}`, { query: q, include_adult: 'false', [type === 'tv' ? 'first_air_date_year' : 'primary_release_year']: year || '' });
   return (j.results || []).slice(0, 8).map(r => ({ kind, ref: { src: 'tmdb', type, id: r.id }, title: r.title || r.name, creator: '', year: (r.release_date || r.first_air_date || '').slice(0, 4), poster: img(r.poster_path), orig: r.original_title || r.original_name || '' }));
@@ -88,12 +103,23 @@ async function olRating(title, author) {
     return { ol: d.ratings_average ? d.ratings_average.toFixed(2) : null, olCount: d.ratings_count || null, olUrl: d.key ? 'https://openlibrary.org' + d.key : null, olCover: d.cover_i ? `https://covers.openlibrary.org/b/id/${d.cover_i}-M.jpg` : null, olYear: d.first_publish_year || null, olAuthor: (d.author_name || []).slice(0, 2).join(', ') };
   } catch (e) { return {} }
 }
+async function olWork(id) {
+  const [w, rt] = await Promise.all([fetch(`https://openlibrary.org/works/${enc(id)}.json`).then(r => r.ok ? r.json() : {}).catch(() => ({})), fetch(`https://openlibrary.org/works/${enc(id)}/ratings.json`).then(r => r.ok ? r.json() : {}).catch(() => ({}))]);
+  const desc = typeof w.description === 'string' ? w.description : w.description?.value || '';
+  return { sinopsis: desc.replace(/\s*\(\[source\][^)]*\)/g, '').slice(0, 700), cover: olCover(w.covers?.find(c => c > 0)), ol: rt.summary?.average ? Number(rt.summary.average).toFixed(2) : null, olCount: rt.summary?.count || null };
+}
 async function bookData(ref, it) {
   let out = {};
-  if (ref) {
-    const v = await gbooks('/volumes/' + enc(ref.id)), i = v.volumeInfo || {};
-    const txt = new DOMParser().parseFromString(i.description || '', 'text/html').body.textContent || '';
-    out = { ref, poster: gbImg(i.imageLinks) || null, year: (i.publishedDate || '').slice(0, 4), creator: (i.authors || []).slice(0, 2).join(', '), gb: i.averageRating ? Number(i.averageRating).toFixed(1) : null, gbCount: i.ratingsCount || null, gbUrl: safeUrl((i.infoLink || '').replace(/^http:/, 'https:')) || null, sinopsis: txt.slice(0, 700) };
+  if (ref?.src === 'gb') {
+    try {
+      const v = await gbooks('/volumes/' + enc(ref.id)), i = v.volumeInfo || {};
+      const txt = new DOMParser().parseFromString(i.description || '', 'text/html').body.textContent || '';
+      out = { ref, poster: gbImg(i.imageLinks) || null, year: (i.publishedDate || '').slice(0, 4), creator: (i.authors || []).slice(0, 2).join(', '), gb: i.averageRating ? Number(i.averageRating).toFixed(1) : null, gbCount: i.ratingsCount || null, gbUrl: safeUrl((i.infoLink || '').replace(/^http:/, 'https:')) || null, sinopsis: txt.slice(0, 700) };
+    } catch (e) { out = { ref } }
+  }
+  if (ref?.src === 'ol') {
+    const w = await olWork(ref.id);
+    return { ref, poster: it.poster || w.cover || null, sinopsis: w.sinopsis, ol: w.ol, olCount: w.olCount, olUrl: `https://openlibrary.org/works/${ref.id}`, year: it.year || '', creator: it.creator || '' };
   }
   const ol = await olRating(it.title, out.creator || it.creator);
   return { ...out, ol: ol.ol || null, olCount: ol.olCount || null, olUrl: ol.olUrl || null, poster: out.poster || ol.olCover || null, year: out.year || (ol.olYear ? String(ol.olYear) : ''), creator: out.creator || ol.olAuthor || '' };
@@ -310,7 +336,7 @@ async function discover() {
     const authors = [...new Set(base.filter(x => x.kind === 'libro').map(x => (x.creator || fichaOf(x)?.creator || '').split(',')[0].trim()).filter(Boolean))].slice(0, 4);
     for (const a of authors) {
       try {
-        for (const r of (await searchTitles('libro', `inauthor:"${a}"`)).slice(0, 6)) {
+        for (const r of (S.gbDown ? await olSearch('', a, 6).catch(() => []) : await searchTitles('libro', `inauthor:"${a}"`).catch(() => olSearch('', a, 6))).slice(0, 6)) {
           if (have.has(norm(r.title))) continue; const k = fkey(r); if (!score.has(k)) score.set(k, { ...r, n: 1, from: [a], byAuthor: true });
         }
       } catch (e) { }
@@ -453,13 +479,12 @@ async function candidates(p, only) {
       out.push({ kind, ref: { src: 'tmdb', type: r.media_type, id: r.id }, title: r.title || r.name, year: yr, creator: '', poster: img(r.poster_path), score: s });
     }
   }).catch(() => { }));
-  if (want('libro')) jobs.push(gbooks('/volumes', { q: p.creator ? `intitle:${p.title} inauthor:${p.creator.split(',')[0]}` : p.title, maxResults: '6', printType: 'books' }).then(j => {
-    for (const v of j.items || []) {
-      const i = v.volumeInfo || {}, yr = (i.publishedDate || '').slice(0, 4), au = (i.authors || []).slice(0, 2).join(', ');
-      let s = sim(p.title, i.title || '') + Math.min(.2, Math.log10((i.ratingsCount || 0) + 1) / 10) + (i.imageLinks ? .03 : 0);
-      if (p.creator) s += norm(au).includes(norm(p.creator).split(/\s+/).pop()) ? .5 : -.05;
-      if (p.year && yr && yr === p.year) s += .15;
-      out.push({ kind: 'libro', ref: { src: 'gb', id: v.id }, title: i.title || '', year: yr, creator: au, poster: gbImg(i.imageLinks), score: s });
+  if (want('libro')) jobs.push(bookSearch(p.title, p.creator, 6).then(list => {
+    for (const c of list) {
+      let s = sim(p.title, c.title) + Math.min(.2, Math.log10((c.rc || 0) + 1) / 10) + (c.poster ? .03 : 0);
+      if (p.creator) s += norm(c.creator).includes(norm(p.creator).split(/\s+/).pop()) ? .5 : -.05;
+      if (p.year && c.year && c.year === p.year) s += .15;
+      out.push({ ...c, score: s });
     }
   }).catch(() => { }));
   await Promise.all(jobs);
