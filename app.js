@@ -178,7 +178,7 @@ const stack = `<div class="stack" aria-hidden="true">${coverHTML({ title: 'Un li
 function empty(ctx, total) {
   if (total) return `<div class="empty"><h3>Nada por aquí</h3><p>No hay nada con estos filtros. Prueba con «Todos» o cambia el tipo.</p></div>`;
   const t = { mine: ['Tu lista está vacía', 'Apunta aquí lo que te recomienden: solo lo ves tú.'], fam: ['La lista de la familia está vacía', 'Lo que añadáis aquí lo ve todo el grupo.'] }[ctx];
-  return `<div class="empty">${stack}<h3>${t[0]}</h3><p>${t[1]}</p><button class="pri" data-act="add">Añadir la primera</button></div>`;
+  return `<div class="empty">${stack}<h3>${t[0]}</h3><p>${t[1]}</p><div class="acts" style="justify-content:center"><button class="pri" data-act="add">Añadir la primera</button><button data-act="import">Importar una lista</button></div></div>`;
 }
 function grid(arr, ctx) { const f = filt(arr, ctx); return f.length ? `<div class="grid">${f.map(it => card(it, ctx)).join('')}</div>` : empty(ctx, arr.length) }
 function row(it) {
@@ -326,7 +326,7 @@ function openForm(it, ctx) {
   const kind = it?.kind || (S.kind !== 'todo' ? S.kind : 'libro');
   S.form = { ctx: it ? ctx : null, id: it?.id || null, kind, ref: it?.ref || null, poster: it?.poster || '', results: [] };
   const v = f => esc(it?.[f] || '');
-  openSheet(`<h2>${it ? 'Editar' : 'Añadir recomendación'}</h2>
+  openSheet(`<h2>${it ? 'Editar' : 'Añadir recomendación'}</h2>${it ? '' : '<button type="button" class="sm" data-act="import" style="justify-self:start">Importar una lista entera</button>'}
   <form data-form="item" autocomplete="off">
    <div class="seg" role="radiogroup" aria-label="Tipo">${Object.entries(K).map(([x, k]) => `<label><input type="radio" name="kind" value="${x}" ${kind === x ? 'checked' : ''}><span>${k.n}</span></label>`).join('')}</div>
    <label>Título<input name="title" required maxlength="120" value="${v('title')}" placeholder="Escribe y elige de la lista"></label>
@@ -334,7 +334,7 @@ function openForm(it, ctx) {
    <div class="two"><label><span id="clab">${K[kind].c}</span><input name="creator" maxlength="80" value="${v('creator')}"></label><label>Año<input name="year" inputmode="numeric" maxlength="4" value="${v('year')}"></label></div>
    ${S.form.ctx === 'inbox' ? '' : `<label>¿Quién te lo recomendó?<input name="by" maxlength="60" placeholder="Ej.: mi hermana, un compañero, un podcast…" value="${v('by')}"></label>`}
    <label>Nota<textarea name="note" rows="2" maxlength="400" placeholder="Por qué te lo recomendaron, dónde verlo…">${v('note')}</textarea></label>
-   ${it ? '' : `<fieldset class="seg dest"><legend>Guardar en</legend><label><input type="radio" name="dest" value="mine" ${S.tab !== 'familia' ? 'checked' : ''}><span>Mi lista</span></label><label><input type="radio" name="dest" value="fam" ${S.tab === 'familia' ? 'checked' : ''}><span>Familia</span></label></fieldset>`}
+   ${it ? '' : `<div class="destw"><span class="lbl">Guardar en</span><div class="seg" role="radiogroup" aria-label="Guardar en"><label><input type="radio" name="dest" value="mine" ${S.tab !== 'familia' ? 'checked' : ''}><span>Mi lista</span></label><label><input type="radio" name="dest" value="fam" ${S.tab === 'familia' ? 'checked' : ''}><span>Familia</span></label></div></div>`}
    <button class="pri wide" type="submit">${it ? 'Guardar cambios' : 'Añadir'}</button>
   </form>`, 'form');
 }
@@ -396,6 +396,139 @@ async function keepEnv(id, dest) {
   if (!$('#sheet').hidden) closeSheet();
 }
 
+
+/* ---------- importar lista ---------- */
+const KW = { libro: /^(libros?|novelas?|books?|lecturas?)$/i, serie: /^(series?|tv|miniseries?|series de tv)$/i, peli: /^(pel[ií]culas?|pelis?|films?|movies?|cine)$/i };
+const kindOfWord = w => Object.keys(KW).find(k => KW[k].test(String(w).trim())) || null;
+function parseCSV(text) {
+  const rows = [], re = /("([^"]|"")*"|[^,;\t]*)([,;\t]|$)/g;
+  for (const line of text.split(/\r?\n/)) {
+    if (!line.trim()) continue; const cells = []; let m; re.lastIndex = 0;
+    while ((m = re.exec(line)) && m[0] !== '') { cells.push(m[1].replace(/^"|"$/g, '').replace(/""/g, '"').trim()); if (!m[3]) break }
+    rows.push(cells);
+  }
+  return rows;
+}
+function parseList(text) {
+  const lines = text.split(/\r?\n/), first = norm(lines[0] || '');
+  if (/(titulo|title)/.test(first) && /[,;\t]/.test(lines[0])) {
+    const rows = parseCSV(text), h = rows.shift().map(norm), col = rx => h.findIndex(x => rx.test(x));
+    const ct = col(/titulo|title|nombre/), ca = col(/autor|author|director|creador/), cy = col(/^(ano|year|fecha)/), ck = col(/tipo|type|clase|formato/), cb = col(/recomend|by|quien/);
+    return rows.map(r => ({ raw: r.join(', '), title: (r[ct] || '').trim(), creator: ca >= 0 ? r[ca] || '' : '', year: cy >= 0 ? ((r[cy] || '').match(/\d{4}/) || [''])[0] : '', kind: ck >= 0 ? kindOfWord(r[ck] || '') : null, by: cb >= 0 ? r[cb] || '' : '' })).filter(p => p.title);
+  }
+  const out = []; let section = null;
+  for (const raw of lines) {
+    let t = raw.replace(/^\s*([-*•·▪►✓✔→]|\d{1,3}\s*[.)]|\[[ xX]?\]|☐|☑)\s*/, '').trim();
+    if (!t) continue;
+    const head = t.replace(/[:#*_]+$/g, '').replace(/^#+\s*/, '').trim();
+    if (kindOfWord(head)) { section = kindOfWord(head); continue }
+    let kind = section;
+    const tag = t.match(/[(\[]\s*([a-záéíóú ]+)\s*[)\]]/i) || t.match(/^([a-záéíóú]+)\s*[:\-–]\s+/i);
+    if (tag && kindOfWord(tag[1])) { kind = kindOfWord(tag[1]); t = t.replace(tag[0], ' ').trim() }
+    let year = ''; const y = t.match(/\s*[(\[]\s*((?:1[89]|20)\d{2})\s*[)\]]/) || t.match(/(?:,|\s)\s*((?:1[89]|20)\d{2})\s*$/);
+    if (y && +y[1] <= new Date().getFullYear() + 2 && t.replace(y[0], '').trim().length > 1) { year = y[1]; t = t.replace(y[0], ' ').trim() }
+    const parts = t.split(/\s+[-–—|/]\s+|\s+by\s+|\t/i);
+    const title = parts[0].replace(/["“”«»]/g, '').replace(/[,.;:]+$/, '').trim();
+    if (title.length < 2) continue;
+    out.push({ raw: raw.trim(), title, creator: parts.slice(1).join(' ').replace(/^(de|by)\s+/i, '').trim(), year, kind, by: '' });
+  }
+  return out.slice(0, 150);
+}
+const toks = s => norm(s).replace(/[^a-z0-9 ]/g, ' ').split(/\s+/).filter(Boolean);
+function sim(a, b) {
+  const A = norm(a).replace(/[^a-z0-9]/g, ''), B = norm(b).replace(/[^a-z0-9]/g, ''); if (!A || !B) return 0;
+  if (A === B) return 1; if (B.startsWith(A) || A.startsWith(B)) return .75;
+  const x = new Set(toks(a)), y = new Set(toks(b)), i = [...x].filter(t => y.has(t)).length; return i / Math.max(x.size, y.size) * .7;
+}
+async function candidates(p, only) {
+  const want = k => !(only || p.kind) || (only || p.kind) === k, out = [], jobs = [];
+  if (CONFIG.tmdbKey && (want('peli') || want('serie'))) jobs.push(tmdb('/search/multi', { query: p.title, include_adult: 'false' }).then(j => {
+    for (const r of (j.results || []).slice(0, 10)) {
+      if (r.media_type !== 'movie' && r.media_type !== 'tv') continue;
+      const kind = r.media_type === 'tv' ? 'serie' : 'peli'; if (!want(kind)) continue;
+      const yr = (r.release_date || r.first_air_date || '').slice(0, 4);
+      let s = Math.max(sim(p.title, r.title || r.name || ''), sim(p.title, r.original_title || r.original_name || ''));
+      s += Math.min(.25, Math.log10((r.vote_count || 0) + 1) / 16) + Math.min(.1, Math.log10((r.popularity || 0) + 1) / 30);
+      if (p.year && yr) s += yr === p.year ? .35 : Math.abs(+yr - +p.year) <= 1 ? .1 : -.25;
+      out.push({ kind, ref: { src: 'tmdb', type: r.media_type, id: r.id }, title: r.title || r.name, year: yr, creator: '', poster: img(r.poster_path), score: s });
+    }
+  }).catch(() => { }));
+  if (want('libro')) jobs.push(gbooks('/volumes', { q: p.creator ? `intitle:${p.title} inauthor:${p.creator.split(',')[0]}` : p.title, maxResults: '6', printType: 'books' }).then(j => {
+    for (const v of j.items || []) {
+      const i = v.volumeInfo || {}, yr = (i.publishedDate || '').slice(0, 4), au = (i.authors || []).slice(0, 2).join(', ');
+      let s = sim(p.title, i.title || '') + Math.min(.2, Math.log10((i.ratingsCount || 0) + 1) / 10) + (i.imageLinks ? .03 : 0);
+      if (p.creator) s += norm(au).includes(norm(p.creator).split(/\s+/).pop()) ? .5 : -.05;
+      if (p.year && yr && yr === p.year) s += .15;
+      out.push({ kind: 'libro', ref: { src: 'gb', id: v.id }, title: i.title || '', year: yr, creator: au, poster: gbImg(i.imageLinks), score: s });
+    }
+  }).catch(() => { }));
+  await Promise.all(jobs);
+  if (p.creator && !p.kind && !only) out.forEach(c => { if (c.kind === 'libro') c.score += .1 });
+  return out.filter(c => c.title).sort((a, b) => b.score - a.score);
+}
+function warnOf(r) {
+  const c = r.cands, best = c[r.pick]; if (!best) return 'Sin coincidencias';
+  if (best.score < .75) return 'Revisar';
+  const other = c.find(x => x.kind !== best.kind); if (!r.p.kind && other && best.score - other.score < .2) return 'Revisar tipo';
+  return '';
+}
+function openImport() {
+  S.imp = { step: 1, rows: [] };
+  openSheet(`<h2 style="padding-right:40px">Importar una lista</h2>
+  <p class="mut small">Pega tu lista, un título por línea, o elige un archivo .txt o .csv. La app reconoce sola si cada título es película, serie o libro, y antes de guardar podrás revisarlo. Pistas que ayudan: el año («Dune 2021»), el autor («Patria - Fernando Aramburu»), una etiqueta («(serie)») o encabezados «Libros:», «Series:» y «Películas:».</p>
+  <form data-form="import"><textarea name="txt" rows="9" placeholder="Los Goonies (1985)\nThe Bear (serie)\nPatria - Fernando Aramburu\n\nLibros:\nEl infinito en un junco"></textarea>
+  <label class="btn sm" style="justify-self:start">Elegir archivo<input type="file" name="file" accept=".txt,.csv,.tsv,text/plain,text/csv" hidden></label>
+  <button class="pri wide" type="submit">Analizar lista</button></form>`, 'import');
+}
+async function analyzeImport(f) {
+  const txt = String(new FormData(f).get('txt') || '');
+  const items = parseList(txt); if (!items.length) { toast('No encuentro títulos en la lista'); return }
+  const have = new Set([...S.mine, ...S.fam].map(x => norm(x.title)));
+  S.imp = { step: 2, rows: items.map(p => ({ p, cands: [], pick: 0, inc: true, dup: false })), done: 0 };
+  renderImport();
+  let i = 0;
+  const worker = async () => { while (i < S.imp.rows.length) { const r = S.imp.rows[i++]; try { r.cands = await candidates(r.p) } catch (e) { r.cands = [] } const c = r.cands[0]; r.dup = have.has(norm(c?.title || r.p.title)) || have.has(norm(r.p.title)); if (r.dup) r.inc = false; S.imp.done++; if (S.sheet === 'import') renderImport() } };
+  await Promise.all([worker(), worker(), worker()]);
+}
+function renderImport() {
+  const pf = $('form[data-form=doimport]'), keepBy = pf?.elements.by.value || '', keepDest = pf ? new FormData(pf).get('dest') : null;
+  const I = S.imp, total = I.rows.length, busy = I.done < total, n = I.rows.filter(r => r.inc).length;
+  const row = (r, i) => {
+    const c = r.cands[r.pick], kind = c?.kind || r.p.kind || 'peli', w = busy && !r.cands.length ? '' : r.dup ? 'Ya está en tus listas' : warnOf(r);
+    const shown = c || { title: r.p.title, kind, year: r.p.year, creator: r.p.creator };
+    return `<div class="imp-row${r.inc ? '' : ' off'}"><input type="checkbox" data-imp="inc" data-i="${i}" ${r.inc ? 'checked' : ''} aria-label="Importar ${esc(shown.title)}">
+     ${coverHTML(shown)}<div><b>${esc(shown.title)}</b><span class="m">${esc([shown.year, shown.creator].filter(Boolean).join(' · '))}</span>${norm(r.p.title) !== norm(shown.title) ? `<span class="m">Escrito: ${esc(r.p.raw)}</span>` : ''}${w ? `<em class="tag warn">${esc(w)}</em>` : ''}</div>
+     <div class="imp-ctl"><select data-imp="kind" data-i="${i}" aria-label="Tipo">${Object.entries(K).map(([k, v]) => `<option value="${k}" ${k === kind ? 'selected' : ''}>${v.n}</option>`).join('')}</select>${r.cands.filter(x => x.kind === kind).length > 1 ? `<button type="button" class="ghost sm" data-act="impalt" data-v="${i}">Otra</button>` : ''}</div></div>`;
+  };
+  openSheet(`<h2 style="padding-right:40px">Revisa la importación</h2>
+   <p class="mut small">${busy ? `Reconociendo títulos… ${I.done} de ${total}` : `${total} títulos reconocidos. Corrige el tipo si hace falta, pulsa «Otra» si no es la versión que querías o desmarca lo que no quieras importar.`}</p>
+   <div class="imp">${I.rows.map(row).join('')}</div>
+   <form data-form="doimport"><div class="destw"><span class="lbl">Guardar en</span><div class="seg" role="radiogroup" aria-label="Guardar en"><label><input type="radio" name="dest" value="mine" ${S.tab !== 'familia' ? 'checked' : ''}><span>Mi lista</span></label><label><input type="radio" name="dest" value="fam" ${S.tab === 'familia' ? 'checked' : ''}><span>Familia</span></label></div></div>
+   <label>¿Quién os lo recomendó? (opcional, para todos)<input name="by" maxlength="60"></label>
+   <button class="pri wide" type="submit" ${busy || !n ? 'disabled' : ''}>${busy ? 'Espera un momento…' : `Importar ${n} título${n === 1 ? '' : 's'}`}</button></form>`, 'import', true);
+  const nf = $('form[data-form=doimport]'); if (nf) { nf.elements.by.value = keepBy; if (keepDest) nf.querySelector(`[name=dest][value=${keepDest}]`).checked = true }
+}
+async function impKind(i, kind) {
+  const r = S.imp.rows[i]; r.p.kind = kind; let j = r.cands.findIndex(c => c.kind === kind);
+  if (j < 0) { r.cands = [...r.cands, ...(await candidates(r.p, kind))]; j = r.cands.findIndex(c => c.kind === kind) }
+  if (j >= 0) r.pick = j; else { r.cands.push({ kind, title: r.p.title, year: r.p.year, creator: r.p.creator, ref: null, poster: '', score: 0 }); r.pick = r.cands.length - 1 }
+  renderImport();
+}
+async function doImport(f) {
+  const d = new FormData(f), dest = d.get('dest'), by = String(d.get('by') || '').trim(), rows = S.imp.rows.filter(r => r.inc);
+  const b = f.querySelector('[type=submit]'); b.disabled = true;
+  const made = []; let n = 0;
+  for (const r of rows) {
+    const c = r.cands[r.pick] || {}, base = { kind: c.kind || r.p.kind || 'peli', title: c.title || r.p.title, creator: c.creator || r.p.creator || '', year: c.year || r.p.year || '', note: '', ref: c.ref || null, poster: c.poster || '', by: r.p.by || by, created: Date.now() - n };
+    b.textContent = `Importando ${++n} de ${rows.length}…`;
+    const ok = dest === 'fam' ? await run(() => put('familia', nid(), { ...base, addedBy: S.uid, seenBy: [] })) : await run(() => put(P.mine(), nid(), { ...base, status: 'pendiente', rating: 0 }));
+    if (ok) made.push(base);
+  }
+  closeSheet(); toast(`${made.length} título${made.length === 1 ? '' : 's'} importado${made.length === 1 ? '' : 's'}`);
+  location.hash = dest === 'fam' ? 'familia' : 'mi-lista';
+  for (const it of made.slice(0, 60)) await enrich(it, false);
+}
+
 /* ---------- acciones ---------- */
 const A = {
   login: async () => { try { await F.signInWithPopup(auth, new F.GoogleAuthProvider()) } catch (e) { if (e?.code === 'auth/popup-blocked' || e?.code === 'auth/operation-not-supported-in-this-environment') F.signInWithRedirect(auth, new F.GoogleAuthProvider()); else if (e?.code !== 'auth/popup-closed-by-user' && e?.code !== 'auth/cancelled-popup-request') showLogin('No se pudo entrar: ' + (e?.code || 'error')) } },
@@ -410,7 +543,8 @@ const A = {
   open: b => openItem(b.dataset.ctx, b.dataset.id),
   kind: b => { S.kind = b.dataset.v; savePrefs(); render() },
   box: b => { S.box = b.dataset.v; render() },
-  add: () => openForm(), close: closeSheet, me: openMe, discover, lookup: () => { if (S.cur) enrich(S.cur.it, true) },
+  add: () => openForm(), close: closeSheet, import: openImport,
+  impalt: b => { const r = S.imp.rows[+b.dataset.v], k = r.cands[r.pick]?.kind, idx = r.cands.map((c, j) => c.kind === k ? j : -1).filter(j => j >= 0); r.pick = idx[(idx.indexOf(r.pick) + 1) % idx.length]; renderImport() }, me: openMe, discover, lookup: () => { if (S.cur) enrich(S.cur.it, true) },
   pick: b => {
     const r = S.form?.results?.[+b.dataset.v], f = $('form[data-form=item]'); if (!r || !f) return;
     f.elements.title.value = r.title; f.elements.year.value = r.year || ''; if (r.creator) f.elements.creator.value = r.creator;
@@ -436,10 +570,13 @@ const A = {
   }
 };
 document.addEventListener('click', e => { if (e.target.id === 'sheet') { closeSheet(); return } const b = e.target.closest('[data-act]'); if (b && A[b.dataset.act]) { e.preventDefault(); A[b.dataset.act](b) } });
-document.addEventListener('submit', e => { const f = e.target.closest('form[data-form]'); if (!f) return; e.preventDefault(); ({ item: saveItem, send: sendItem, name: saveName, join, email: emailAuth })[f.dataset.form]?.(f) });
+document.addEventListener('submit', e => { const f = e.target.closest('form[data-form]'); if (!f) return; e.preventDefault(); ({ item: saveItem, send: sendItem, name: saveName, join, email: emailAuth, import: analyzeImport, doimport: doImport })[f.dataset.form]?.(f) });
 document.addEventListener('change', e => {
   const t = e.target;
   if (t.id === 'status') { S.status = t.value; savePrefs(); render() }
+  if (t.dataset?.imp === 'inc') { S.imp.rows[+t.dataset.i].inc = t.checked; renderImport() }
+  if (t.dataset?.imp === 'kind') { impKind(+t.dataset.i, t.value) }
+  if (S.sheet === 'import' && t.name === 'file' && t.files?.[0]) { const fr = new FileReader(); fr.onload = () => { const ta = $('form[data-form=import] textarea'); if (ta) ta.value = String(fr.result || '') }; fr.readAsText(t.files[0]) }
   if (S.form && t.name === 'kind') { S.form.kind = t.value; S.form.ref = null; S.form.poster = ''; $('#clab').textContent = K[t.value].c; $('#linked').textContent = ''; liveSearch() }
 });
 document.addEventListener('input', e => {

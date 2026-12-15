@@ -149,3 +149,18 @@ main{max-width:1240px;margin:0 auto;padding:14px 16px 110px}
 .attr{font-size:12px;color:var(--mut);max-width:1240px;margin:30px auto 0;padding:0 16px}
 .invite{display:grid;gap:8px;background:var(--card);padding:14px;border-radius:14px}
 .invite code{font-size:13px;overflow-wrap:anywhere}
+
+.imp{display:grid;gap:2px;max-height:52vh;overflow:auto;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.imp-row{display:grid;grid-template-columns:24px 46px minmax(0,1fr) auto;gap:10px;align-items:center;padding:8px 2px;border-bottom:1px solid var(--line)}
+.imp-row.off{opacity:.5}
+.imp-row input[type=checkbox]{width:20px;height:20px}
+.imp-row .cv{width:46px;border-radius:6px;box-shadow:none}
+.imp-row .cv.gen{padding:4px}.imp-row .cv.gen b{font-size:11px}.imp-row .cv.gen svg{width:14px;height:14px}.imp-row .cv.gen i{display:none}
+.imp-row>div{display:grid;gap:2px}.imp-row b{font-size:15px;line-height:1.2}
+.imp-row .tag{position:static;justify-self:start;font-size:11px}
+.tag.warn{background:#ffe1a8;color:#5a3a00}
+.imp-ctl{display:grid;gap:4px;justify-items:end}
+.imp-ctl select{font:inherit;font-size:14px;min-height:38px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:0 8px}
+.sh textarea[name=txt]{font-family:inherit}
+
+.destw{display:grid;gap:6px}.destw .lbl{font-weight:600;font-size:14px}
