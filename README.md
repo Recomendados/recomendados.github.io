@@ -6,7 +6,8 @@ App web (instalable en el móvil) para apuntar y compartir recomendaciones de li
 - Carátulas, sinopsis y **plataformas en España** (datos de JustWatch) vía TMDB; nota de **IMDb** vía OMDb; enlace a la ficha de **FilmAffinity**.
 - Libros: portada y notas de **Google Books** y **Open Library**, y enlace a **Goodreads**.
 - **Nota de la app**: media de los votos de 1 a 5 de todo el grupo.
-- Entrada con cuenta de Google y acceso solo con **código de invitación**.
+- Entrada con cuenta de Google o con email y contraseña; acceso solo con **código de invitación**.
+- **Importar listas** (texto pegado, .txt o .csv): reconoce si cada título es película, serie o libro y deja revisarlo antes de guardar.
 
 Todo funciona con planes gratuitos: GitHub Pages, Firebase (plan Spark), TMDB y OMDb.
 
