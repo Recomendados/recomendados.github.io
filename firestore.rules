@@ -1,0 +1,54 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function isMember() {
+      return signedIn() && exists(/databases/$(database)/documents/miembros/$(request.auth.uid));
+    }
+    function validAlias(a) { return a is string && a.size() > 0 && a.size() <= 40; }
+
+    // Códigos de invitación: nadie los lee ni los escribe desde la app.
+    // Los creas tú en la consola de Firebase (colección "codigos", el ID del documento es el código).
+    match /codigos/{code} {
+      allow read, write: if false;
+    }
+
+    // Miembros del grupo: para entrar hay que dar un código que exista.
+    match /miembros/{uid} {
+      allow read: if isMember();
+      allow create: if signedIn() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['alias', 'codigo', 'creado'])
+        && validAlias(request.resource.data.alias)
+        && request.resource.data.codigo is string
+        && exists(/databases/$(database)/documents/codigos/$(request.resource.data.codigo));
+      allow update: if signedIn() && request.auth.uid == uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['alias'])
+        && validAlias(request.resource.data.alias);
+      allow delete: if false;
+    }
+
+    // Lista personal: solo la ve y la toca su dueño.
+    match /usuarios/{uid}/items/{id} {
+      allow read, write: if isMember() && request.auth.uid == uid;
+    }
+
+    // Lista de la familia y fichas de cada título (notas, plataformas, votos): todo el grupo.
+    match /familia/{id} {
+      allow read, write: if isMember();
+    }
+    match /fichas/{id} {
+      allow read, create, update: if isMember();
+      allow delete: if false;
+    }
+
+    // Recomendaciones enviadas: solo las ven quien envía y quien recibe.
+    match /envios/{id} {
+      allow read: if isMember() && (resource.data.from == request.auth.uid || resource.data.to == request.auth.uid);
+      allow create: if isMember() && request.resource.data.from == request.auth.uid;
+      allow update: if isMember() && resource.data.to == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['state']);
+      allow delete: if isMember() && resource.data.from == request.auth.uid;
+    }
+  }
+}

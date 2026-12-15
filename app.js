@@ -1,0 +1,463 @@
+import { CONFIG } from './config.js';
+
+const FB = 'https://www.gstatic.com/firebasejs/13.4.0/';
+const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const enc = encodeURIComponent;
+const K = { libro: { n: 'Libro', c: 'Autor/a', s: ['Por leer', 'Leyendo', 'Leído'] }, serie: { n: 'Serie', c: 'Creador / cadena', s: ['Por ver', 'Viendo', 'Vista'] }, peli: { n: 'Película', c: 'Director/a', s: ['Por ver', 'Viendo', 'Vista'] } };
+const ST = ['pendiente', 'empezado', 'terminado'];
+const PAL = [['#2b2d6e', '#ffc145'], ['#d7263d', '#fff1d6'], ['#0f5257', '#f6d8ae'], ['#3d1f4f', '#ff9fb6'], ['#1d3557', '#a8dadc'], ['#e85d04', '#1b1a2e'], ['#5e2bff', '#f1f0ff'], ['#1b1a2e', '#ff6b6b']];
+const ICON = { libro: '<path d="M3 5h6a3 3 0 0 1 3 3v12a2 2 0 0 0-2-2H3z"/><path d="M21 5h-6a3 3 0 0 0-3 3v12a2 2 0 0 1 2-2h7z"/>', serie: '<rect x="3" y="7" width="18" height="12" rx="2"/><path d="M8 3l4 4 4-3"/>', peli: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 4v16M17 4v16M3 9h4M3 15h4M17 9h4M17 15h4"/>' };
+const TABS = ['mi-lista', 'familia', 'recibidas', 'descubrir'];
+const WEEK = 7 * 864e5;
+
+const S = { tab: 'mi-lista', kind: 'todo', status: 'pendiente', q: '', box: 'in', mine: [], fam: [], inbox: [], sent: [], mem: {}, fichas: {}, sugg: [], uid: null, member: null, busyK: new Set(), lerr: {}, sheet: '', cur: null, form: null, loaded: false };
+try { const p = JSON.parse(localStorage.getItem('rec.prefs') || '{}'); if (p.kind) S.kind = p.kind; if (p.status) S.status = p.status } catch (e) { }
+const savePrefs = () => { try { localStorage.setItem('rec.prefs', JSON.stringify({ kind: S.kind, status: S.status })) } catch (e) { } };
+
+/* ---------- utilidades ---------- */
+const hash = s => { let h = 7; for (const c of String(s)) h = (h * 31 + c.charCodeAt(0)) | 0; return Math.abs(h) };
+const svg = k => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICON[k] || ICON.peli}</svg>`;
+const norm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+const slug = s => norm(s).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 100) || 'x';
+const nid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+const safeUrl = u => /^https:\/\/[^\s"'<>]+$/.test(String(u || '')) ? String(u) : '';
+const fkey = it => it.ref?.src === 'tmdb' ? `tmdb-${it.ref.type}-${it.ref.id}` : it.ref?.src === 'gb' ? `gb-${String(it.ref.id).replace(/[^\w-]/g, '')}` : `t-${it.kind || 'peli'}-${slug(it.title)}`;
+const fichaOf = it => S.fichas[fkey(it)] || null;
+const posterOf = it => safeUrl(it.poster) || safeUrl(fichaOf(it)?.poster) || '';
+const avg = f => { const v = Object.values(f?.votos || {}).filter(n => n > 0); return v.length ? { a: (v.reduce((s, n) => s + n, 0) / v.length).toFixed(1), n: v.length } : null };
+const meta = it => [K[it.kind]?.n, it.creator || fichaOf(it)?.creator, it.year || fichaOf(it)?.year].filter(Boolean).join(' · ');
+const who = id => id === S.uid ? 'ti' : (S.mem[id]?.alias || 'alguien');
+const match = it => !S.q || norm([it.title, it.creator, it.by, it.note].join(' ')).includes(norm(S.q));
+const clean = o => JSON.parse(JSON.stringify(o, (k, v) => v === undefined ? null : v));
+function ago(ms) { if (!ms) return ''; const d = new Date(ms), t = new Date(); const days = Math.round((new Date(t.getFullYear(), t.getMonth(), t.getDate()) - new Date(d.getFullYear(), d.getMonth(), d.getDate())) / 864e5); return days <= 0 ? 'hoy' : days === 1 ? 'ayer' : days < 7 ? `hace ${days} días` : d.toLocaleDateString('es-ES', { day: 'numeric', month: 'short' }) }
+function toast(m) { const t = $('#toast'); t.textContent = m; clearTimeout(S.tt); S.tt = setTimeout(() => t.textContent = '', 2600) }
+function note(m) { $('#note').textContent = m }
+function coverHTML(it) {
+  const p = posterOf(it);
+  if (p) return `<span class="cv"><img src="${esc(p)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()"></span>`;
+  const [b, f] = PAL[hash(it.title || '') % PAL.length];
+  return `<span class="cv gen" style="--b:${b};--f:${f}">${svg(it.kind)}<span style="display:grid;gap:6px"><b>${esc(it.title)}</b>${it.creator ? `<i>${esc(it.creator)}</i>` : ''}</span></span>`;
+}
+
+/* ---------- fuentes externas ---------- */
+const img = (p, s = 'w342') => p ? `https://image.tmdb.org/t/p/${s}${p}` : '';
+async function tmdb(path, params = {}) {
+  const key = CONFIG.tmdbKey; if (!key) throw new Error('Falta la clave de TMDB');
+  const u = new URL('https://api.themoviedb.org/3' + path), h = {};
+  if (key.length > 60) h.Authorization = 'Bearer ' + key; else u.searchParams.set('api_key', key);
+  u.searchParams.set('language', 'es-ES');
+  for (const [k, v] of Object.entries(params)) if (v !== '' && v != null) u.searchParams.set(k, v);
+  const r = await fetch(u, { headers: h }); if (!r.ok) throw new Error('TMDB ' + r.status); return r.json();
+}
+const gbImg = l => { const u = l?.thumbnail || l?.smallThumbnail; return u ? u.replace(/^http:/, 'https:').replace('&edge=curl', '') : '' };
+async function gbooks(path, params = {}) {
+  const u = new URL('https://www.googleapis.com/books/v1' + path);
+  for (const [k, v] of Object.entries(params)) u.searchParams.set(k, v);
+  if (CONFIG.booksKey) u.searchParams.set('key', CONFIG.booksKey);
+  const r = await fetch(u); if (!r.ok) throw new Error('Google Books ' + r.status); return r.json();
+}
+async function searchTitles(kind, q, year) {
+  if (kind === 'libro') {
+    const j = await gbooks('/volumes', { q, maxResults: '8', printType: 'books' });
+    return (j.items || []).map(v => { const i = v.volumeInfo || {}; return { kind, ref: { src: 'gb', id: v.id }, title: i.title || '', creator: (i.authors || []).slice(0, 2).join(', '), year: (i.publishedDate || '').slice(0, 4), poster: gbImg(i.imageLinks) } }).filter(x => x.title);
+  }
+  const type = kind === 'serie' ? 'tv' : 'movie';
+  const j = await tmdb(`/search/${type}`, { query: q, include_adult: 'false', [type === 'tv' ? 'first_air_date_year' : 'primary_release_year']: year || '' });
+  return (j.results || []).slice(0, 8).map(r => ({ kind, ref: { src: 'tmdb', type, id: r.id }, title: r.title || r.name, creator: '', year: (r.release_date || r.first_air_date || '').slice(0, 4), poster: img(r.poster_path), orig: r.original_title || r.original_name || '' }));
+}
+async function tmdbData(ref) {
+  const j = await tmdb(`/${ref.type}/${ref.id}`, { append_to_response: 'external_ids,watch/providers,recommendations' + (ref.type === 'movie' ? ',credits' : '') });
+  const es = j['watch/providers']?.results?.ES || {}, seen = new Set(), plataformas = [];
+  for (const [arr, t] of [[es.flatrate, 'suscripción'], [es.free, 'gratis'], [es.ads, 'gratis'], [es.rent, 'alquiler'], [es.buy, 'compra']])
+    for (const p of arr || []) { const k = p.provider_name + '|' + t; if (!seen.has(k)) { seen.add(k); plataformas.push({ n: p.provider_name, t, logo: p.logo_path || '' }) } }
+  const creator = ref.type === 'movie' ? (j.credits?.crew || []).filter(c => c.job === 'Director').map(c => c.name).slice(0, 2).join(', ') : ((j.created_by || []).map(c => c.name).slice(0, 2).join(', ') || j.networks?.[0]?.name || '');
+  const imdbId = j.external_ids?.imdb_id || j.imdb_id || '';
+  let imdb = null, imdbVotes = null;
+  if (imdbId && CONFIG.omdbKey) { try { const o = await (await fetch(`https://www.omdbapi.com/?i=${enc(imdbId)}&apikey=${enc(CONFIG.omdbKey)}`)).json(); if (o.imdbRating && o.imdbRating !== 'N/A') { imdb = o.imdbRating; imdbVotes = o.imdbVotes || null } } catch (e) { } }
+  return {
+    ref, poster: img(j.poster_path) || null, year: (j.release_date || j.first_air_date || '').slice(0, 4), creator, imdbId, imdb, imdbVotes,
+    tmdb: j.vote_average ? j.vote_average.toFixed(1) : null, jw: safeUrl(es.link) || null, plataformas, sinopsis: (j.overview || '').slice(0, 700), origTitle: j.original_title || j.original_name || '',
+    recs: (j.recommendations?.results || []).slice(0, 12).map(r => ({ ref: { src: 'tmdb', type: ref.type, id: r.id }, kind: ref.type === 'tv' ? 'serie' : 'peli', title: r.title || r.name || '', year: (r.release_date || r.first_air_date || '').slice(0, 4), poster: img(r.poster_path) }))
+  };
+}
+async function olRating(title, author) {
+  try {
+    const u = `https://openlibrary.org/search.json?title=${enc(title)}${author ? '&author=' + enc(author.split(',')[0]) : ''}&fields=key,ratings_average,ratings_count,cover_i,first_publish_year,author_name&limit=1`;
+    const d = (await (await fetch(u)).json()).docs?.[0]; if (!d) return {};
+    return { ol: d.ratings_average ? d.ratings_average.toFixed(2) : null, olCount: d.ratings_count || null, olUrl: d.key ? 'https://openlibrary.org' + d.key : null, olCover: d.cover_i ? `https://covers.openlibrary.org/b/id/${d.cover_i}-M.jpg` : null, olYear: d.first_publish_year || null, olAuthor: (d.author_name || []).slice(0, 2).join(', ') };
+  } catch (e) { return {} }
+}
+async function bookData(ref, it) {
+  let out = {};
+  if (ref) {
+    const v = await gbooks('/volumes/' + enc(ref.id)), i = v.volumeInfo || {};
+    const txt = new DOMParser().parseFromString(i.description || '', 'text/html').body.textContent || '';
+    out = { ref, poster: gbImg(i.imageLinks) || null, year: (i.publishedDate || '').slice(0, 4), creator: (i.authors || []).slice(0, 2).join(', '), gb: i.averageRating ? Number(i.averageRating).toFixed(1) : null, gbCount: i.ratingsCount || null, gbUrl: safeUrl((i.infoLink || '').replace(/^http:/, 'https:')) || null, sinopsis: txt.slice(0, 700) };
+  }
+  const ol = await olRating(it.title, out.creator || it.creator);
+  return { ...out, ol: ol.ol || null, olCount: ol.olCount || null, olUrl: ol.olUrl || null, poster: out.poster || ol.olCover || null, year: out.year || (ol.olYear ? String(ol.olYear) : ''), creator: out.creator || ol.olAuthor || '' };
+}
+
+/* ---------- Firebase ---------- */
+let F = {}, db, auth;
+async function loadFirebase() {
+  const [a, au, fs] = await Promise.all([import(FB + 'firebase-app.js'), import(FB + 'firebase-auth.js'), import(FB + 'firebase-firestore.js')]);
+  F = { ...a, ...au, ...fs };
+  const app = F.initializeApp(CONFIG.firebase);
+  auth = F.getAuth(app);
+  try { db = F.initializeFirestore(app, { localCache: F.persistentLocalCache({ tabManager: F.persistentMultipleTabManager() }) }) } catch (e) { db = F.getFirestore(app) }
+}
+const D = (...p) => F.doc(db, ...p);
+const P = { mine: () => ['usuarios', S.uid, 'items'] };
+async function put(path, id, data) { await F.setDoc(D(...[].concat(path), id), clean(data)) }
+async function patch(path, id, p) { await F.updateDoc(D(...[].concat(path), id), clean(p)) }
+async function del(path, id) { await F.deleteDoc(D(...[].concat(path), id)) }
+async function mergeFicha(key, data) { await F.setDoc(D('fichas', key), clean(data), { merge: true }) }
+async function run(fn, ok) {
+  try { await fn(); if (ok) toast(ok); return true } catch (e) {
+    console.warn(e); toast(e?.code === 'permission-denied' ? 'No tienes permiso para hacer eso.' : 'No se pudo guardar. Inténtalo de nuevo.'); return false
+  }
+}
+
+/* ---------- pantallas de acceso ---------- */
+const gate = html => { $('#gate').innerHTML = `<div class="box">${html}</div>`; $('#gate').hidden = false; $('#app').hidden = true };
+const GLOGO = '<svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.1H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.6-.4-3.9z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.1H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.6-.4-3.9z"/></svg>';
+function showLogin(err) {
+  gate(`<h2>Entra para empezar</h2><p class="mut">Usa tu cuenta de Google. Solo sirve para saber quién eres: tus listas se guardan a tu nombre.</p>
+  <button class="gbtn" data-act="login">${GLOGO} Entrar con Google</button>${err ? `<p class="err">${esc(err)}</p>` : ''}`);
+}
+function showJoin(err) {
+  let code = ''; try { code = new URLSearchParams(location.search).get('c') || localStorage.getItem('rec.code') || '' } catch (e) { }
+  const name = auth.currentUser?.displayName?.split(' ')[0] || '';
+  gate(`<h2>Únete al grupo</h2><p class="mut">Necesitas el código de invitación (viene en el enlace que te pasaron).</p>
+  <form data-form="join"><label>Tu nombre<input name="alias" maxlength="40" required value="${esc(name)}"></label>
+  <label>Código de invitación<input name="code" maxlength="60" required autocomplete="off" value="${esc(code)}"></label>
+  <button class="pri wide" type="submit">Entrar</button></form>${err ? `<p class="err">${esc(err)}</p>` : ''}
+  <button class="ghost sm" data-act="logout">Usar otra cuenta</button>`);
+}
+function showSetup() {
+  gate(`<h2>Falta configurar la app</h2><p class="mut">Rellena <code>config.js</code> con los datos de Firebase siguiendo el README del repositorio.</p>`);
+}
+async function join(f) {
+  const d = new FormData(f), alias = String(d.get('alias') || '').trim(), code = String(d.get('code') || '').trim();
+  if (!alias || !code) return; const b = f.querySelector('[type=submit]'); b.disabled = true; b.textContent = 'Entrando…';
+  if (!/^[\w-]{4,60}$/.test(code)) { showJoin('Ese código no es válido.'); return }
+  try { await F.setDoc(D('miembros', S.uid), { alias, codigo: code, creado: Date.now() }); try { localStorage.setItem('rec.code', code) } catch (e) { } startApp() }
+  catch (e) { showJoin(e?.code === 'permission-denied' ? 'Ese código no es válido.' : 'No se pudo entrar. Revisa la conexión.') }
+}
+
+/* ---------- vistas ---------- */
+function filt(arr, ctx) { return arr.filter(it => (S.kind === 'todo' || it.kind === S.kind) && match(it) && (S.status === 'todos' || ((S.status === 'visto') === (ctx === 'fam' ? (it.seenBy || []).includes(S.uid) : it.status === 'terminado')))).sort((a, b) => (b.created || 0) - (a.created || 0)) }
+function rtLine(it) {
+  const f = fichaOf(it), a = avg(f), p = [];
+  if (f?.imdb) p.push('IMDb ' + f.imdb); if (f?.gb) p.push('Google ' + f.gb); else if (f?.ol) p.push('OL ' + Number(f.ol).toFixed(1));
+  const subs = [...new Set((f?.plataformas || []).filter(x => x.t === 'suscripción' || x.t === 'gratis').map(x => x.n))].slice(0, 2);
+  return (p.length || a ? `<span class="rt">${esc(p.join(' · '))}${a ? `${p.length ? ' · ' : ''}<b>★ ${a.a}</b>` : ''}</span>` : '') + (subs.length ? `<span class="pl">${esc(subs.join(', '))}</span>` : '');
+}
+function card(it, ctx) {
+  const k = K[it.kind] || K.peli, done = ctx === 'fam' ? (it.seenBy || []).includes(S.uid) : it.status === 'terminado';
+  const tag = ctx === 'mine' && it.status === 'empezado' ? `<em class="tag">${k.s[1]}</em>` : done && ctx !== 'sugg' ? `<em class="tag ok">${ctx === 'fam' ? (it.kind === 'libro' ? 'Leído por ti' : 'Visto por ti') : k.s[2]}</em>` : '';
+  const by = it.by ? `Recomendado por ${it.by}` : (ctx === 'fam' && it.addedBy ? `Añadido por ${who(it.addedBy)}` : '');
+  return `<button class="card" data-act="open" data-ctx="${ctx}" data-id="${esc(it.id)}">${coverHTML(it)}${tag}<span class="t">${esc(it.title)}</span><span class="m">${esc(meta(it))}</span>${by ? `<span class="by">${esc(by)}</span>` : ''}${rtLine(it)}</button>`;
+}
+const stack = `<div class="stack" aria-hidden="true">${coverHTML({ title: 'Un libro', kind: 'libro' })}${coverHTML({ title: 'Esa serie', kind: 'serie' })}${coverHTML({ title: 'La peli', kind: 'peli' })}</div>`;
+function empty(ctx, total) {
+  if (total) return `<div class="empty"><h3>Nada por aquí</h3><p>No hay nada con estos filtros. Prueba con «Todos» o cambia el tipo.</p></div>`;
+  const t = { mine: ['Tu lista está vacía', 'Apunta aquí lo que te recomienden: solo lo ves tú.'], fam: ['La lista de la familia está vacía', 'Lo que añadáis aquí lo ve todo el grupo.'] }[ctx];
+  return `<div class="empty">${stack}<h3>${t[0]}</h3><p>${t[1]}</p><button class="pri" data-act="add">Añadir la primera</button></div>`;
+}
+function grid(arr, ctx) { const f = filt(arr, ctx); return f.length ? `<div class="grid">${f.map(it => card(it, ctx)).join('')}</div>` : empty(ctx, arr.length) }
+function row(it) {
+  const inc = S.box === 'in', st = { nueva: inc ? 'Nueva' : 'Pendiente de abrir', guardada: 'Guardada', descartada: 'Descartada' }[it.state] || '';
+  return `<article class="row${inc && it.state === 'nueva' ? ' new' : ''}">
+  <button class="rc" data-act="open" data-ctx="${inc ? 'inbox' : 'sent'}" data-id="${esc(it.id)}" aria-label="Ver ${esc(it.title)}">${coverHTML(it)}</button>
+  <div class="rb"><span class="from">${esc(inc ? 'De ' + who(it.from) : 'Para ' + who(it.to))} · ${esc(ago(it.created))}</span><h3>${esc(it.title)}</h3><span class="m">${esc(meta(it))}</span>${it.note ? `<p class="msg">${esc(it.note)}</p>` : ''}
+  ${inc && it.state === 'nueva' ? `<div class="acts"><button class="pri sm" data-act="keep" data-id="${esc(it.id)}">A mi lista</button><button class="sm" data-act="tofam" data-id="${esc(it.id)}">A Familia</button><button class="sm ghost" data-act="discard" data-id="${esc(it.id)}">Descartar</button></div>` : `<em class="tag">${st}</em>`}</div></article>`;
+}
+function inboxView() {
+  const seg = `<div class="seg" style="margin-bottom:6px"><button data-act="box" data-v="in" aria-pressed="${S.box === 'in'}">Recibidas</button><button data-act="box" data-v="out" aria-pressed="${S.box === 'out'}">Enviadas</button></div>`;
+  const all = S.box === 'in' ? S.inbox.filter(x => x.state !== 'descartada') : S.sent;
+  const arr = all.filter(it => (S.kind === 'todo' || it.kind === S.kind) && match(it)).sort((a, b) => (S.box === 'in' ? (b.state === 'nueva') - (a.state === 'nueva') : 0) || (b.created || 0) - (a.created || 0));
+  if (!arr.length) return seg + `<div class="empty">${all.length ? '' : stack}<h3>${all.length ? 'Nada con estos filtros' : S.box === 'in' ? 'Aún no te han enviado nada' : 'Aún no has enviado nada'}</h3><p>${all.length ? 'Cambia el tipo o la búsqueda.' : S.box === 'in' ? 'Cuando alguien te envíe una recomendación aparecerá aquí, separada de tus listas, hasta que decidas guardarla.' : 'Abre cualquier título de tus listas y pulsa «Enviar a…».'}</p></div>`;
+  return seg + `<div class="rows">${arr.map(row).join('')}</div>`;
+}
+function discoverView() {
+  const kt = S.kind === 'todo' ? 'libros, series y películas' : { libro: 'libros', serie: 'series', peli: 'películas' }[S.kind];
+  const head = `<section class="disc"><h2>Para ti</h2><p class="mut">${kt[0].toUpperCase() + kt.slice(1)} parecidos a lo que mejor habéis puntuado (4 o 5 estrellas) o, si aún no hay notas, a lo que tenéis en las listas. Solo pasan a tus listas si los guardas.</p>
+  <button class="sm" data-act="discover" ${S.dbusy ? 'disabled' : ''}>${S.dbusy ? 'Buscando…' : 'Actualizar sugerencias'}</button><p class="err">${esc(S.derr || '')}</p></section>`;
+  const list = S.sugg.filter(x => S.kind === 'todo' || x.kind === S.kind);
+  if (!list.length) return head + (S.dbusy ? '' : `<div class="empty"><p>${S.mine.length + S.fam.length ? 'Pulsa «Actualizar sugerencias».' : 'Añade y puntúa algunos títulos y aquí aparecerán sugerencias.'}</p></div>`);
+  return head + `<div class="grid" style="margin-top:18px">${list.map((it, i) => card({ ...it, id: String(S.sugg.indexOf(it)) }, 'sugg')).join('')}</div>`;
+}
+function render() {
+  if ($('#app').hidden) return;
+  $$('.tabs a').forEach(a => a.setAttribute('aria-current', a.getAttribute('href').slice(1) === S.tab ? 'page' : 'false'));
+  const n = S.inbox.filter(x => x.state === 'nueva').length; $('#badge').textContent = n || ''; $('#badge').hidden = !n;
+  $('#hello').textContent = S.mem[S.uid]?.alias ? 'Hola, ' + S.mem[S.uid].alias : 'Perfil';
+  $$('.chips button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === S.kind)));
+  $('#status').value = S.status;
+  $('#status').hidden = S.tab === 'recibidas' || S.tab === 'descubrir'; $('#q').hidden = S.tab === 'descubrir';
+  $('#fab').hidden = S.tab === 'recibidas' || S.tab === 'descubrir';
+  const v = $('#view');
+  if (!S.loaded && S.tab !== 'descubrir') { v.innerHTML = '<p class="mut">Cargando…</p>'; return }
+  v.innerHTML = S.tab === 'mi-lista' ? grid(S.mine, 'mine') : S.tab === 'familia' ? grid(S.fam, 'fam') : S.tab === 'recibidas' ? inboxView() : discoverView();
+}
+
+/* ---------- hojas ---------- */
+function openSheet(html, kind, keep) { const sh = $('.sh'), y = sh.scrollTop; S.sheet = kind || ''; $('#shb').innerHTML = html; $('#sheet').hidden = false; document.body.classList.add('lock'); sh.scrollTop = keep ? y : 0; if (!keep) sh.focus({ preventScroll: true }) }
+function closeSheet() { $('#sheet').hidden = true; $('#shb').innerHTML = ''; S.sheet = ''; document.body.classList.remove('lock'); S.form = null }
+const refreshDetail = () => { if (S.sheet === 'item' && S.cur) openItem(S.cur.ctx, S.cur.id, true) };
+const srcOf = ctx => ({ mine: S.mine, fam: S.fam, inbox: S.inbox, sent: S.sent, sugg: S.sugg.map((x, i) => ({ ...x, id: String(i) })) }[ctx] || []);
+function links(it) {
+  const f = fichaOf(it), q = [it.title, it.year || f?.year].filter(Boolean).join(' ');
+  if (it.kind === 'libro') return [['Goodreads', 'https://www.goodreads.com/search?q=' + enc([it.title, it.creator || f?.creator].filter(Boolean).join(' '))], f?.gbUrl && ['Google Books', f.gbUrl], f?.olUrl && ['Open Library', f.olUrl]].filter(Boolean);
+  return [['FilmAffinity', 'https://www.filmaffinity.com/es/search.php?stext=' + enc(it.title)], ['IMDb', f?.imdbId ? `https://www.imdb.com/title/${enc(f.imdbId)}/` : 'https://www.imdb.com/find/?q=' + enc(q)], f?.jw && ['Dónde verla (JustWatch)', f.jw]].filter(Boolean);
+}
+function infoHTML(it) {
+  const f = fichaOf(it), key = fkey(it), a = avg(f), busy = S.busyK.has(key), book = it.kind === 'libro';
+  const chip = (lab, val, max, sub, url) => val ? `${safeUrl(url) ? `<a class="sc" href="${esc(safeUrl(url))}" target="_blank" rel="noopener">` : '<span class="sc">'}<small>${lab}</small><b>${esc(val)}</b><small>/${max}${sub ? ' · ' + esc(sub) : ''}</small>${safeUrl(url) ? '</a>' : '</span>'}` : '';
+  let notas = book ? chip('Google Books', f?.gb, 5, f?.gbCount ? f.gbCount + ' votos' : '', f?.gbUrl) + chip('Open Library', f?.ol, 5, f?.olCount ? f.olCount + ' votos' : '', f?.olUrl)
+    : chip('IMDb', f?.imdb, 10, f?.imdbVotes ? f.imdbVotes + ' votos' : '', f?.imdbId ? `https://www.imdb.com/title/${f.imdbId}/` : '') + `<a class="sc" href="https://www.filmaffinity.com/es/search.php?stext=${enc(it.title)}" target="_blank" rel="noopener"><small>FilmAffinity</small><b>Ver</b><small>nota en su web</small></a>`;
+  if (book) notas += `<a class="sc" href="https://www.goodreads.com/search?q=${enc([it.title, it.creator || f?.creator].filter(Boolean).join(' '))}" target="_blank" rel="noopener"><small>Goodreads</small><b>Ver</b><small>nota en su web</small></a>`;
+  notas += `<span class="sc app"><small>Nota de la app</small><b>${a ? '★ ' + a.a : '—'}</b><small>${a ? `${a.n} voto${a.n > 1 ? 's' : ''}` : 'sin votos'}</small></span>`;
+  let plat = '';
+  if (!book && f?.act) {
+    const g = {}; (f.plataformas || []).forEach(p => (g[p.t || 'otras'] ??= []).push(p));
+    const order = [['suscripción', 'Con suscripción'], ['gratis', 'Gratis'], ['alquiler', 'Alquiler'], ['compra', 'Compra']];
+    plat = `<div class="plat"><h4>Dónde verla en España</h4>${(f.plataformas || []).length ? order.filter(([k]) => g[k]).map(([k, l]) => `<p><span class="mut">${l}:</span> ${g[k].map(p => `<span class="logo">${p.logo ? `<img src="${esc(img(p.logo, 'w92'))}" alt="" onerror="this.remove()">` : ''}${esc(p.n)}</span>`).join('')}</p>`).join('') : '<p class="mut">Ahora mismo no está en ninguna plataforma de streaming en España.</p>'}<p class="mut small">Datos de JustWatch${f.jw ? ` · <a href="${esc(f.jw)}" target="_blank" rel="noopener">ver en JustWatch</a>` : ''}</p></div>`;
+  }
+  const state = busy ? '<p class="mut">Buscando datos…</p>' : S.lerr[key] ? `<p class="err">${esc(S.lerr[key])}</p>` : f?.act && !f.ref ? '<p class="mut">No encontré este título en la base de datos. Usa «Editar» para elegir el correcto.</p>' : '';
+  return `<div class="info"><div class="scores">${notas}</div>${f?.sinopsis ? `<p class="syn">${esc(f.sinopsis)}</p>` : ''}${plat}${state}
+   <p class="mut small">${f?.act ? 'Actualizado ' + esc(ago(f.act)) : ''} ${busy ? '' : `<button class="ghost sm" data-act="lookup">${f?.act ? 'Actualizar' : 'Buscar datos'}</button>`}</p></div>`;
+}
+function openItem(ctx, id, keep) {
+  const it = srcOf(ctx).find(x => x.id === id); if (!it) { closeSheet(); return }
+  S.cur = { ctx, id, it }; const k = K[it.kind] || K.peli, lib = it.kind === 'libro', f = fichaOf(it);
+  const line = [it.by && ctx !== 'inbox' && ctx !== 'sent' ? 'Recomendado por ' + it.by : '', ctx === 'fam' && it.addedBy ? 'Añadido por ' + who(it.addedBy) : '', ctx === 'inbox' ? 'Te lo envió ' + who(it.from) : '', ctx === 'sent' ? 'Enviado a ' + who(it.to) : ''].filter(Boolean).join(' · ');
+  const stars = (act, cur) => `<div class="rate" role="group" aria-label="Tu nota">${[1, 2, 3, 4, 5].map(n => `<button data-act="${act}" data-v="${n}" aria-pressed="${cur >= n}" aria-label="${n} de 5">★</button>`).join('')}</div>`;
+  let c = '';
+  if (ctx === 'mine') c = `<div class="seg">${ST.map((s, i) => `<button data-act="status" data-v="${s}" aria-pressed="${(it.status || 'pendiente') === s}">${k.s[i]}</button>`).join('')}</div>${stars('rate', it.rating || 0)}
+    <div class="acts"><button class="pri" data-act="send">Enviar a…</button><button data-act="copyfam">Añadir a Familia</button><button data-act="edit">Editar</button><button class="ghost danger" data-act="del">Borrar</button></div>`;
+  if (ctx === 'fam') {
+    const seen = it.seenBy || [], me = seen.includes(S.uid);
+    c = `${stars('vote', f?.votos?.[S.uid] || 0)}<button class="wide ${me ? 'ok' : ''}" data-act="seen">${me ? '✓ ' + (lib ? 'Lo he leído' : 'Lo he visto') : (lib ? 'Marcar como leído' : 'Marcar como visto')}</button>${seen.length ? `<p class="mut">${lib ? 'Leído' : 'Visto'} por: ${esc(seen.map(who).join(', '))}</p>` : ''}
+    <div class="acts"><button class="pri" data-act="send">Enviar a…</button><button data-act="copymine">Guardar en mi lista</button><button data-act="edit">Editar</button><button class="ghost danger" data-act="del">Borrar</button></div>`;
+  }
+  if (ctx === 'inbox') c = it.state === 'nueva' ? `<div class="acts"><button class="pri" data-act="keep" data-id="${esc(id)}">Guardar en mi lista</button><button data-act="tofam" data-id="${esc(id)}">Añadir a Familia</button><button class="ghost" data-act="discard" data-id="${esc(id)}">Descartar</button></div>` : `<p class="mut">${it.state === 'guardada' ? 'Ya la guardaste.' : 'La descartaste.'}</p>`;
+  if (ctx === 'sugg') c = `<div class="acts"><button class="pri" data-act="savesugg">Guardar en mi lista</button><button data-act="suggfam">Añadir a Familia</button></div>`;
+  openSheet(`<div class="det">${coverHTML(it)}<div><span class="kind">${k.n}${(it.year || f?.year) ? ' · ' + esc(it.year || f.year) : ''}</span><h2>${esc(it.title)}</h2>${(it.creator || f?.creator) ? `<p class="m">${esc(it.creator || f.creator)}</p>` : ''}${line ? `<p class="by">${esc(line)}</p>` : ''}</div></div>
+   ${it.note ? `<p class="note">${esc(it.note)}</p>` : ''}${infoHTML(it)}${c}
+   <p class="mut small">Ver en: ${links(it).map(([n, u]) => `<a href="${esc(safeUrl(u))}" target="_blank" rel="noopener">${esc(n)}</a>`).join(' · ')}</p>`, 'item', keep);
+  if (!keep) enrich(it, false);
+}
+
+/* ---------- datos de cada título ---------- */
+async function enrich(it, force) {
+  if (!it?.title) return;
+  const key = fkey(it), f = S.fichas[key];
+  if (S.busyK.has(key)) return;
+  if (!force && f?.act && Date.now() - f.act < WEEK) return;
+  if (!force && S.lerr[key]) return;
+  S.busyK.add(key); delete S.lerr[key]; refreshDetail();
+  try {
+    let ref = it.ref || f?.ref || null;
+    if (!ref && (it.kind === 'libro' || CONFIG.tmdbKey)) {
+      const res = await searchTitles(it.kind, it.kind === 'libro' ? [it.title, it.creator].filter(Boolean).join(' ') : it.title, it.kind === 'libro' ? '' : it.year);
+      ref = (res.find(r => norm(r.title) === norm(it.title)) || res[0])?.ref || null;
+    }
+    const d = { kind: it.kind, title: it.title, act: Date.now() };
+    if (ref?.src === 'tmdb') Object.assign(d, await tmdbData(ref));
+    else if (it.kind === 'libro') Object.assign(d, await bookData(ref, it));
+    d.ref = ref;
+    await mergeFicha(key, d);
+  } catch (e) { console.warn(e); S.lerr[key] = /clave/.test(e?.message) ? e.message : 'No se pudieron traer los datos. Inténtalo más tarde.' }
+  S.busyK.delete(key); refreshDetail(); render();
+}
+async function vote(it, n) { try { await mergeFicha(fkey(it), { kind: it.kind, title: it.title, votos: { [S.uid]: n || 0 } }) } catch (e) { toast('No se pudo guardar tu voto.') } }
+let refreshed = false;
+async function refreshStale() {
+  if (refreshed) return; refreshed = true;
+  const all = [...S.mine, ...S.fam].filter(it => { const f = fichaOf(it); return !f?.act || Date.now() - f.act > WEEK });
+  for (const it of all.slice(0, 12)) await enrich(it, false);
+}
+
+/* ---------- sugerencias ---------- */
+async function discover() {
+  S.dbusy = true; S.derr = ''; render();
+  try {
+    const pool = [...S.mine, ...S.fam], have = new Set(pool.map(x => norm(x.title)));
+    for (const it of pool.filter(x => !fichaOf(x)?.act).slice(0, 8)) await enrich(it, false);
+    const liked = pool.filter(x => (x.rating || 0) >= 4 || +(avg(fichaOf(x))?.a || 0) >= 4);
+    const base = liked.length ? liked : pool, score = new Map();
+    for (const it of base) for (const r of fichaOf(it)?.recs || []) {
+      if (!r.title || have.has(norm(r.title))) continue;
+      const k = fkey(r), e = score.get(k) || { ...r, n: 0, from: [] }; e.n++; if (e.from.length < 2 && !e.from.includes(it.title)) e.from.push(it.title); score.set(k, e);
+    }
+    const authors = [...new Set(base.filter(x => x.kind === 'libro').map(x => (x.creator || fichaOf(x)?.creator || '').split(',')[0].trim()).filter(Boolean))].slice(0, 4);
+    for (const a of authors) {
+      try {
+        for (const r of (await searchTitles('libro', `inauthor:"${a}"`)).slice(0, 6)) {
+          if (have.has(norm(r.title))) continue; const k = fkey(r); if (!score.has(k)) score.set(k, { ...r, n: 1, from: [a], byAuthor: true });
+        }
+      } catch (e) { }
+    }
+    S.sugg = [...score.values()].sort((a, b) => b.n - a.n).slice(0, 36).map(x => ({ kind: x.kind, ref: x.ref, title: x.title, year: x.year, creator: x.creator || '', poster: x.poster || '', by: '', note: x.byAuthor ? 'Más de ' + x.from[0] : 'Porque os gustó ' + x.from.join(' y ') }));
+    if (!S.sugg.length) S.derr = pool.length ? 'Todavía no hay suficientes datos. Puntúa algunos títulos y vuelve a probar.' : '';
+  } catch (e) { S.derr = 'No se pudieron calcular sugerencias.' }
+  S.dbusy = false; S.discovered = true; render();
+}
+
+/* ---------- formulario ---------- */
+function openForm(it, ctx) {
+  const kind = it?.kind || (S.kind !== 'todo' ? S.kind : 'libro');
+  S.form = { ctx: it ? ctx : null, id: it?.id || null, kind, ref: it?.ref || null, poster: it?.poster || '', results: [] };
+  const v = f => esc(it?.[f] || '');
+  openSheet(`<h2>${it ? 'Editar' : 'Añadir recomendación'}</h2>
+  <form data-form="item" autocomplete="off">
+   <div class="seg" role="radiogroup" aria-label="Tipo">${Object.entries(K).map(([x, k]) => `<label><input type="radio" name="kind" value="${x}" ${kind === x ? 'checked' : ''}><span>${k.n}</span></label>`).join('')}</div>
+   <label>Título<input name="title" required maxlength="120" value="${v('title')}" placeholder="Escribe y elige de la lista"></label>
+   <div id="sugs" class="sugs"></div><p id="linked" class="linked">${it?.ref ? '✓ Vinculado: carátula, notas y plataformas automáticas' : ''}</p>
+   <div class="two"><label><span id="clab">${K[kind].c}</span><input name="creator" maxlength="80" value="${v('creator')}"></label><label>Año<input name="year" inputmode="numeric" maxlength="4" value="${v('year')}"></label></div>
+   ${S.form.ctx === 'inbox' ? '' : `<label>¿Quién te lo recomendó?<input name="by" maxlength="60" placeholder="Ej.: mi hermana, un compañero, un podcast…" value="${v('by')}"></label>`}
+   <label>Nota<textarea name="note" rows="2" maxlength="400" placeholder="Por qué te lo recomendaron, dónde verlo…">${v('note')}</textarea></label>
+   ${it ? '' : `<fieldset class="seg dest"><legend>Guardar en</legend><label><input type="radio" name="dest" value="mine" ${S.tab !== 'familia' ? 'checked' : ''}><span>Mi lista</span></label><label><input type="radio" name="dest" value="fam" ${S.tab === 'familia' ? 'checked' : ''}><span>Familia</span></label></fieldset>`}
+   <button class="pri wide" type="submit">${it ? 'Guardar cambios' : 'Añadir'}</button>
+  </form>`, 'form');
+}
+let st = 0;
+function liveSearch() {
+  clearTimeout(st); const f = $('form[data-form=item]'); if (!f || !S.form) return;
+  const q = f.elements.title.value.trim(), box = $('#sugs');
+  if (q.length < 2) { box.innerHTML = ''; return }
+  st = setTimeout(async () => {
+    const kind = S.form.kind, mine = ++S.form.seq || (S.form.seq = 1);
+    try {
+      const res = await searchTitles(kind, q); if (!S.form || S.form.seq !== mine || S.form.kind !== kind) return;
+      S.form.results = res;
+      box.innerHTML = res.length ? res.map((r, i) => `<button type="button" class="sug" data-act="pick" data-v="${i}">${coverHTML(r)}<span><b>${esc(r.title)}</b><span>${esc([r.year, r.creator, r.orig && norm(r.orig) !== norm(r.title) ? r.orig : ''].filter(Boolean).join(' · '))}</span></span></button>`).join('') : '<p class="mut small">Sin resultados. Puedes guardarlo igualmente a mano.</p>';
+    } catch (e) { box.innerHTML = `<p class="mut small">${esc(/clave/.test(e?.message) ? e.message : 'No se pudo buscar ahora.')} Puedes guardarlo a mano.</p>` }
+  }, 350);
+}
+async function saveItem(f) {
+  const d = new FormData(f), g = n => String(d.get(n) || '').trim(), title = g('title'); if (!title) return;
+  const btn = f.querySelector('[type=submit]'); btn.disabled = true; btn.textContent = 'Guardando…';
+  const base = { kind: K[g('kind')] ? g('kind') : 'libro', title, creator: g('creator'), year: g('year').replace(/\D/g, ''), note: g('note'), ref: S.form.ref || null, poster: S.form.poster || '' };
+  if (d.has('by')) base.by = g('by');
+  let ok;
+  if (S.form.id) ok = await run(() => patch(S.form.ctx === 'fam' ? 'familia' : P.mine(), S.form.id, base), 'Guardado');
+  else {
+    const now = Date.now();
+    ok = g('dest') === 'fam' ? await run(() => put('familia', nid(), { ...base, addedBy: S.uid, seenBy: [], created: now }), 'Añadido a Familia')
+      : await run(() => put(P.mine(), nid(), { ...base, status: 'pendiente', rating: 0, created: now }), 'Añadido a tu lista');
+  }
+  closeSheet(); if (ok) enrich(base, false);
+}
+function openSend() {
+  const it = S.cur.it, ppl = Object.entries(S.mem).filter(([id, m]) => id !== S.uid && m?.alias).sort((a, b) => a[1].alias.localeCompare(b[1].alias));
+  openSheet(`<h2 style="padding-right:40px">Enviar «${esc(it.title)}»</h2>${ppl.length ? `<form data-form="send"><div class="ppl" role="group" aria-label="Para">${ppl.map(([id, m]) => `<label class="pp"><input type="checkbox" name="to" value="${esc(id)}"><span>${esc(m.alias)}</span></label>`).join('')}</div>
+  <label>Mensaje (opcional)<textarea name="msg" rows="3" maxlength="300" placeholder="Te va a gustar porque…"></textarea></label><button class="pri wide" type="submit">Enviar</button></form>`
+    : `<p>Todavía no hay nadie más en el grupo.</p><button class="pri" data-act="me">Invitar a alguien</button>`}`, 'send');
+}
+const pick = it => ({ kind: it.kind, title: it.title, creator: it.creator || '', year: it.year || '', note: it.note || '', ref: it.ref || null, poster: it.poster || '' });
+async function sendItem(f) {
+  const d = new FormData(f), tos = d.getAll('to').map(String); if (!tos.length) { toast('Elige al menos una persona'); return }
+  const it = S.cur.it, msg = String(d.get('msg') || '').trim(), btn = f.querySelector('[type=submit]'); btn.disabled = true; btn.textContent = 'Enviando…';
+  let ok = true; for (const to of tos) ok = await run(() => put('envios', nid(), { ...pick(it), from: S.uid, to, note: msg, state: 'nueva', created: Date.now() })) && ok;
+  if (ok) toast(tos.length > 1 ? `Enviado a ${tos.length} personas` : 'Enviado a ' + who(tos[0])); closeSheet();
+}
+function openMe() {
+  const m = S.mem[S.uid] || {}, link = location.origin + location.pathname + '?c=' + enc(m.codigo || '');
+  openSheet(`<h2 style="padding-right:40px">Tu perfil</h2>
+  <form data-form="name"><label>Tu nombre (lo ven los demás)<input name="alias" maxlength="40" required value="${esc(m.alias || '')}"></label><button class="pri" type="submit">Guardar nombre</button></form>
+  <div class="invite"><b>Invitar a alguien</b><p class="mut small">Pásale este enlace. Entrará con su cuenta de Google y se unirá al grupo.</p><code>${esc(link)}</code>
+  <div class="acts"><button class="sm" data-act="copy" data-v="${esc(link)}">Copiar enlace</button>${navigator.share ? `<button class="sm" data-act="share" data-v="${esc(link)}">Compartir…</button>` : ''}</div></div>
+  <p class="mut small">Has entrado como ${esc(auth.currentUser?.email || '')}</p><button class="ghost sm" data-act="logout">Cerrar sesión</button>`, 'me');
+}
+async function saveName(f) { const a = String(new FormData(f).get('alias') || '').trim(); if (!a) return; if (await run(() => patch('miembros', S.uid, { alias: a }), 'Nombre guardado')) closeSheet() }
+async function keepEnv(id, dest) {
+  const it = S.inbox.find(x => x.id === id); if (!it) return; const now = Date.now(), by = who(it.from);
+  const ok = dest === 'fam' ? await run(() => put('familia', nid(), { ...pick(it), note: it.note || '', by, addedBy: S.uid, seenBy: [], created: now }), 'Añadido a Familia')
+    : await run(() => put(P.mine(), nid(), { ...pick(it), by, status: 'pendiente', rating: 0, created: now }), 'Guardado en tu lista');
+  if (ok) await run(() => patch('envios', id, { state: 'guardada' }));
+  if (!$('#sheet').hidden) closeSheet();
+}
+
+/* ---------- acciones ---------- */
+const A = {
+  login: async () => { try { await F.signInWithPopup(auth, new F.GoogleAuthProvider()) } catch (e) { if (e?.code === 'auth/popup-blocked' || e?.code === 'auth/operation-not-supported-in-this-environment') F.signInWithRedirect(auth, new F.GoogleAuthProvider()); else if (e?.code !== 'auth/popup-closed-by-user' && e?.code !== 'auth/cancelled-popup-request') showLogin('No se pudo entrar: ' + (e?.code || 'error')) } },
+  logout: async () => { closeSheet(); await F.signOut(auth) },
+  open: b => openItem(b.dataset.ctx, b.dataset.id),
+  kind: b => { S.kind = b.dataset.v; savePrefs(); render() },
+  box: b => { S.box = b.dataset.v; render() },
+  add: () => openForm(), close: closeSheet, me: openMe, discover, lookup: () => { if (S.cur) enrich(S.cur.it, true) },
+  pick: b => {
+    const r = S.form?.results?.[+b.dataset.v], f = $('form[data-form=item]'); if (!r || !f) return;
+    f.elements.title.value = r.title; f.elements.year.value = r.year || ''; if (r.creator) f.elements.creator.value = r.creator;
+    S.form.ref = r.ref; S.form.poster = r.poster || ''; S.form.picked = r.title; $('#sugs').innerHTML = ''; $('#linked').textContent = '✓ Vinculado: carátula, notas y plataformas automáticas';
+  },
+  copy: async b => { try { await navigator.clipboard.writeText(b.dataset.v); toast('Enlace copiado') } catch (e) { toast('No se pudo copiar') } },
+  share: async b => { try { await navigator.share({ title: 'Recomendados', text: 'Únete a nuestras recomendaciones de libros, series y películas', url: b.dataset.v }) } catch (e) { } },
+  keep: b => keepEnv(b.dataset.id, 'mine'), tofam: b => keepEnv(b.dataset.id, 'fam'),
+  discard: async b => { await run(() => patch('envios', b.dataset.id, { state: 'descartada' }), 'Descartada'); if (!$('#sheet').hidden) closeSheet() },
+  status: async b => { const { id } = S.cur; if (await run(() => patch(P.mine(), id, { status: b.dataset.v }))) openItem('mine', id, true) },
+  rate: async b => { const { id, it } = S.cur, n = +b.dataset.v, r = it.rating === n ? 0 : n; if (await run(() => patch(P.mine(), id, { rating: r }))) { await vote(it, r); openItem('mine', id, true) } },
+  vote: async b => { const { id, it } = S.cur, n = +b.dataset.v, cur = fichaOf(it)?.votos?.[S.uid] || 0; await vote(it, cur === n ? 0 : n); openItem('fam', id, true) },
+  seen: async () => { const { id, it } = S.cur, s = it.seenBy || [], nx = s.includes(S.uid) ? s.filter(x => x !== S.uid) : [...s, S.uid]; if (await run(() => patch('familia', id, { seenBy: nx }))) openItem('fam', id, true) },
+  send: openSend,
+  copyfam: async () => { const it = S.cur.it; if (await run(() => put('familia', nid(), { ...pick(it), by: it.by || '', addedBy: S.uid, seenBy: it.status === 'terminado' ? [S.uid] : [], created: Date.now() }), 'Añadido a Familia')) closeSheet() },
+  copymine: async () => { const it = S.cur.it; if (await run(() => put(P.mine(), nid(), { ...pick(it), by: it.by || '', status: (it.seenBy || []).includes(S.uid) ? 'terminado' : 'pendiente', rating: 0, created: Date.now() }), 'Guardado en tu lista')) closeSheet() },
+  savesugg: async () => { const it = S.cur.it; if (await run(() => put(P.mine(), nid(), { ...pick(it), note: '', by: 'Sugerencias', status: 'pendiente', rating: 0, created: Date.now() }), 'Guardado en tu lista')) closeSheet() },
+  suggfam: async () => { const it = S.cur.it; if (await run(() => put('familia', nid(), { ...pick(it), note: '', by: 'Sugerencias', addedBy: S.uid, seenBy: [], created: Date.now() }), 'Añadido a Familia')) closeSheet() },
+  edit: () => openForm(S.cur.it, S.cur.ctx),
+  del: async b => {
+    if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = '¿Seguro? Toca otra vez'; return }
+    const { ctx, id } = S.cur; if (await run(() => del(ctx === 'fam' ? 'familia' : P.mine(), id), 'Borrado')) closeSheet()
+  }
+};
+document.addEventListener('click', e => { if (e.target.id === 'sheet') { closeSheet(); return } const b = e.target.closest('[data-act]'); if (b && A[b.dataset.act]) { e.preventDefault(); A[b.dataset.act](b) } });
+document.addEventListener('submit', e => { const f = e.target.closest('form[data-form]'); if (!f) return; e.preventDefault(); ({ item: saveItem, send: sendItem, name: saveName, join })[f.dataset.form]?.(f) });
+document.addEventListener('change', e => {
+  const t = e.target;
+  if (t.id === 'status') { S.status = t.value; savePrefs(); render() }
+  if (S.form && t.name === 'kind') { S.form.kind = t.value; S.form.ref = null; S.form.poster = ''; $('#clab').textContent = K[t.value].c; $('#linked').textContent = ''; liveSearch() }
+});
+document.addEventListener('input', e => {
+  const t = e.target;
+  if (t.id === 'q') { S.q = t.value; render() }
+  else if (S.form && t.name === 'title') { if (S.form.ref && t.value !== S.form.picked) { S.form.ref = null; S.form.poster = ''; $('#linked').textContent = '' } liveSearch() }
+});
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#sheet').hidden) closeSheet() });
+function route() { const h = location.hash.slice(1); S.tab = TABS.includes(h) ? h : 'mi-lista'; render(); window.scrollTo(0, 0); if (S.tab === 'descubrir' && !S.discovered && !S.dbusy && S.loaded) discover() }
+addEventListener('hashchange', route);
+
+/* ---------- arranque ---------- */
+let unsubs = [];
+function stopSubs() { unsubs.forEach(u => u()); unsubs = []; refreshed = false; Object.assign(S, { mine: [], fam: [], inbox: [], sent: [], mem: {}, fichas: {}, sugg: [], loaded: false, discovered: false }) }
+function startApp() {
+  $('#gate').hidden = true; $('#app').hidden = false; route();
+  const list = s => s.docs.map(d => ({ id: d.id, ...d.data() }));
+  const err = e => { console.warn(e); note(e?.code === 'permission-denied' ? 'No tienes acceso a estos datos.' : 'No se pudieron cargar algunos datos.') };
+  const C = (...p) => F.collection(db, ...p);
+  unsubs.push(
+    F.onSnapshot(C(...P.mine()), s => { S.mine = list(s); S.loaded = true; render(); if (!s.metadata.fromCache) refreshStale() }, err),
+    F.onSnapshot(C('familia'), s => { S.fam = list(s); render() }, err),
+    F.onSnapshot(C('fichas'), s => { S.fichas = Object.fromEntries(s.docs.map(d => [d.id, d.data()])); render(); refreshDetail() }, err),
+    F.onSnapshot(F.query(C('envios'), F.where('to', '==', S.uid)), s => { S.inbox = list(s); render() }, err),
+    F.onSnapshot(F.query(C('envios'), F.where('from', '==', S.uid)), s => { S.sent = list(s); render() }, err),
+    F.onSnapshot(C('miembros'), s => { S.mem = Object.fromEntries(s.docs.map(d => [d.id, d.data()])); render() }, err)
+  );
+}
+async function init() {
+  if (!CONFIG.firebase?.apiKey || CONFIG.firebase.apiKey.startsWith('PON')) { showSetup(); return }
+  try { await loadFirebase() } catch (e) { gate('<h2>Sin conexión</h2><p class="mut">No se pudo cargar la app. Revisa la conexión y recarga.</p>'); return }
+  F.getRedirectResult(auth).catch(() => { });
+  F.onAuthStateChanged(auth, async u => {
+    stopSubs(); closeSheet();
+    if (!u) { S.uid = null; showLogin(); return }
+    S.uid = u.uid; gate('<p class="mut">Entrando…</p>');
+    try { const s = await F.getDoc(D('miembros', u.uid)); if (s.exists()) { S.member = s.data(); startApp(); return } } catch (e) { }
+    showJoin();
+  });
+}
+init();
