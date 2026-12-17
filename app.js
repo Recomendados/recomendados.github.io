@@ -206,7 +206,7 @@ function card(it, ctx) {
 const stack = `<div class="stack" aria-hidden="true">${coverHTML({ title: 'Un libro', kind: 'libro' })}${coverHTML({ title: 'Esa serie', kind: 'serie' })}${coverHTML({ title: 'La peli', kind: 'peli' })}</div>`;
 function empty(ctx, total) {
   if (total) return `<div class="empty"><h3>Nada por aquí</h3><p>No hay nada con estos filtros. Prueba con «Todos» o cambia el tipo.</p></div>`;
-  const t = { mine: ['Tu lista está vacía', 'Apunta aquí lo que te recomienden: solo lo ves tú.'], fam: ['La lista de la familia está vacía', 'Lo que añadáis aquí lo ve todo el grupo.'] }[ctx];
+  const t = { mine: ['Tu lista está vacía', 'Apunta aquí lo que te recomienden: solo lo ves tú.'], fam: ['La lista del grupo está vacía', 'Lo que añadáis aquí lo ve todo el grupo.'] }[ctx];
   return `<div class="empty">${stack}<h3>${t[0]}</h3><p>${t[1]}</p><div class="acts" style="justify-content:center"><button class="pri" data-act="add">Añadir la primera</button><button data-act="import">Importar una lista</button></div></div>`;
 }
 function grid(arr, ctx) { const f = filt(arr, ctx); return f.length ? `<div class="grid">${f.map(it => card(it, ctx)).join('')}</div>` : empty(ctx, arr.length) }
@@ -215,7 +215,7 @@ function row(it) {
   return `<article class="row${inc && it.state === 'nueva' ? ' new' : ''}">
   <button class="rc" data-act="open" data-ctx="${inc ? 'inbox' : 'sent'}" data-id="${esc(it.id)}" aria-label="Ver ${esc(it.title)}">${coverHTML(it)}</button>
   <div class="rb"><span class="from">${esc(inc ? 'De ' + who(it.from) : 'Para ' + who(it.to))} · ${esc(ago(it.created))}</span><h3>${esc(it.title)}</h3><span class="m">${esc(meta(it))}</span>${it.note ? `<p class="msg">${esc(it.note)}</p>` : ''}
-  ${inc && it.state === 'nueva' ? `<div class="acts"><button class="pri sm" data-act="keep" data-id="${esc(it.id)}">A mi lista</button><button class="sm" data-act="tofam" data-id="${esc(it.id)}">A Familia</button><button class="sm ghost" data-act="discard" data-id="${esc(it.id)}">Descartar</button></div>` : `<em class="tag">${st}</em>`}</div></article>`;
+  ${inc && it.state === 'nueva' ? `<div class="acts"><button class="pri sm" data-act="keep" data-id="${esc(it.id)}">A mi lista</button><button class="sm" data-act="tofam" data-id="${esc(it.id)}">Al grupo</button><button class="sm ghost" data-act="discard" data-id="${esc(it.id)}">Descartar</button></div>` : `<em class="tag">${st}</em>`}</div></article>`;
 }
 function famView() {
   const seg = `<div class="seg" style="margin-bottom:14px"><button data-act="famview" data-v="comun" aria-pressed="${S.famView === 'comun'}">Lista común</button><button data-act="famview" data-v="cada" aria-pressed="${S.famView === 'cada'}">Listas de cada uno</button></div>`;
@@ -253,7 +253,7 @@ function render() {
   if ($('#app').hidden) return;
   $$('.tabs a').forEach(a => a.setAttribute('aria-current', a.getAttribute('href').slice(1) === S.tab ? 'page' : 'false'));
   const n = S.inbox.filter(x => x.state === 'nueva').length; $('#badge').textContent = n || ''; $('#badge').hidden = !n;
-  $('#hello').textContent = S.mem[S.uid]?.alias ? 'Hola, ' + S.mem[S.uid].alias : 'Perfil';
+  $('#hello').textContent = S.mem[S.uid]?.alias ? 'Hola, ' + S.mem[S.uid].alias : 'Perfil'; $('#shareapp').hidden = !S.mem[S.uid]?.codigo;
   $$('.chips button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === S.kind)));
   $('#status').value = S.status;
   $('#status').hidden = S.tab === 'recibidas' || S.tab === 'descubrir'; $('#q').hidden = S.tab === 'descubrir';
@@ -318,15 +318,15 @@ function openItem(ctx, id, keep) {
   const stars = (act, cur) => `<div class="rate" role="group" aria-label="Tu nota">${[1, 2, 3, 4, 5].map(n => `<button data-act="${act}" data-v="${n}" aria-pressed="${cur >= n}" aria-label="${n} de 5">★</button>`).join('')}</div>`;
   let c = '', top = '';
   if (ctx === 'mine') top = `<div class="seg">${ST.map((s, i) => `<button data-act="status" data-v="${s}" aria-pressed="${(it.status || 'pendiente') === s}">${k.s[i]}</button>`).join('')}</div>${stars('rate', it.rating || 0)}`, c = `
-    <div class="acts"><button class="pri" data-act="send">Enviar a…</button><button data-act="copyfam">Añadir a Familia</button><button data-act="edit">Editar</button><button class="ghost danger" data-act="del">Borrar</button></div>`;
+    <div class="acts"><button class="pri" data-act="send">Enviar a…</button><button data-act="copyfam">Añadir al grupo</button><button data-act="edit">Editar</button><button class="ghost danger" data-act="del">Borrar</button></div>`;
   if (ctx === 'fam') {
     const seen = it.seenBy || [], me = seen.includes(S.uid);
     top = `${stars('vote', f?.votos?.[S.uid] || 0)}<button class="wide ${me ? 'ok' : ''}" data-act="seen">${me ? '✓ ' + (lib ? 'Lo he leído' : 'Lo he visto') : (lib ? 'Marcar como leído' : 'Marcar como visto')}</button>${seen.length ? `<p class="mut">${lib ? 'Leído' : 'Visto'} por: ${esc(seen.map(who).join(', '))}</p>` : ''}`; c = `
     <div class="acts"><button class="pri" data-act="send">Enviar a…</button><button data-act="copymine">Guardar en mi lista</button><button data-act="edit">Editar</button><button class="ghost danger" data-act="del">Borrar</button></div>`;
   }
-  if (ctx === 'inbox') c = it.state === 'nueva' ? `<div class="acts"><button class="pri" data-act="keep" data-id="${esc(id)}">Guardar en mi lista</button><button data-act="tofam" data-id="${esc(id)}">Añadir a Familia</button><button class="ghost" data-act="discard" data-id="${esc(id)}">Descartar</button></div>` : `<p class="mut">${it.state === 'guardada' ? 'Ya la guardaste.' : 'La descartaste.'}</p>`;
-  if (ctx === 'other') c = `<div class="acts"><button class="pri" data-act="othermine">Guardar en mi lista</button><button data-act="otherfam">Añadir a Familia</button></div>`;
-  if (ctx === 'sugg') c = `<div class="acts"><button class="pri" data-act="savesugg">Guardar en mi lista</button><button data-act="suggfam">Añadir a Familia</button></div>`;
+  if (ctx === 'inbox') c = it.state === 'nueva' ? `<div class="acts"><button class="pri" data-act="keep" data-id="${esc(id)}">Guardar en mi lista</button><button data-act="tofam" data-id="${esc(id)}">Añadir al grupo</button><button class="ghost" data-act="discard" data-id="${esc(id)}">Descartar</button></div>` : `<p class="mut">${it.state === 'guardada' ? 'Ya la guardaste.' : 'La descartaste.'}</p>`;
+  if (ctx === 'other') c = `<div class="acts"><button class="pri" data-act="othermine">Guardar en mi lista</button><button data-act="otherfam">Añadir al grupo</button></div>`;
+  if (ctx === 'sugg') c = `<div class="acts"><button class="pri" data-act="savesugg">Guardar en mi lista</button><button data-act="suggfam">Añadir al grupo</button></div>`;
   openSheet(`<div class="det">${coverHTML(it)}<div><span class="kind">${k.n}${(it.year || f?.year) ? ' · ' + esc(it.year || f.year) : ''}</span><h2>${esc(it.title)}</h2>${(it.creator || f?.creator) ? `<p class="m">${esc(it.creator || f.creator)}</p>` : ''}${line ? `<p class="by">${esc(line)}</p>` : ''}</div></div>
    ${it.note ? `<p class="note">${esc(it.note)}</p>` : ''}${top ? `<div class="mine">${top}</div>` : ''}${infoHTML(it)}${c}
    <p class="mut small">Ver en: ${links(it).map(([n, u]) => `<a href="${esc(safeUrl(u))}" target="_blank" rel="noopener">${esc(n)}</a>`).join(' · ')}</p>`, 'item', keep);
@@ -402,7 +402,7 @@ function openForm(it, ctx) {
    <div class="two"><label><span id="clab">${K[kind].c}</span><input name="creator" maxlength="80" value="${v('creator')}"></label><label>Año<input name="year" inputmode="numeric" maxlength="4" value="${v('year')}"></label></div>
    ${S.form.ctx === 'inbox' ? '' : `<label>¿Quién te lo recomendó?<input name="by" maxlength="60" placeholder="Ej.: mi hermana, un compañero, un podcast…" value="${v('by')}"></label>`}
    <label>Nota<textarea name="note" rows="2" maxlength="400" placeholder="Por qué te lo recomendaron, dónde verlo…">${v('note')}</textarea></label>
-   ${it ? '' : `<div class="destw"><span class="lbl">Guardar en</span><div class="seg" role="radiogroup" aria-label="Guardar en"><label><input type="radio" name="dest" value="mine" ${S.tab !== 'familia' ? 'checked' : ''}><span>Mi lista</span></label><label><input type="radio" name="dest" value="fam" ${S.tab === 'familia' ? 'checked' : ''}><span>Familia</span></label></div></div>`}
+   ${it ? '' : `<div class="destw"><span class="lbl">Guardar en</span><div class="seg" role="radiogroup" aria-label="Guardar en"><label><input type="radio" name="dest" value="mine" ${S.tab !== 'familia' ? 'checked' : ''}><span>Mi lista</span></label><label><input type="radio" name="dest" value="fam" ${S.tab === 'familia' ? 'checked' : ''}><span>Grupo</span></label></div></div>`}
    <button class="pri wide" type="submit">${it ? 'Guardar cambios' : 'Añadir'}</button>
   </form>`, 'form');
 }
@@ -429,7 +429,7 @@ async function saveItem(f) {
   if (S.form.id) ok = await run(() => patch(S.form.ctx === 'fam' ? 'familia' : P.mine(), S.form.id, base), 'Guardado');
   else {
     const now = Date.now();
-    ok = g('dest') === 'fam' ? await run(() => put('familia', nid(), { ...base, addedBy: S.uid, seenBy: [], created: now }), 'Añadido a Familia')
+    ok = g('dest') === 'fam' ? await run(() => put('familia', nid(), { ...base, addedBy: S.uid, seenBy: [], created: now }), 'Añadido al grupo')
       : await run(() => put(P.mine(), nid(), { ...base, status: 'pendiente', rating: 0, created: now }), 'Añadido a tu lista');
   }
   closeSheet(); if (ok) enrich(base, false);
@@ -447,20 +447,26 @@ async function sendItem(f) {
   let ok = true; for (const to of tos) ok = await run(() => put('envios', nid(), { ...pick(it), from: S.uid, to, note: msg, state: 'nueva', created: Date.now() })) && ok;
   if (ok) toast(tos.length > 1 ? `Enviado a ${tos.length} personas` : 'Enviado a ' + who(tos[0])); closeSheet();
 }
+function inviteLink() { return location.origin + location.pathname + '?c=' + enc(S.mem[S.uid]?.codigo || '') }
+async function shareApp() {
+  const url = inviteLink(), text = 'Únete a nuestras recomendaciones de libros, series y películas';
+  if (navigator.share) { try { await navigator.share({ title: 'Recomendados', text, url }) } catch (e) { } return }
+  try { await navigator.clipboard.writeText(url); toast('Enlace de invitación copiado') } catch (e) { openMe() }
+}
 function openMe() {
-  const m = S.mem[S.uid] || {}, link = location.origin + location.pathname + '?c=' + enc(m.codigo || '');
+  const m = S.mem[S.uid] || {}, link = inviteLink();
   openSheet(`<h2 style="padding-right:40px">Tu perfil</h2>
   <form data-form="name"><label>Tu nombre (lo ven los demás)<input name="alias" maxlength="40" required value="${esc(m.alias || '')}"></label><button class="pri" type="submit">Guardar nombre</button></form>
   <div class="invite"><b>Invitar a alguien</b><p class="mut small">Pásale este enlace. Entrará con su cuenta de Google y se unirá al grupo.</p><code>${esc(link)}</code>
   <div class="acts"><button class="sm" data-act="copy" data-v="${esc(link)}">Copiar enlace</button>${navigator.share ? `<button class="sm" data-act="share" data-v="${esc(link)}">Compartir…</button>` : ''}</div></div>
-  <div class="invite"><label class="toggle"><input type="checkbox" data-act="publico" ${m.publico ? 'checked' : ''}><span><b>Mostrar mi lista al grupo</b><br><span class="mut small">Verán tus títulos, notas, estado, estrellas y quién te los recomendó, en Familia → «Listas de cada uno». Puedes desactivarlo cuando quieras.</span></span></label></div>
+  <div class="invite"><label class="toggle"><input type="checkbox" data-act="publico" ${m.publico ? 'checked' : ''}><span><b>Mostrar mi lista al grupo</b><br><span class="mut small">Verán tus títulos, notas, estado, estrellas y quién te los recomendó, en Grupo → «Listas de cada uno». Puedes desactivarlo cuando quieras.</span></span></label></div>
   <button data-act="stats">Ver estadísticas de la app</button>
   <p class="mut small">Has entrado como ${esc(auth.currentUser?.email || '')}</p><button class="ghost sm" data-act="logout">Cerrar sesión</button>`, 'me');
 }
 async function saveName(f) { const a = String(new FormData(f).get('alias') || '').trim(); if (!a) return; if (await run(() => patch('miembros', S.uid, { alias: a }), 'Nombre guardado')) closeSheet() }
 async function keepEnv(id, dest) {
   const it = S.inbox.find(x => x.id === id); if (!it) return; const now = Date.now(), by = who(it.from);
-  const ok = dest === 'fam' ? await run(() => put('familia', nid(), { ...pick(it), note: it.note || '', by, addedBy: S.uid, seenBy: [], created: now }), 'Añadido a Familia')
+  const ok = dest === 'fam' ? await run(() => put('familia', nid(), { ...pick(it), note: it.note || '', by, addedBy: S.uid, seenBy: [], created: now }), 'Añadido al grupo')
     : await run(() => put(P.mine(), nid(), { ...pick(it), by, status: 'pendiente', rating: 0, created: now }), 'Guardado en tu lista');
   if (ok) await run(() => patch('envios', id, { state: 'guardada' }));
   if (!$('#sheet').hidden) closeSheet();
@@ -572,7 +578,7 @@ function renderImport() {
   openSheet(`<h2 style="padding-right:40px">Revisa la importación</h2>
    <p class="mut small">${busy ? `Reconociendo títulos… ${I.done} de ${total}` : `${total} títulos reconocidos. Corrige el tipo si hace falta, pulsa «Otra» si no es la versión que querías o desmarca lo que no quieras importar.`}</p>
    <div class="imp">${I.rows.map(row).join('')}</div>
-   <form data-form="doimport"><div class="destw"><span class="lbl">Guardar en</span><div class="seg" role="radiogroup" aria-label="Guardar en"><label><input type="radio" name="dest" value="mine" ${S.tab !== 'familia' ? 'checked' : ''}><span>Mi lista</span></label><label><input type="radio" name="dest" value="fam" ${S.tab === 'familia' ? 'checked' : ''}><span>Familia</span></label></div></div>
+   <form data-form="doimport"><div class="destw"><span class="lbl">Guardar en</span><div class="seg" role="radiogroup" aria-label="Guardar en"><label><input type="radio" name="dest" value="mine" ${S.tab !== 'familia' ? 'checked' : ''}><span>Mi lista</span></label><label><input type="radio" name="dest" value="fam" ${S.tab === 'familia' ? 'checked' : ''}><span>Grupo</span></label></div></div>
    <label>¿Quién os lo recomendó? (opcional, para todos)<input name="by" maxlength="60"></label>
    <button class="pri wide" type="submit" ${busy || !n ? 'disabled' : ''}>${busy ? 'Espera un momento…' : `Importar ${n} título${n === 1 ? '' : 's'}`}</button></form>`, 'import', true);
   const nf = $('form[data-form=doimport]'); if (nf) { nf.elements.by.value = keepBy; if (keepDest) nf.querySelector(`[name=dest][value=${keepDest}]`).checked = true }
@@ -629,16 +635,17 @@ const A = {
   vote: async b => { const { id, it } = S.cur, n = +b.dataset.v, cur = fichaOf(it)?.votos?.[S.uid] || 0; await vote(it, cur === n ? 0 : n); openItem('fam', id, true) },
   seen: async () => { const { id, it } = S.cur, s = it.seenBy || [], nx = s.includes(S.uid) ? s.filter(x => x !== S.uid) : [...s, S.uid]; if (await run(() => patch('familia', id, { seenBy: nx }))) openItem('fam', id, true) },
   send: openSend,
-  copyfam: async () => { const it = S.cur.it; if (await run(() => put('familia', nid(), { ...pick(it), by: it.by || '', addedBy: S.uid, seenBy: it.status === 'terminado' ? [S.uid] : [], created: Date.now() }), 'Añadido a Familia')) closeSheet() },
+  copyfam: async () => { const it = S.cur.it; if (await run(() => put('familia', nid(), { ...pick(it), by: it.by || '', addedBy: S.uid, seenBy: it.status === 'terminado' ? [S.uid] : [], created: Date.now() }), 'Añadido al grupo')) closeSheet() },
   copymine: async () => { const it = S.cur.it; if (await run(() => put(P.mine(), nid(), { ...pick(it), by: it.by || '', status: (it.seenBy || []).includes(S.uid) ? 'terminado' : 'pendiente', rating: 0, created: Date.now() }), 'Guardado en tu lista')) closeSheet() },
   famview: b => { S.famView = b.dataset.v; render() },
   otherpick: b => { watchOther(b.dataset.v); render() },
   othermine: async () => { const it = S.cur.it; if (await run(() => put(P.mine(), nid(), { ...pick(it), note: '', by: who(S.otherId), status: 'pendiente', rating: 0, created: Date.now() }), 'Guardado en tu lista')) closeSheet() },
-  otherfam: async () => { const it = S.cur.it; if (await run(() => put('familia', nid(), { ...pick(it), note: '', by: who(S.otherId), addedBy: S.uid, seenBy: [], created: Date.now() }), 'Añadido a Familia')) closeSheet() },
+  otherfam: async () => { const it = S.cur.it; if (await run(() => put('familia', nid(), { ...pick(it), note: '', by: who(S.otherId), addedBy: S.uid, seenBy: [], created: Date.now() }), 'Añadido al grupo')) closeSheet() },
   publico: async b => { const on = b.checked; if (await run(() => patch('miembros', S.uid, { publico: on }), on ? 'Tu lista ahora la ve el grupo' : 'Tu lista vuelve a ser privada')) { } else b.checked = !on },
   stats: () => openStats(),
+  shareapp: () => shareApp(),
   savesugg: async () => { const it = S.cur.it; if (await run(() => put(P.mine(), nid(), { ...pick(it), note: '', by: 'Sugerencias', status: 'pendiente', rating: 0, created: Date.now() }), 'Guardado en tu lista')) closeSheet() },
-  suggfam: async () => { const it = S.cur.it; if (await run(() => put('familia', nid(), { ...pick(it), note: '', by: 'Sugerencias', addedBy: S.uid, seenBy: [], created: Date.now() }), 'Añadido a Familia')) closeSheet() },
+  suggfam: async () => { const it = S.cur.it; if (await run(() => put('familia', nid(), { ...pick(it), note: '', by: 'Sugerencias', addedBy: S.uid, seenBy: [], created: Date.now() }), 'Añadido al grupo')) closeSheet() },
   edit: () => openForm(S.cur.it, S.cur.ctx),
   del: async b => {
     if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = '¿Seguro? Toca otra vez'; return }

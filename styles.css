@@ -22,6 +22,9 @@ header h1{font:400 clamp(44px,12vw,64px)/.9 "Bebas Neue",Impact,sans-serif}
 header p{font-size:15px;opacity:.92;margin-top:6px;max-width:34ch}
 #hello{background:rgba(255,255,255,.16);border:0;color:#fff;font-size:14px;min-height:40px;border-radius:999px}
 #hello:empty{display:none}
+.hb{display:flex;gap:8px;align-items:center}
+#shareapp{display:inline-flex;align-items:center;gap:6px;background:#fff;color:var(--red);border:0;font-size:14px;font-weight:700;min-height:40px;border-radius:999px;padding:0 14px}
+#shareapp[hidden]{display:none}
 nav.tabs{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line)}
 .tw{max-width:1240px;margin:0 auto;display:flex;overflow-x:auto;scrollbar-width:none}
 .tabs a{flex:1 0 auto;text-align:center;padding:14px 12px 12px;color:var(--mut);text-decoration:none;font-weight:700;font-size:15px;border-bottom:3px solid transparent;white-space:nowrap}
@@ -181,7 +184,7 @@ main{max-width:1240px;margin:0 auto;padding:14px 16px 110px}
  header h1{font-size:40px}
  header p{font-size:13px;margin-top:2px}
  .hw{align-items:center}
- #hello{min-height:36px;font-size:13px;padding:0 12px}
+ #hello,#shareapp{min-height:36px;font-size:13px;padding:0 12px}
 }
 
 .toggle{display:grid!important;grid-template-columns:auto 1fr;gap:12px;align-items:start;font-weight:400!important;cursor:pointer}

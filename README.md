@@ -2,7 +2,7 @@
 
 App web (instalable en el móvil) para apuntar y compartir recomendaciones de libros, series y películas en familia y con amigos.
 
-- **Mi lista**: privada. **Familia**: compartida por todo el grupo. **Recibidas / Enviadas**: recomendaciones entre vosotros. **Descubrir**: sugerencias parecidas a lo que mejor habéis puntuado.
+- **Mi lista**: privada. **Grupo**: lista común de todo el grupo. **Recibidas / Enviadas**: recomendaciones entre vosotros. **Descubrir**: sugerencias parecidas a lo que mejor habéis puntuado.
 - Carátulas, sinopsis y **plataformas en España** (datos de JustWatch) vía TMDB; nota de **IMDb** vía OMDb; enlace a la ficha de **FilmAffinity**.
 - Libros: portada y notas de **Google Books** y **Open Library**, y enlace a **Goodreads**.
 - **Nota de la app**: media de los votos de 1 a 5 de todo el grupo.
