@@ -408,13 +408,15 @@ async function discover() {
     // 2) Una sección por cada favorito
     let nsec = 0;
     for (const b of [...base].sort((a, c) => c.w - a.w || c.r - a.r)) {
-      if (nsec >= 6) break;
+      if (nsec >= 5) break;
       const items = ranked.filter(e => e.from.includes(b) && !used.has(fkey(e))).slice(0, 8);
       if (items.length < 2) continue; nsec++;
       const t = b.mine === null ? `Parecidas a «${b.it.title}»` : `Porque ${label(b)} «${b.it.title}»`;
       for (const e of items) add(e, 'p:' + fkey(b.it), t, `Porque ${label(b)} ${b.it.title}`, false);
     }
-    // 3) Más libros de los autores que te gustan
+    // 3) Directores, creadores, actores y géneros (TMDB) y temas de libros
+    try { await moreVariety(base, skip, add, r => !used.has(fkey(r)) && !usedT.has(r.kind + ':' + core(r.title))) } catch (e) { console.warn(e) }
+    // 3b) Más libros de los autores que te gustan
     const authors = [...new Set(base.filter(b => b.it.kind === 'libro').sort((a, c) => c.w - a.w).map(b => (b.it.creator || fichaOf(b.it)?.creator || '').split(',')[0].trim()).filter(Boolean))].slice(0, 3);
     for (const a of authors) {
       try {
@@ -430,6 +432,84 @@ async function discover() {
   S.dbusy = false; S.discovered = true; render();
 }
 const autoDiscover = () => { if (S.mineAny && S.fichasAny && S.tab === 'descubrir' && !S.discovered && !S.dbusy) discover() };
+
+/* ---------- más variedad en Descubrir ---------- */
+const VC = new Map();
+const vcache = (k, fn) => { if (!VC.has(k)) VC.set(k, fn().catch(e => { VC.delete(k); throw e })); return VC.get(k) };
+const tmdbRec = (r, type) => ({ kind: type === 'tv' ? 'serie' : 'peli', ref: { src: 'tmdb', type, id: r.id }, title: r.title || r.name || '', year: (r.release_date || r.first_air_date || '').slice(0, 4), creator: '', poster: img(r.poster_path) });
+const SUBJ = { 'science fiction': 'ciencia ficción', 'fantasy': 'fantasía', 'thrillers': 'thriller', 'thriller': 'thriller', 'suspense': 'suspense', 'mystery': 'misterio', 'mystery & detective': 'misterio', 'historical': 'novela histórica', 'historical fiction': 'novela histórica', 'romance': 'romántica', 'horror': 'terror', 'crime': 'novela negra', 'biography & autobiography': 'biografías', 'classics': 'clásicos', 'action & adventure': 'aventuras', 'adventure stories': 'aventuras', 'humor': 'humor', 'literary': 'narrativa', 'dystopian': 'distopías', 'space opera': 'ciencia ficción', 'hard science fiction': 'ciencia ficción' };
+async function moreVariety(base, skip, add, free) {
+  const fav = [...base].filter(b => b.mine !== null).sort((a, c) => c.w - a.w || c.r - a.r);
+  const tm = fav.filter(b => b.it.ref?.src === 'tmdb' && /^\d+$/.test(String(b.it.ref.id))).slice(0, 6);
+  // Fichas de TMDB con reparto, dirección y géneros
+  const det = (await Promise.all(tm.map(b => vcache('d:' + b.it.ref.type + b.it.ref.id, () => tmdb(`/${b.it.ref.type}/${b.it.ref.id}`, { append_to_response: 'credits' })).then(j => ({ b, j })).catch(() => null)))).filter(Boolean);
+  const people = new Map(), genres = new Map();
+  const bump = (m, k, v, b) => { const e = m.get(k) || { ...v, w: 0, from: [] }; e.w += b.w; if (!e.from.includes(b.it.title)) e.from.push(b.it.title); m.set(k, e) };
+  for (const { b, j } of det) {
+    const type = b.it.ref.type;
+    if (type === 'movie') for (const c of (j.credits?.crew || []).filter(c => c.job === 'Director').slice(0, 2)) bump(people, 'c' + c.id, { id: c.id, name: c.name, role: 'dir' }, b);
+    else for (const c of (j.created_by || []).slice(0, 2)) bump(people, 'c' + c.id, { id: c.id, name: c.name, role: 'cre' }, b);
+    for (const c of (j.credits?.cast || []).slice(0, 3)) bump(people, 'a' + c.id, { id: c.id, name: c.name, role: 'act' }, b);
+    for (const g of j.genres || []) bump(genres, type + g.id, { id: g.id, name: g.name, type }, b);
+  }
+  const rank = m => [...m.values()].sort((a, c) => c.from.length - a.from.length || c.w - a.w);
+  const section = (list, sec, t, why) => { const got = list.filter(r => r.title && r.poster && !skip(r) && free(r)); const seenK = new Set(), uniq = got.filter(r => { const k = core(r.title); if (seenK.has(k)) return false; seenK.add(k); return true }).slice(0, 8); if (uniq.length < 3) return 0; for (const r of uniq) add(r, sec, t, why, false); return uniq.length };
+  // Dirección / creación: hasta 2 personas
+  for (const p of rank(people).filter(p => p.role !== 'act').slice(0, 2)) {
+    try {
+      const cr = await vcache('p:' + p.id, () => tmdb(`/person/${p.id}/combined_credits`));
+      const jobs = (cr.crew || []).filter(c => ['Director', 'Creator'].includes(c.job) && c.vote_count >= 50).sort((a, c) => c.vote_count - a.vote_count);
+      const t = `Más de ${p.name}`, what = p.role === 'dir' ? 'director' : 'creador';
+      section(jobs.map(r => tmdbRec(r, r.media_type === 'tv' ? 'tv' : 'movie')), 'd:' + p.id, `${t}, ${what} de «${p.from[0]}»`, `De ${p.name}, ${what} de ${p.from[0]}`);
+    } catch (e) { }
+  }
+  // Reparto: hasta 2 actores o actrices
+  for (const p of rank(people).filter(p => p.role === 'act').slice(0, 2)) {
+    try {
+      const cr = await vcache('p:' + p.id, () => tmdb(`/person/${p.id}/combined_credits`));
+      const roles = (cr.cast || []).filter(c => c.vote_count >= 150 && !(c.genre_ids || []).some(g => g === 10767 || g === 10763) && !/^(himself|herself|self|él mismo|ella misma)/i.test(c.character || '')).sort((a, c) => c.vote_count - a.vote_count);
+      section(roles.map(r => tmdbRec(r, r.media_type === 'tv' ? 'tv' : 'movie')), 'c:' + p.id, `Con ${p.name}, de «${p.from[0]}»`, `Sale ${p.name}, de ${p.from[0]}`);
+    } catch (e) { }
+  }
+  // Géneros: el favorito en películas y el favorito en series
+  for (const type of ['movie', 'tv']) {
+    const g = rank(genres).find(x => x.type === type); if (!g) continue;
+    try {
+      const page = 1 + Math.floor(Math.random() * 3);
+      const j = await vcache(`g:${type}${g.id}:${page}`, () => tmdb(`/discover/${type}`, { with_genres: g.id, sort_by: 'vote_average.desc', 'vote_count.gte': type === 'movie' ? 1500 : 400, page, include_adult: 'false' }));
+      section((j.results || []).map(r => tmdbRec(r, type)), 'g:' + type + g.id, `Lo mejor del género ${g.name.toLowerCase()} (${type === 'movie' ? 'películas' : 'series'})`, `Muy valorada en ${g.name.toLowerCase()}, un género que te gusta`);
+    } catch (e) { }
+  }
+  // Libros: el tema que más se repite en tus libros favoritos
+  const books = fav.filter(b => b.it.kind === 'libro').slice(0, 4), subj = new Map();
+  for (const b of books) {
+    let cats = [];
+    try {
+      if (b.it.ref?.src === 'gb' && !S.gbDown) { const v = await vcache('gb:' + b.it.ref.id, () => gbooks('/volumes/' + enc(b.it.ref.id))); cats = (v.volumeInfo?.categories || []).map(c => c.split('/').map(x => x.trim()).filter(x => x && x.toLowerCase() !== 'general' && x.toLowerCase() !== 'fiction').pop()).filter(Boolean) }
+      else if (b.it.ref?.src === 'ol') { const w = await vcache('olw:' + b.it.ref.id, () => fetch(`https://openlibrary.org/works/${enc(b.it.ref.id)}.json`).then(r => r.json())); cats = (w.subjects || []).filter(x => SUBJ[x.toLowerCase()]).slice(0, 3) }
+    } catch (e) { }
+    for (const c of cats) { const k = c.toLowerCase(); bump(subj, k, { name: c }, b) }
+  }
+  const top = rank(subj)[0];
+  if (top) {
+    const es = SUBJ[top.name.toLowerCase()] || top.name;
+    let res = [];
+    try {
+      if (!S.gbDown) {
+        const j = await vcache('gs:' + top.name, () => gbooks('/volumes', { q: `subject:"${top.name}"`, langRestrict: 'es', orderBy: 'relevance', maxResults: '30', printType: 'books' }));
+        res = (j.items || []).map(v => { const i = v.volumeInfo || {}; return { kind: 'libro', ref: { src: 'gb', id: v.id }, title: i.title || '', creator: (i.authors || []).slice(0, 2).join(', '), year: (i.publishedDate || '').slice(0, 4), poster: gbImg(i.imageLinks), n: i.ratingsCount || 0 } }).filter(r => r.creator).sort((a, c) => c.n - a.n);
+      }
+    } catch (e) { }
+    if (res.length < 4) {
+      try {
+        const slug = top.name.toLowerCase().replace(/&/g, 'and').replace(/[^a-z0-9]+/g, '_');
+        const j = await vcache('ols:' + slug, () => fetch(`https://openlibrary.org/subjects/${slug}.json?limit=30`).then(r => r.json()));
+        res = res.concat((j.works || []).map(w => ({ kind: 'libro', ref: { src: 'ol', id: String(w.key || '').split('/').pop() }, title: w.title || '', creator: (w.authors || []).map(a => a.name).slice(0, 2).join(', '), year: w.first_publish_year ? String(w.first_publish_year) : '', poster: olCover(w.cover_id) })));
+      } catch (e) { }
+    }
+    section(res, 's:' + top.name, `Más libros de ${es}`, `De ${es}, como ${top.from[0]}`);
+  }
+}
 const HID = () => ['usuarios', S.uid, 'ocultas'];
 async function hideSugg(it) {
   if (!it) return; const key = it.key || fkey(it);
