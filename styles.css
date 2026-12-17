@@ -183,3 +183,17 @@ main{max-width:1240px;margin:0 auto;padding:14px 16px 110px}
  .hw{align-items:center}
  #hello{min-height:36px;font-size:13px;padding:0 12px}
 }
+
+.toggle{display:grid!important;grid-template-columns:auto 1fr;gap:12px;align-items:start;font-weight:400!important;cursor:pointer}
+.toggle input{width:22px;height:22px;margin-top:2px;accent-color:var(--red)}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:8px}
+.tile{background:var(--card);border-radius:12px;padding:10px 12px;display:grid}
+.tile b{font:400 34px/1 "Bebas Neue",Impact,sans-serif}.tile span{font-size:12px;color:var(--mut)}
+.sth{font-size:15px;margin:6px 0 -4px}
+.bars{display:grid;gap:6px}
+.bar{display:grid;grid-template-columns:76px minmax(0,1fr) 34px;gap:8px;align-items:center;font-size:14px}
+.bar i{display:block;height:14px;border-radius:7px;background:var(--red);min-width:3px}.bar b{text-align:right}
+table.st{border-collapse:collapse;width:100%;font-size:14px;min-width:460px}
+.st th,.st td{padding:7px 6px;border-bottom:1px solid var(--line);text-align:left}.st th{font-size:12px;color:var(--mut);font-weight:600}
+.st td:not(:first-child),.st th:not(:first-child){text-align:right}
+.top{margin:0;padding-left:20px;display:grid;gap:4px;font-size:15px}

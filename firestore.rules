@@ -43,14 +43,17 @@ service cloud.firestore {
         && validCode(d().codigo)
         && exists(/databases/$(database)/documents/codigos/$(d().codigo));
       allow update: if signedIn() && me() == uid
-        && d().diff(resource.data).affectedKeys().hasOnly(['alias'])
-        && str(d().alias, 1, 40);
+        && d().diff(resource.data).affectedKeys().hasOnly(['alias', 'publico'])
+        && str(d().alias, 1, 40)
+        && (!('publico' in d()) || d().publico is bool);
       allow delete: if false;
     }
 
-    // Lista personal: solo la ve y la toca su dueño.
+    // Lista personal: solo la toca su dueño; la ve el grupo solo si su dueño la ha hecho visible.
     match /usuarios/{uid}/items/{id} {
-      allow read, delete: if isMember() && me() == uid;
+      allow read: if isMember() && (me() == uid
+        || get(/databases/$(database)/documents/miembros/$(uid)).data.get('publico', false) == true);
+      allow delete: if isMember() && me() == uid;
       allow create, update: if isMember() && me() == uid
         && d().keys().hasOnly(['kind', 'title', 'creator', 'year', 'note', 'by', 'ref', 'poster', 'status', 'rating', 'created'])
         && validTitle(d())
@@ -91,6 +94,17 @@ service cloud.firestore {
               && d().votos.diff(old).affectedKeys().hasOnly([me()])
               && (!(me() in d().votos) || (d().votos[me()] is int && d().votos[me()] >= 0 && d().votos[me()] <= 5)));
       }
+    }
+
+    // Estadísticas: cada uno publica solo números sobre su propia actividad.
+    match /estad/{uid} {
+      allow read: if isMember();
+      allow write: if isMember() && me() == uid
+        && d().keys().hasOnly(['items', 'libros', 'series', 'pelis', 'vistos', 'puntuados', 'enviados', 'dia', 'ultima'])
+        && d().items is int && d().items >= 0 && d().items < 100000
+        && optNum(d(), 'libros', 0, 100000) && optNum(d(), 'series', 0, 100000) && optNum(d(), 'pelis', 0, 100000)
+        && optNum(d(), 'vistos', 0, 100000) && optNum(d(), 'puntuados', 0, 100000) && optNum(d(), 'enviados', 0, 100000)
+        && optStr(d(), 'dia', 10) && optNum(d(), 'ultima', 0, 9999999999999);
     }
 
     // Recomendaciones enviadas: solo las ven quien envía y quien recibe.

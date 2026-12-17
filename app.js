@@ -11,7 +11,7 @@ const ICON = { libro: '<path d="M3 5h6a3 3 0 0 1 3 3v12a2 2 0 0 0-2-2H3z"/><path
 const TABS = ['mi-lista', 'familia', 'recibidas', 'descubrir'];
 const WEEK = 7 * 864e5;
 
-const S = { tab: 'mi-lista', kind: 'todo', status: 'todos', q: '', box: 'in', mine: [], fam: [], inbox: [], sent: [], mem: {}, fichas: {}, sugg: [], uid: null, member: null, busyK: new Set(), lerr: {}, sheet: '', cur: null, form: null, loaded: false };
+const S = { famView: 'comun', otherId: null, other: [], otherUnsub: null, statsSent: '', tab: 'mi-lista', kind: 'todo', status: 'todos', q: '', box: 'in', mine: [], fam: [], inbox: [], sent: [], mem: {}, fichas: {}, sugg: [], uid: null, member: null, busyK: new Set(), lerr: {}, sheet: '', cur: null, form: null, loaded: false };
 try { const p = JSON.parse(localStorage.getItem('rec.prefs2') || '{}'); if (p.kind) S.kind = p.kind; if (p.status) S.status = p.status } catch (e) { }
 const savePrefs = () => { try { localStorage.setItem('rec.prefs2', JSON.stringify({ kind: S.kind, status: S.status })) } catch (e) { } };
 
@@ -217,6 +217,23 @@ function row(it) {
   <div class="rb"><span class="from">${esc(inc ? 'De ' + who(it.from) : 'Para ' + who(it.to))} · ${esc(ago(it.created))}</span><h3>${esc(it.title)}</h3><span class="m">${esc(meta(it))}</span>${it.note ? `<p class="msg">${esc(it.note)}</p>` : ''}
   ${inc && it.state === 'nueva' ? `<div class="acts"><button class="pri sm" data-act="keep" data-id="${esc(it.id)}">A mi lista</button><button class="sm" data-act="tofam" data-id="${esc(it.id)}">A Familia</button><button class="sm ghost" data-act="discard" data-id="${esc(it.id)}">Descartar</button></div>` : `<em class="tag">${st}</em>`}</div></article>`;
 }
+function famView() {
+  const seg = `<div class="seg" style="margin-bottom:14px"><button data-act="famview" data-v="comun" aria-pressed="${S.famView === 'comun'}">Lista común</button><button data-act="famview" data-v="cada" aria-pressed="${S.famView === 'cada'}">Listas de cada uno</button></div>`;
+  if (S.famView === 'comun') return seg + grid(S.fam, 'fam');
+  const pub = Object.entries(S.mem).filter(([id, m]) => id !== S.uid && m?.publico).sort((a, b) => (a[1].alias || '').localeCompare(b[1].alias || ''));
+  const mine = S.mem[S.uid]?.publico;
+  if (!pub.length) return seg + `<div class="empty"><h3>Nadie comparte su lista todavía</h3><p>Cada persona decide si enseña su lista personal desde su perfil (botón con su nombre, arriba). ${mine ? 'La tuya ya es visible para el grupo.' : 'La tuya ahora mismo es privada.'}</p><button data-act="me">${mine ? 'Ver mi perfil' : 'Compartir mi lista'}</button></div>`;
+  if (!pub.some(([id]) => id === S.otherId)) watchOther(pub[0][0]);
+  const chips = `<div class="chips" style="margin-bottom:14px" role="group" aria-label="Persona">${pub.map(([id, m]) => `<button data-act="otherpick" data-v="${esc(id)}" aria-pressed="${id === S.otherId}">${esc(m.alias)}</button>`).join('')}</div>`;
+  const list = filt(S.other, 'other');
+  return seg + chips + (S.otherLoading ? '<p class="mut">Cargando…</p>' : list.length ? `<div class="grid">${list.map(it => card(it, 'other')).join('')}</div>` : `<div class="empty"><p>${S.other.length ? 'Nada con estos filtros.' : 'Su lista está vacía.'}</p></div>`);
+}
+function watchOther(id) {
+  if (S.otherId === id && S.otherUnsub) return;
+  S.otherUnsub?.(); S.otherId = id; S.other = []; S.otherLoading = true;
+  S.otherUnsub = F.onSnapshot(F.collection(db, 'usuarios', id, 'items'), s => { S.other = s.docs.map(d => ({ id: d.id, ...d.data() })); S.otherLoading = false; render(); refreshDetail() },
+    e => { S.otherLoading = false; S.other = []; render() });
+}
 function inboxView() {
   const seg = `<div class="seg" style="margin-bottom:6px"><button data-act="box" data-v="in" aria-pressed="${S.box === 'in'}">Recibidas</button><button data-act="box" data-v="out" aria-pressed="${S.box === 'out'}">Enviadas</button></div>`;
   const all = S.box === 'in' ? S.inbox.filter(x => x.state !== 'descartada') : S.sent;
@@ -243,7 +260,7 @@ function render() {
   $('#fab').hidden = S.tab === 'recibidas' || S.tab === 'descubrir';
   const v = $('#view');
   if (!S.loaded && S.tab !== 'descubrir') { v.innerHTML = '<p class="mut">Cargando…</p>'; return }
-  v.innerHTML = S.tab === 'mi-lista' ? grid(S.mine, 'mine') : S.tab === 'familia' ? grid(S.fam, 'fam') : S.tab === 'recibidas' ? inboxView() : discoverView();
+  v.innerHTML = S.tab === 'mi-lista' ? grid(S.mine, 'mine') : S.tab === 'familia' ? famView() : S.tab === 'recibidas' ? inboxView() : discoverView();
 }
 
 /* ---------- hojas ---------- */
@@ -270,7 +287,7 @@ addEventListener('popstate', () => {
   S.hist = false; hideSheet();
 });
 const refreshDetail = () => { if (S.sheet === 'item' && S.cur) openItem(S.cur.ctx, S.cur.id, true) };
-const srcOf = ctx => ({ mine: S.mine, fam: S.fam, inbox: S.inbox, sent: S.sent, sugg: S.sugg.map((x, i) => ({ ...x, id: String(i) })) }[ctx] || []);
+const srcOf = ctx => ({ other: S.other, mine: S.mine, fam: S.fam, inbox: S.inbox, sent: S.sent, sugg: S.sugg.map((x, i) => ({ ...x, id: String(i) })) }[ctx] || []);
 function links(it) {
   const f = fichaOf(it), q = [it.title, it.year || f?.year].filter(Boolean).join(' ');
   if (it.kind === 'libro') return [['Goodreads', 'https://www.goodreads.com/search?q=' + enc([it.title, it.creator || f?.creator].filter(Boolean).join(' '))], f?.gbUrl && ['Google Books', f.gbUrl], f?.olUrl && ['Open Library', f.olUrl]].filter(Boolean);
@@ -297,7 +314,7 @@ function openItem(ctx, id, keep) {
   const it = srcOf(ctx).find(x => x.id === id); if (!it) { closeSheet(); return }
   if (!keep) S.synOpen = false;
   S.cur = { ctx, id, it }; const k = K[it.kind] || K.peli, lib = it.kind === 'libro', f = fichaOf(it);
-  const line = [it.by && ctx !== 'inbox' && ctx !== 'sent' ? 'Recomendado por ' + it.by : '', ctx === 'fam' && it.addedBy ? 'Añadido por ' + who(it.addedBy) : '', ctx === 'inbox' ? 'Te lo envió ' + who(it.from) : '', ctx === 'sent' ? 'Enviado a ' + who(it.to) : ''].filter(Boolean).join(' · ');
+  const line = [it.by && ctx !== 'inbox' && ctx !== 'sent' ? 'Recomendado por ' + it.by : '', ctx === 'fam' && it.addedBy ? 'Añadido por ' + who(it.addedBy) : '', ctx === 'other' ? 'En la lista de ' + who(S.otherId) + ' · ' + ((K[it.kind] || K.peli).s[ST.indexOf(it.status || 'pendiente')] || '') + (it.rating ? ' · ' + '★'.repeat(it.rating) : '') : '', ctx === 'inbox' ? 'Te lo envió ' + who(it.from) : '', ctx === 'sent' ? 'Enviado a ' + who(it.to) : ''].filter(Boolean).join(' · ');
   const stars = (act, cur) => `<div class="rate" role="group" aria-label="Tu nota">${[1, 2, 3, 4, 5].map(n => `<button data-act="${act}" data-v="${n}" aria-pressed="${cur >= n}" aria-label="${n} de 5">★</button>`).join('')}</div>`;
   let c = '', top = '';
   if (ctx === 'mine') top = `<div class="seg">${ST.map((s, i) => `<button data-act="status" data-v="${s}" aria-pressed="${(it.status || 'pendiente') === s}">${k.s[i]}</button>`).join('')}</div>${stars('rate', it.rating || 0)}`, c = `
@@ -308,6 +325,7 @@ function openItem(ctx, id, keep) {
     <div class="acts"><button class="pri" data-act="send">Enviar a…</button><button data-act="copymine">Guardar en mi lista</button><button data-act="edit">Editar</button><button class="ghost danger" data-act="del">Borrar</button></div>`;
   }
   if (ctx === 'inbox') c = it.state === 'nueva' ? `<div class="acts"><button class="pri" data-act="keep" data-id="${esc(id)}">Guardar en mi lista</button><button data-act="tofam" data-id="${esc(id)}">Añadir a Familia</button><button class="ghost" data-act="discard" data-id="${esc(id)}">Descartar</button></div>` : `<p class="mut">${it.state === 'guardada' ? 'Ya la guardaste.' : 'La descartaste.'}</p>`;
+  if (ctx === 'other') c = `<div class="acts"><button class="pri" data-act="othermine">Guardar en mi lista</button><button data-act="otherfam">Añadir a Familia</button></div>`;
   if (ctx === 'sugg') c = `<div class="acts"><button class="pri" data-act="savesugg">Guardar en mi lista</button><button data-act="suggfam">Añadir a Familia</button></div>`;
   openSheet(`<div class="det">${coverHTML(it)}<div><span class="kind">${k.n}${(it.year || f?.year) ? ' · ' + esc(it.year || f.year) : ''}</span><h2>${esc(it.title)}</h2>${(it.creator || f?.creator) ? `<p class="m">${esc(it.creator || f.creator)}</p>` : ''}${line ? `<p class="by">${esc(line)}</p>` : ''}</div></div>
    ${it.note ? `<p class="note">${esc(it.note)}</p>` : ''}${top ? `<div class="mine">${top}</div>` : ''}${infoHTML(it)}${c}
@@ -435,6 +453,8 @@ function openMe() {
   <form data-form="name"><label>Tu nombre (lo ven los demás)<input name="alias" maxlength="40" required value="${esc(m.alias || '')}"></label><button class="pri" type="submit">Guardar nombre</button></form>
   <div class="invite"><b>Invitar a alguien</b><p class="mut small">Pásale este enlace. Entrará con su cuenta de Google y se unirá al grupo.</p><code>${esc(link)}</code>
   <div class="acts"><button class="sm" data-act="copy" data-v="${esc(link)}">Copiar enlace</button>${navigator.share ? `<button class="sm" data-act="share" data-v="${esc(link)}">Compartir…</button>` : ''}</div></div>
+  <div class="invite"><label class="toggle"><input type="checkbox" data-act="publico" ${m.publico ? 'checked' : ''}><span><b>Mostrar mi lista al grupo</b><br><span class="mut small">Verán tus títulos, notas, estado, estrellas y quién te los recomendó, en Familia → «Listas de cada uno». Puedes desactivarlo cuando quieras.</span></span></label></div>
+  <button data-act="stats">Ver estadísticas de la app</button>
   <p class="mut small">Has entrado como ${esc(auth.currentUser?.email || '')}</p><button class="ghost sm" data-act="logout">Cerrar sesión</button>`, 'me');
 }
 async function saveName(f) { const a = String(new FormData(f).get('alias') || '').trim(); if (!a) return; if (await run(() => patch('miembros', S.uid, { alias: a }), 'Nombre guardado')) closeSheet() }
@@ -611,6 +631,12 @@ const A = {
   send: openSend,
   copyfam: async () => { const it = S.cur.it; if (await run(() => put('familia', nid(), { ...pick(it), by: it.by || '', addedBy: S.uid, seenBy: it.status === 'terminado' ? [S.uid] : [], created: Date.now() }), 'Añadido a Familia')) closeSheet() },
   copymine: async () => { const it = S.cur.it; if (await run(() => put(P.mine(), nid(), { ...pick(it), by: it.by || '', status: (it.seenBy || []).includes(S.uid) ? 'terminado' : 'pendiente', rating: 0, created: Date.now() }), 'Guardado en tu lista')) closeSheet() },
+  famview: b => { S.famView = b.dataset.v; render() },
+  otherpick: b => { watchOther(b.dataset.v); render() },
+  othermine: async () => { const it = S.cur.it; if (await run(() => put(P.mine(), nid(), { ...pick(it), note: '', by: who(S.otherId), status: 'pendiente', rating: 0, created: Date.now() }), 'Guardado en tu lista')) closeSheet() },
+  otherfam: async () => { const it = S.cur.it; if (await run(() => put('familia', nid(), { ...pick(it), note: '', by: who(S.otherId), addedBy: S.uid, seenBy: [], created: Date.now() }), 'Añadido a Familia')) closeSheet() },
+  publico: async b => { const on = b.checked; if (await run(() => patch('miembros', S.uid, { publico: on }), on ? 'Tu lista ahora la ve el grupo' : 'Tu lista vuelve a ser privada')) { } else b.checked = !on },
+  stats: () => openStats(),
   savesugg: async () => { const it = S.cur.it; if (await run(() => put(P.mine(), nid(), { ...pick(it), note: '', by: 'Sugerencias', status: 'pendiente', rating: 0, created: Date.now() }), 'Guardado en tu lista')) closeSheet() },
   suggfam: async () => { const it = S.cur.it; if (await run(() => put('familia', nid(), { ...pick(it), note: '', by: 'Sugerencias', addedBy: S.uid, seenBy: [], created: Date.now() }), 'Añadido a Familia')) closeSheet() },
   edit: () => openForm(S.cur.it, S.cur.ctx),
@@ -619,7 +645,7 @@ const A = {
     const { ctx, id } = S.cur; if (await run(() => del(ctx === 'fam' ? 'familia' : P.mine(), id), 'Borrado')) closeSheet()
   }
 };
-document.addEventListener('click', e => { if (e.target.id === 'sheet') { requestClose(); return } const b = e.target.closest('[data-act]'); if (b && A[b.dataset.act]) { e.preventDefault(); A[b.dataset.act](b) } });
+document.addEventListener('click', e => { if (e.target.id === 'sheet') { requestClose(); return } const b = e.target.closest('[data-act]'); if (b && A[b.dataset.act]) { if (b.tagName !== 'INPUT') e.preventDefault(); A[b.dataset.act](b) } });
 document.addEventListener('submit', e => { const f = e.target.closest('form[data-form]'); if (!f) return; e.preventDefault(); ({ item: saveItem, send: sendItem, name: saveName, join, email: emailAuth, import: analyzeImport, doimport: doImport })[f.dataset.form]?.(f) });
 document.addEventListener('change', e => {
   const t = e.target;
@@ -641,20 +667,56 @@ addEventListener('hashchange', route);
 
 /* ---------- arranque ---------- */
 let unsubs = [];
-function stopSubs() { unsubs.forEach(u => u()); unsubs = []; refreshed = false; Object.assign(S, { mine: [], fam: [], inbox: [], sent: [], mem: {}, fichas: {}, sugg: [], loaded: false, discovered: false }) }
+function stopSubs() { unsubs.forEach(u => u()); unsubs = []; S.otherUnsub?.(); S.otherUnsub = null; S.otherId = null; S.statsSent = ''; refreshed = false; Object.assign(S, { mine: [], fam: [], inbox: [], sent: [], mem: {}, fichas: {}, sugg: [], loaded: false, discovered: false }) }
 function startApp() {
   $('#gate').hidden = true; $('#app').hidden = false; route();
   const list = s => s.docs.map(d => ({ id: d.id, ...d.data() }));
   const err = e => { console.warn(e); note(e?.code === 'permission-denied' ? 'No tienes acceso a estos datos.' : 'No se pudieron cargar algunos datos.') };
   const C = (...p) => F.collection(db, ...p);
   unsubs.push(
-    F.onSnapshot(C(...P.mine()), s => { S.mine = list(s); S.loaded = true; render(); if (!s.metadata.fromCache) refreshStale() }, err),
+    F.onSnapshot(C(...P.mine()), s => { S.mine = list(s); S.loaded = true; render(); if (!s.metadata.fromCache) { refreshStale(); queueStats() } }, err),
     F.onSnapshot(C('familia'), s => { S.fam = list(s); render() }, err),
     F.onSnapshot(C('fichas'), s => { S.fichas = Object.fromEntries(s.docs.map(d => [d.id, d.data()])); render(); refreshDetail() }, err),
     F.onSnapshot(F.query(C('envios'), F.where('to', '==', S.uid)), s => { S.inbox = list(s); render() }, err),
-    F.onSnapshot(F.query(C('envios'), F.where('from', '==', S.uid)), s => { S.sent = list(s); render() }, err),
+    F.onSnapshot(F.query(C('envios'), F.where('from', '==', S.uid)), s => { S.sent = list(s); render(); queueStats() }, err),
     F.onSnapshot(C('miembros'), s => { S.mem = Object.fromEntries(s.docs.map(d => [d.id, d.data()])); render() }, err)
   );
+}
+/* ---------- estadísticas ---------- */
+let statsT = 0;
+function queueStats() {
+  clearTimeout(statsT);
+  statsT = setTimeout(async () => {
+    if (!S.uid || !S.loaded) return;
+    const c = k => S.mine.filter(x => x.kind === k).length, day = new Date().toISOString().slice(0, 10);
+    const st = { items: S.mine.length, libros: c('libro'), series: c('serie'), pelis: c('peli'), vistos: S.mine.filter(x => x.status === 'terminado').length, puntuados: S.mine.filter(x => x.rating > 0).length, enviados: S.sent.length, dia: day };
+    const key = JSON.stringify(st); if (key === S.statsSent) return;
+    try { await F.setDoc(D('estad', S.uid), { ...st, ultima: Date.now() }); S.statsSent = key } catch (e) { }
+  }, 4000);
+}
+async function openStats() {
+  openSheet('<h2 style="padding-right:40px">Estadísticas</h2><p class="mut">Cargando…</p>', 'stats');
+  let est = {}; try { const s = await F.getDocs(F.collection(db, 'estad')); est = Object.fromEntries(s.docs.map(d => [d.id, d.data()])) } catch (e) { }
+  if (S.sheet !== 'stats') return;
+  const now = Date.now(), mem = Object.entries(S.mem), num = n => Number(n || 0);
+  const act = days => mem.filter(([id]) => est[id]?.ultima && now - est[id].ultima < days * 864e5).length;
+  const sum = k => Object.values(est).reduce((t, e) => t + num(e[k]), 0);
+  const famK = k => S.fam.filter(x => x.kind === k).length;
+  const kinds = [['Libros', sum('libros') + famK('libro')], ['Series', sum('series') + famK('serie')], ['Películas', sum('pelis') + famK('peli')]], kmax = Math.max(1, ...kinds.map(k => k[1]));
+  const fichas = Object.values(S.fichas), votos = fichas.reduce((t, f) => t + Object.values(f.votos || {}).filter(n => n > 0).length, 0);
+  const rated = fichas.map(f => ({ f, a: avg(f) })).filter(x => x.a).sort((a, b) => b.a.a - a.a.a || b.a.n - a.a.n).slice(0, 5);
+  const most = fichas.map(f => ({ f, a: avg(f) })).filter(x => x.a).sort((a, b) => b.a.n - a.a.n || b.a.a - a.a.a).slice(0, 5);
+  const famSeen = S.fam.filter(x => (x.seenBy || []).length).length;
+  const tile = (n, l) => `<div class="tile"><b>${esc(n)}</b><span>${esc(l)}</span></div>`;
+  const rows = mem.map(([id, m]) => ({ id, m, e: est[id] || {} })).sort((a, b) => num(b.e.items) - num(a.e.items));
+  openSheet(`<h2 style="padding-right:40px">Estadísticas</h2>
+   <div class="tiles">${tile(mem.length, 'miembros')}${tile(act(7), 'activos esta semana')}${tile(sum('items') + S.fam.length, 'títulos en total')}${tile(S.fam.length, 'en la lista común')}${tile(sum('enviados'), 'recomendaciones enviadas')}${tile(votos, 'votos')}</div>
+   <h3 class="sth">Por tipo</h3><div class="bars">${kinds.map(([l, n]) => `<div class="bar"><span>${l}</span><i style="width:${Math.round(n / kmax * 100)}%"></i><b>${n}</b></div>`).join('')}</div>
+   <h3 class="sth">Por persona</h3><div class="scroll"><table class="st"><thead><tr><th>Persona</th><th>Títulos</th><th>Vistos</th><th>Puntuados</th><th>Enviados</th><th>Última vez</th></tr></thead><tbody>
+   ${rows.map(r => `<tr><td>${esc(r.m.alias || 'alguien')}${r.id === S.uid ? ' (tú)' : ''}</td><td>${num(r.e.items)}</td><td>${num(r.e.vistos)}</td><td>${num(r.e.puntuados)}</td><td>${num(r.e.enviados)}</td><td>${r.e.ultima ? esc(ago(r.e.ultima)) : '—'}</td></tr>`).join('')}</tbody></table></div>
+   ${rated.length ? `<h3 class="sth">Mejor valorados por el grupo</h3><ol class="top">${rated.map(x => `<li>${esc(x.f.title)} <span class="mut">★ ${x.a.a} · ${x.a.n} voto${x.a.n > 1 ? 's' : ''}</span></li>`).join('')}</ol>` : ''}
+   ${most.length ? `<h3 class="sth">Más votados</h3><ol class="top">${most.map(x => `<li>${esc(x.f.title)} <span class="mut">${x.a.n} voto${x.a.n > 1 ? 's' : ''} · ★ ${x.a.a}</span></li>`).join('')}</ol>` : ''}
+   <p class="mut small">Lista común: ${S.fam.length} títulos, ${famSeen} ya vistos o leídos por alguien. Las cifras de cada persona se actualizan cuando abre la app; quien aún no la ha abierto con esta versión sale a cero. Solo se comparten números, nunca los títulos de las listas privadas.</p>`, 'stats');
 }
 async function init() {
   if (!CONFIG.firebase?.apiKey || CONFIG.firebase.apiKey.startsWith('PON')) { showSetup(); return }
