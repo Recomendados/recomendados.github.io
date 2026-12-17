@@ -437,6 +437,7 @@ const autoDiscover = () => { if (S.mineAny && S.fichasAny && S.tab === 'descubri
 const VC = new Map();
 const vcache = (k, fn) => { if (!VC.has(k)) VC.set(k, fn().catch(e => { VC.delete(k); throw e })); return VC.get(k) };
 const tmdbRec = (r, type) => ({ kind: type === 'tv' ? 'serie' : 'peli', ref: { src: 'tmdb', type, id: r.id }, title: r.title || r.name || '', year: (r.release_date || r.first_air_date || '').slice(0, 4), creator: '', poster: img(r.poster_path) });
+const GEN_ES = { 'action & adventure': 'acción y aventura', 'sci-fi & fantasy': 'ciencia ficción y fantasía', 'war & politics': 'bélico y política', 'kids': 'infantil', 'news': 'noticias', 'reality': 'telerrealidad', 'soap': 'telenovela', 'talk': 'tertulias' };
 const SUBJ = { 'science fiction': 'ciencia ficción', 'fantasy': 'fantasía', 'thrillers': 'thriller', 'thriller': 'thriller', 'suspense': 'suspense', 'mystery': 'misterio', 'mystery & detective': 'misterio', 'historical': 'novela histórica', 'historical fiction': 'novela histórica', 'romance': 'romántica', 'horror': 'terror', 'crime': 'novela negra', 'biography & autobiography': 'biografías', 'classics': 'clásicos', 'action & adventure': 'aventuras', 'adventure stories': 'aventuras', 'humor': 'humor', 'literary': 'narrativa', 'dystopian': 'distopías', 'space opera': 'ciencia ficción', 'hard science fiction': 'ciencia ficción' };
 async function moreVariety(base, skip, add, free) {
   const fav = [...base].filter(b => b.mine !== null).sort((a, c) => c.w - a.w || c.r - a.r);
@@ -474,10 +475,12 @@ async function moreVariety(base, skip, add, free) {
   // Géneros: el favorito en películas y el favorito en series
   for (const type of ['movie', 'tv']) {
     const g = rank(genres).find(x => x.type === type); if (!g) continue;
+    const liked = new Set([...genres.values()].map(x => x.id)), without = [16, 10762, 10767, 10763, 10764].filter(id => !liked.has(id)).join(',');
+    const gname = GEN_ES[g.name.toLowerCase()] || g.name.toLowerCase();
     try {
       const page = 1 + Math.floor(Math.random() * 3);
-      const j = await vcache(`g:${type}${g.id}:${page}`, () => tmdb(`/discover/${type}`, { with_genres: g.id, sort_by: 'vote_average.desc', 'vote_count.gte': type === 'movie' ? 1500 : 400, page, include_adult: 'false' }));
-      section((j.results || []).map(r => tmdbRec(r, type)), 'g:' + type + g.id, `Lo mejor del género ${g.name.toLowerCase()} (${type === 'movie' ? 'películas' : 'series'})`, `Muy valorada en ${g.name.toLowerCase()}, un género que te gusta`);
+      const j = await vcache(`g:${type}${g.id}:${page}:${without}`, () => tmdb(`/discover/${type}`, { with_genres: g.id, without_genres: without, sort_by: 'vote_average.desc', 'vote_count.gte': type === 'movie' ? 1500 : 400, page, include_adult: 'false' }));
+      section((j.results || []).map(r => tmdbRec(r, type)), 'g:' + type + g.id, `Lo mejor de ${gname} (${type === 'movie' ? 'películas' : 'series'})`, `Muy valorada en ${gname}, un género que te gusta`);
     } catch (e) { }
   }
   // Libros: el tema que más se repite en tus libros favoritos
