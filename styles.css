@@ -19,6 +19,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 header{background:var(--red);color:#fff;padding:calc(22px + env(safe-area-inset-top)) 16px 18px}
 .hw{max-width:1240px;margin:0 auto;display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap}
 header h1{font:400 clamp(44px,12vw,64px)/.9 "Bebas Neue",Impact,sans-serif}
+header h1 span{color:var(--acc);white-space:nowrap}
 header p{font-size:15px;opacity:.92;margin-top:6px;max-width:34ch}
 #hello{background:rgba(255,255,255,.16);border:0;color:#fff;font-size:14px;min-height:40px;border-radius:999px}
 #hello:empty{display:none}
@@ -182,7 +183,7 @@ main{max-width:1240px;margin:0 auto;padding:14px 16px 110px}
 .mine{display:grid;gap:10px}
 @media(max-width:600px){
  header{padding:calc(14px + env(safe-area-inset-top)) 16px 12px}
- header h1{font-size:40px}
+ header h1{font-size:clamp(30px,10vw,40px)}
  header p{font-size:13px;margin-top:2px}
  .hw{align-items:center}
  #hello,#shareapp{min-height:36px;font-size:13px;padding:0 12px}

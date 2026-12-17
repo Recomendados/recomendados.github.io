@@ -633,7 +633,7 @@ const A = {
     S.form.ref = r.ref; S.form.poster = r.poster || ''; S.form.picked = r.title; $('#sugs').innerHTML = ''; $('#linked').textContent = '✓ Vinculado: carátula, notas y plataformas automáticas';
   },
   copy: async b => { try { await navigator.clipboard.writeText(b.dataset.v); toast('Enlace copiado') } catch (e) { toast('No se pudo copiar') } },
-  share: async b => { try { await navigator.share({ title: 'Recomendados', text: 'Únete a nuestras recomendaciones de libros, series y películas', url: b.dataset.v }) } catch (e) { } },
+  share: async b => { try { await navigator.share({ title: 'Recomendados GDM', text: 'Únete a nuestras recomendaciones de libros, series y películas', url: b.dataset.v }) } catch (e) { } },
   keep: b => keepEnv(b.dataset.id, 'mine'), tofam: b => keepEnv(b.dataset.id, 'fam'),
   discard: async b => { await run(() => patch('envios', b.dataset.id, { state: 'descartada' }), 'Descartada'); if (!$('#sheet').hidden) closeSheet() },
   status: async b => { const { id, it } = S.cur, v = b.dataset.v; if (await run(() => patch(P.mine(), id, { status: v }))) { openItem('mine', id, true); if (S.status === 'pendiente' && v === 'terminado') toast(`Marcado como ${(K[it.kind] || K.peli).s[2].toLowerCase()}: lo tienes en «Vistos / leídos»`); else if (S.status === 'visto' && v !== 'terminado') toast('Vuelve a estar en «Pendientes»') } },
