@@ -55,10 +55,10 @@ service cloud.firestore {
         || get(/databases/$(database)/documents/miembros/$(uid)).data.get('publico', false) == true);
       allow delete: if isMember() && me() == uid;
       allow create, update: if isMember() && me() == uid
-        && d().keys().hasOnly(['kind', 'title', 'creator', 'year', 'note', 'by', 'ref', 'poster', 'status', 'rating', 'created'])
+        && d().keys().hasOnly(['kind', 'title', 'creator', 'year', 'note', 'by', 'ref', 'poster', 'status', 'rating', 'nota', 'created'])
         && validTitle(d())
         && (!('status' in d()) || d().status in ['pendiente', 'empezado', 'terminado'])
-        && optNum(d(), 'rating', 0, 5);
+        && optNum(d(), 'rating', 0, 5) && optNum(d(), 'nota', 0, 10);
     }
 
     // Sugerencias descartadas: privadas de cada persona.
@@ -86,23 +86,25 @@ service cloud.firestore {
     // Fichas de cada título (notas, plataformas, votos): todo el grupo, pero cada uno solo cambia su propio voto.
     match /fichas/{id} {
       allow read: if isMember();
-      allow create: if isMember() && validFicha() && votesOnlyMine({});
+      allow create: if isMember() && validFicha() && onlyMine('votos', {}, 5) && onlyMine('notas', {}, 10);
       allow update: if isMember() && validFicha()
-        && votesOnlyMine(('votos' in resource.data && resource.data.votos is map) ? resource.data.votos : {});
+        && onlyMine('votos', ('votos' in resource.data && resource.data.votos is map) ? resource.data.votos : {}, 5)
+        && onlyMine('notas', ('notas' in resource.data && resource.data.notas is map) ? resource.data.notas : {}, 10);
       allow delete: if false;
       function validFicha() {
         return d().keys().hasOnly(['kind', 'title', 'act', 'ref', 'poster', 'year', 'creator', 'imdbId', 'imdb', 'imdbVotes', 'tmdb', 'jw',
-            'plataformas', 'sinopsis', 'origTitle', 'recs', 'gb', 'gbCount', 'gbUrl', 'ol', 'olCount', 'olUrl', 'votos'])
+            'plataformas', 'sinopsis', 'origTitle', 'recs', 'gb', 'gbCount', 'gbUrl', 'ol', 'olCount', 'olUrl', 'votos', 'notas'])
           && validKind(d().kind) && str(d().title, 1, 200) && validRef(d())
           && optStr(d(), 'sinopsis', 1500) && optStr(d(), 'poster', 500)
           && (!('plataformas' in d()) || d().plataformas == null || (d().plataformas is list && d().plataformas.size() <= 40))
           && (!('recs' in d()) || d().recs == null || (d().recs is list && d().recs.size() <= 20));
       }
-      function votesOnlyMine(old) {
-        return !('votos' in d())
-          || (d().votos is map
-              && d().votos.diff(old).affectedKeys().hasOnly([me()])
-              && (!(me() in d().votos) || (d().votos[me()] is int && d().votos[me()] >= 0 && d().votos[me()] <= 5)));
+      // Cada uno solo puede tocar su propia nota (votos: escala antigua 0–5; notas: 0–10).
+      function onlyMine(f, old, hi) {
+        return !(f in d())
+          || (d()[f] is map
+              && d()[f].diff(old).affectedKeys().hasOnly([me()])
+              && (!(me() in d()[f]) || (d()[f][me()] is int && d()[f][me()] >= 0 && d()[f][me()] <= hi)));
       }
     }
 

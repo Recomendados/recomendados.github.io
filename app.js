@@ -28,7 +28,13 @@ const fichaOf = it => S.fichas[fkey(it)] || null;
 const IMG_HOSTS = /^https:\/\/(image\.tmdb\.org|books\.google\.com|books\.googleusercontent\.com|covers\.openlibrary\.org)\//;
 const safeImg = u => IMG_HOSTS.test(String(u || '')) && safeUrl(u) ? String(u) : '';
 const posterOf = it => safeImg(it.poster) || safeImg(fichaOf(it)?.poster) || '';
-const avg = f => { const v = Object.values(f?.votos || {}).filter(n => n > 0); return v.length ? { a: (v.reduce((s, n) => s + n, 0) / v.length).toFixed(1), n: v.length } : null };
+// Notas sobre 10 (medias estrellas). Las antiguas (1–5) se leen multiplicadas por 2.
+const r10 = (n10, n5) => n10 != null && Math.round(n10 / 2) === (n5 || 0) ? n10 : (n5 || 0) * 2;
+const myNota = it => r10(it.nota, it.rating);
+const voteOf = (f, uid) => r10(f?.notas?.[uid], f?.votos?.[uid]);
+const avg = f => { const ids = new Set([...Object.keys(f?.votos || {}), ...Object.keys(f?.notas || {})]); const v = [...ids].map(u => voteOf(f, u)).filter(n => n > 0); return v.length ? { a: (v.reduce((s, n) => s + n, 0) / v.length).toFixed(1), n: v.length } : null };
+const starsTxt = n => '★'.repeat(Math.floor(n / 2)) + (n % 2 ? '½' : '');
+const halfStars = (act, cur) => `<div class="rate" role="group" aria-label="Tu nota">${[1, 2, 3, 4, 5].map(k => `<span class="st ${cur >= 2 * k ? 'f' : cur === 2 * k - 1 ? 'h' : ''}"><button data-act="${act}" data-v="${2 * k - 1}" aria-label="${k - 1} estrella${k - 1 === 1 ? '' : 's'} y media (${2 * k - 1} de 10)"></button><button data-act="${act}" data-v="${2 * k}" aria-label="${k} estrella${k > 1 ? 's' : ''} (${2 * k} de 10)"></button></span>`).join('')}<span class="rn">${cur ? cur + '/10' : ''}</span></div>`;
 const meta = it => [K[it.kind]?.n, it.creator || fichaOf(it)?.creator, it.year || fichaOf(it)?.year].filter(Boolean).join(' · ');
 const who = id => id === S.uid ? 'ti' : (S.mem[id]?.alias || 'alguien');
 const match = it => !S.q || norm([it.title, it.creator, it.by, it.note].join(' ')).includes(norm(S.q));
@@ -195,7 +201,7 @@ function rtLine(it) {
   const f = fichaOf(it), a = avg(f), p = [];
   if (f?.imdb) p.push('IMDb ' + f.imdb); if (f?.gb) p.push('Google ' + f.gb); else if (f?.ol) p.push('OL ' + Number(f.ol).toFixed(1));
   const subs = [...new Set((f?.plataformas || []).filter(x => x.t === 'suscripción' || x.t === 'gratis').map(x => x.n))].slice(0, 2);
-  return (p.length || a ? `<span class="rt">${esc(p.join(' · '))}${a ? `${p.length ? ' · ' : ''}<b>★ ${a.a}</b>` : ''}</span>` : '') + (subs.length ? `<span class="pl">${esc(subs.join(', '))}</span>` : '');
+  return (p.length || a ? `<span class="rt">${esc(p.join(' · '))}${a ? `${p.length ? ' · ' : ''}<b>App ${a.a}</b>` : ''}</span>` : '') + (subs.length ? `<span class="pl">${esc(subs.join(', '))}</span>` : '');
 }
 function card(it, ctx) {
   const k = K[it.kind] || K.peli, done = ctx === 'fam' ? (it.seenBy || []).includes(S.uid) : it.status === 'terminado';
@@ -303,7 +309,7 @@ function infoHTML(it) {
   let notas = book ? chip('Google Books', f?.gb, 5, f?.gbCount ? f.gbCount + ' votos' : '', f?.gbUrl) + chip('Open Library', f?.ol, 5, f?.olCount ? f.olCount + ' votos' : '', f?.olUrl)
     : chip('IMDb', f?.imdb, 10, f?.imdbVotes ? f.imdbVotes + ' votos' : '', /^tt\d{5,12}$/.test(f?.imdbId || '') ? `https://www.imdb.com/title/${f.imdbId}/` : '') + `<a class="sc" href="https://www.filmaffinity.com/es/search.php?stext=${enc(it.title)}" target="_blank" rel="noopener"><small>FilmAffinity</small><b>Ver</b><small>nota en su web</small></a>`;
   if (book) notas += `<a class="sc" href="https://www.goodreads.com/search?q=${enc([it.title, it.creator || f?.creator].filter(Boolean).join(' '))}" target="_blank" rel="noopener"><small>Goodreads</small><b>Ver</b><small>nota en su web</small></a>`;
-  notas += `<span class="sc app"><small>Nota de la app</small><b>${a ? '★ ' + a.a : '—'}</b><small>${a ? `${a.n} voto${a.n > 1 ? 's' : ''}` : 'sin votos'}</small></span>`;
+  notas += `<span class="sc app"><small>Nota de la app</small><b>${a ? a.a : '—'}</b><small>${a ? `sobre 10 · ${a.n} voto${a.n > 1 ? 's' : ''}` : 'sin votos'}</small></span>`;
   let plat = '';
   if (!book && f?.act) {
     const g = {}; (f.plataformas || []).forEach(p => (g[p.t || 'otras'] ??= []).push(p));
@@ -318,14 +324,14 @@ function openItem(ctx, id, keep) {
   const it = srcOf(ctx).find(x => x.id === id); if (!it) { closeSheet(); return }
   if (!keep) S.synOpen = false;
   S.cur = { ctx, id, it }; const k = K[it.kind] || K.peli, lib = it.kind === 'libro', f = fichaOf(it);
-  const line = [it.by && ctx !== 'inbox' && ctx !== 'sent' ? 'Recomendado por ' + it.by : '', ctx === 'fam' && it.addedBy ? 'Añadido por ' + who(it.addedBy) : '', ctx === 'other' ? 'En la lista de ' + who(S.otherId) + ' · ' + ((K[it.kind] || K.peli).s[ST.indexOf(it.status || 'pendiente')] || '') + (it.rating ? ' · ' + '★'.repeat(it.rating) : '') : '', ctx === 'inbox' ? 'Te lo envió ' + who(it.from) : '', ctx === 'sent' ? 'Enviado a ' + who(it.to) : '', ctx === 'sugg' && it.why ? it.why : ''].filter(Boolean).join(' · ');
-  const stars = (act, cur) => `<div class="rate" role="group" aria-label="Tu nota">${[1, 2, 3, 4, 5].map(n => `<button data-act="${act}" data-v="${n}" aria-pressed="${cur >= n}" aria-label="${n} de 5">★</button>`).join('')}</div>`;
+  const line = [it.by && ctx !== 'inbox' && ctx !== 'sent' ? 'Recomendado por ' + it.by : '', ctx === 'fam' && it.addedBy ? 'Añadido por ' + who(it.addedBy) : '', ctx === 'other' ? 'En la lista de ' + who(S.otherId) + ' · ' + ((K[it.kind] || K.peli).s[ST.indexOf(it.status || 'pendiente')] || '') + (myNota(it) ? ' · ' + starsTxt(myNota(it)) + ' (' + myNota(it) + '/10)' : '') : '', ctx === 'inbox' ? 'Te lo envió ' + who(it.from) : '', ctx === 'sent' ? 'Enviado a ' + who(it.to) : '', ctx === 'sugg' && it.why ? it.why : ''].filter(Boolean).join(' · ');
+  const stars = halfStars;
   let c = '', top = '';
-  if (ctx === 'mine') top = `<div class="seg">${ST.map((s, i) => `<button data-act="status" data-v="${s}" aria-pressed="${(it.status || 'pendiente') === s}">${k.s[i]}</button>`).join('')}</div>${stars('rate', it.rating || 0)}`, c = `
+  if (ctx === 'mine') top = `<div class="seg">${ST.map((s, i) => `<button data-act="status" data-v="${s}" aria-pressed="${(it.status || 'pendiente') === s}">${k.s[i]}</button>`).join('')}</div>${stars('rate', myNota(it))}`, c = `
     <div class="acts"><button class="pri" data-act="send">Enviar a…</button><button data-act="copyfam">Añadir al grupo</button><button data-act="edit">Editar</button><button class="ghost danger" data-act="del">Borrar</button></div>`;
   if (ctx === 'fam') {
     const seen = it.seenBy || [], me = seen.includes(S.uid);
-    top = `${stars('vote', f?.votos?.[S.uid] || 0)}<button class="wide ${me ? 'ok' : ''}" data-act="seen">${me ? '✓ ' + (lib ? 'Lo he leído' : 'Lo he visto') : (lib ? 'Marcar como leído' : 'Marcar como visto')}</button>${seen.length ? `<p class="mut">${lib ? 'Leído' : 'Visto'} por: ${esc(seen.map(who).join(', '))}</p>` : ''}`; c = `
+    top = `${stars('vote', voteOf(f, S.uid))}<button class="wide ${me ? 'ok' : ''}" data-act="seen">${me ? '✓ ' + (lib ? 'Lo he leído' : 'Lo he visto') : (lib ? 'Marcar como leído' : 'Marcar como visto')}</button>${seen.length ? `<p class="mut">${lib ? 'Leído' : 'Visto'} por: ${esc(seen.map(who).join(', '))}</p>` : ''}`; c = `
     <div class="acts"><button class="pri" data-act="send">Enviar a…</button><button data-act="copymine">Guardar en mi lista</button><button data-act="edit">Editar</button><button class="ghost danger" data-act="del">Borrar</button></div>`;
   }
   if (ctx === 'inbox') c = it.state === 'nueva' ? `<div class="acts"><button class="pri" data-act="keep" data-id="${esc(id)}">Guardar en mi lista</button><button data-act="tofam" data-id="${esc(id)}">Añadir al grupo</button><button class="ghost" data-act="discard" data-id="${esc(id)}">Descartar</button></div>` : `<p class="mut">${it.state === 'guardada' ? 'Ya la guardaste.' : 'La descartaste.'}</p>`;
@@ -359,7 +365,7 @@ async function enrich(it, force) {
   } catch (e) { console.warn(e); S.lerr[key] = /clave/.test(e?.message) ? e.message : 'No se pudieron traer los datos. Inténtalo más tarde.' }
   S.busyK.delete(key); refreshDetail(); render();
 }
-async function vote(it, n) { try { await mergeFicha(fkey(it), { kind: it.kind, title: it.title, votos: { [S.uid]: Math.max(0, Math.min(5, Math.round(n || 0))) } }) } catch (e) { toast('No se pudo guardar tu voto.') } }
+async function vote(it, n) { const v = Math.max(0, Math.min(10, Math.round(n || 0))); try { await mergeFicha(fkey(it), { kind: it.kind, title: it.title, notas: { [S.uid]: v }, votos: { [S.uid]: Math.round(v / 2) } }) } catch (e) { toast('No se pudo guardar tu voto.') } }
 let refreshed = false;
 async function refreshStale() {
   if (refreshed) return; refreshed = true;
@@ -370,7 +376,7 @@ async function refreshStale() {
 /* ---------- sugerencias ---------- */
 const core = t => norm(t).replace(/\(.*?\)|\[.*?\]/g, ' ').split(/[|\/]/)[0].replace(/[^a-z0-9ñ ]/g, ' ').replace(/\s+/g, ' ').trim();
 const listY = a => a.length > 1 ? a.slice(0, -1).join(', ') + ' y ' + a[a.length - 1] : (a[0] || '');
-const myRating = it => S.mine.includes(it) ? (it.rating || 0) : (fichaOf(it)?.votos?.[S.uid] || 0);
+const myRating = it => S.mine.includes(it) ? myNota(it) : voteOf(fichaOf(it), S.uid);
 async function discover() {
   S.dbusy = true; S.derr = ''; render();
   try {
@@ -384,9 +390,9 @@ async function discover() {
     for (const it of pool) {
       const m = myRating(it), g = +(avg(fichaOf(it))?.a || 0), k = fkey(it);
       let b = null;
-      if (m >= 4) b = { it, w: m === 5 ? 2 : 1, mine: true, r: m };
-      else if (!m && g >= 4) b = { it, w: 0.75, mine: false, r: g };
-      else if (m && m <= 2) disliked.push(it);
+      if (m >= 8) b = { it, w: m >= 10 ? 2 : m >= 9 ? 1.5 : 1, mine: true, r: m };
+      else if (!m && g >= 8) b = { it, w: 0.75, mine: false, r: g };
+      else if (m && m <= 4) disliked.push(it);
       if (b && (!bases.has(k) || bases.get(k).w < b.w)) bases.set(k, b);
     }
     let base = [...bases.values()];
@@ -522,12 +528,12 @@ async function hideSugg(it) {
 function openSeen(it) {
   if (!it) return; S.seenIt = it; const lib = it.kind === 'libro';
   openSheet(`<h2 style="padding-right:40px">${esc(it.title)}</h2><p class="mut">¿Qué te pareció? Se guardará en tu lista como ${lib ? 'leído' : 'vista'} y tu nota servirá para afinar las sugerencias.</p>
-  <div class="rate" role="group" aria-label="Tu nota" style="margin:14px 0">${[1, 2, 3, 4, 5].map(n => `<button data-act="sgrate" data-v="${n}" aria-label="${n} de 5">★</button>`).join('')}</div>
+  <div style="margin:14px 0">${halfStars('sgrate', 0)}</div>
   <button class="ghost" data-act="sgrate" data-v="0">Guardar sin puntuar</button>`, 'seen', !!S.sheet);
 }
 async function saveSeen(n) {
   const it = S.seenIt; if (!it) return;
-  const ok = await run(() => put(P.mine(), nid(), { ...pick(it), note: '', by: 'Sugerencias', status: 'terminado', rating: n, created: Date.now() }), it.kind === 'libro' ? 'Guardado en tu lista como leído' : 'Guardada en tu lista como vista');
+  const ok = await run(() => put(P.mine(), nid(), { ...pick(it), note: '', by: 'Sugerencias', status: 'terminado', nota: n, rating: Math.round(n / 2), created: Date.now() }), it.kind === 'libro' ? 'Guardado en tu lista como leído' : 'Guardada en tu lista como vista');
   if (!ok) return; if (n) vote(it, n);
   S.sugg = S.sugg.filter(x => x.key !== it.key); S.seenIt = null; closeSheet(); render();
 }
@@ -785,8 +791,8 @@ const A = {
   keep: b => keepEnv(b.dataset.id, 'mine'), tofam: b => keepEnv(b.dataset.id, 'fam'),
   discard: async b => { await run(() => patch('envios', b.dataset.id, { state: 'descartada' }), 'Descartada'); if (!$('#sheet').hidden) closeSheet() },
   status: async b => { const { id, it } = S.cur, v = b.dataset.v; if (await run(() => patch(P.mine(), id, { status: v }))) { openItem('mine', id, true); if (S.status === 'pendiente' && v === 'terminado') toast(`Marcado como ${(K[it.kind] || K.peli).s[2].toLowerCase()}: lo tienes en «Vistos / leídos»`); else if (S.status === 'visto' && v !== 'terminado') toast('Vuelve a estar en «Pendientes»') } },
-  rate: async b => { const { id, it } = S.cur, n = +b.dataset.v, r = it.rating === n ? 0 : n; if (await run(() => patch(P.mine(), id, { rating: r }))) { await vote(it, r); openItem('mine', id, true) } },
-  vote: async b => { const { id, it } = S.cur, n = +b.dataset.v, cur = fichaOf(it)?.votos?.[S.uid] || 0; await vote(it, cur === n ? 0 : n); openItem('fam', id, true) },
+  rate: async b => { const { id, it } = S.cur, n = +b.dataset.v, r = myNota(it) === n ? 0 : n; if (await run(() => patch(P.mine(), id, { nota: r, rating: Math.round(r / 2) }))) { await vote(it, r); openItem('mine', id, true) } },
+  vote: async b => { const { id, it } = S.cur, n = +b.dataset.v, cur = voteOf(fichaOf(it), S.uid); await vote(it, cur === n ? 0 : n); openItem('fam', id, true) },
   seen: async () => { const { id, it } = S.cur, s = it.seenBy || [], nx = s.includes(S.uid) ? s.filter(x => x !== S.uid) : [...s, S.uid]; if (await run(() => patch('familia', id, { seenBy: nx }))) openItem('fam', id, true) },
   send: openSend,
   copyfam: async () => { const it = S.cur.it; if (await run(() => put('familia', nid(), { ...pick(it), by: it.by || '', addedBy: S.uid, seenBy: it.status === 'terminado' ? [S.uid] : [], created: Date.now() }), 'Añadido al grupo')) closeSheet() },
@@ -857,7 +863,7 @@ function queueStats() {
   statsT = setTimeout(async () => {
     if (!S.uid || !S.loaded) return;
     const c = k => S.mine.filter(x => x.kind === k).length, day = new Date().toISOString().slice(0, 10);
-    const st = { items: S.mine.length, libros: c('libro'), series: c('serie'), pelis: c('peli'), vistos: S.mine.filter(x => x.status === 'terminado').length, puntuados: S.mine.filter(x => x.rating > 0).length, enviados: S.sent.length, dia: day };
+    const st = { items: S.mine.length, libros: c('libro'), series: c('serie'), pelis: c('peli'), vistos: S.mine.filter(x => x.status === 'terminado').length, puntuados: S.mine.filter(x => myNota(x) > 0).length, enviados: S.sent.length, dia: day };
     const key = JSON.stringify(st); if (key === S.statsSent) return;
     try { await F.setDoc(D('estad', S.uid), { ...st, ultima: Date.now() }); S.statsSent = key } catch (e) { }
   }, 4000);
@@ -871,7 +877,7 @@ async function openStats() {
   const sum = k => Object.values(est).reduce((t, e) => t + num(e[k]), 0);
   const famK = k => S.fam.filter(x => x.kind === k).length;
   const kinds = [['Libros', sum('libros') + famK('libro')], ['Series', sum('series') + famK('serie')], ['Películas', sum('pelis') + famK('peli')]], kmax = Math.max(1, ...kinds.map(k => k[1]));
-  const fichas = Object.values(S.fichas), votos = fichas.reduce((t, f) => t + Object.values(f.votos || {}).filter(n => n > 0).length, 0);
+  const fichas = Object.values(S.fichas), votos = fichas.reduce((t, f) => t + (avg(f)?.n || 0), 0);
   const rated = fichas.map(f => ({ f, a: avg(f) })).filter(x => x.a).sort((a, b) => b.a.a - a.a.a || b.a.n - a.a.n).slice(0, 5);
   const most = fichas.map(f => ({ f, a: avg(f) })).filter(x => x.a).sort((a, b) => b.a.n - a.a.n || b.a.a - a.a.a).slice(0, 5);
   const famSeen = S.fam.filter(x => (x.seenBy || []).length).length;
@@ -882,8 +888,8 @@ async function openStats() {
    <h3 class="sth">Por tipo</h3><div class="bars">${kinds.map(([l, n]) => `<div class="bar"><span>${l}</span><i style="width:${Math.round(n / kmax * 100)}%"></i><b>${n}</b></div>`).join('')}</div>
    <h3 class="sth">Por persona</h3><div class="scroll"><table class="st"><thead><tr><th>Persona</th><th>Títulos</th><th>Vistos</th><th>Puntuados</th><th>Enviados</th><th>Última vez</th></tr></thead><tbody>
    ${rows.map(r => `<tr><td>${esc(r.m.alias || 'alguien')}${r.id === S.uid ? ' (tú)' : ''}</td><td>${num(r.e.items)}</td><td>${num(r.e.vistos)}</td><td>${num(r.e.puntuados)}</td><td>${num(r.e.enviados)}</td><td>${r.e.ultima ? esc(ago(r.e.ultima)) : '—'}</td></tr>`).join('')}</tbody></table></div>
-   ${rated.length ? `<h3 class="sth">Mejor valorados por el grupo</h3><ol class="top">${rated.map(x => `<li>${esc(x.f.title)} <span class="mut">★ ${x.a.a} · ${x.a.n} voto${x.a.n > 1 ? 's' : ''}</span></li>`).join('')}</ol>` : ''}
-   ${most.length ? `<h3 class="sth">Más votados</h3><ol class="top">${most.map(x => `<li>${esc(x.f.title)} <span class="mut">${x.a.n} voto${x.a.n > 1 ? 's' : ''} · ★ ${x.a.a}</span></li>`).join('')}</ol>` : ''}
+   ${rated.length ? `<h3 class="sth">Mejor valorados por el grupo</h3><ol class="top">${rated.map(x => `<li>${esc(x.f.title)} <span class="mut">${x.a.a}/10 · ${x.a.n} voto${x.a.n > 1 ? 's' : ''}</span></li>`).join('')}</ol>` : ''}
+   ${most.length ? `<h3 class="sth">Más votados</h3><ol class="top">${most.map(x => `<li>${esc(x.f.title)} <span class="mut">${x.a.n} voto${x.a.n > 1 ? 's' : ''} · ${x.a.a}/10</span></li>`).join('')}</ol>` : ''}
    <p class="mut small">Lista común: ${S.fam.length} títulos, ${famSeen} ya vistos o leídos por alguien. Las cifras de cada persona se actualizan cuando abre la app; quien aún no la ha abierto con esta versión sale a cero. Solo se comparten números, nunca los títulos de las listas privadas.</p>`, 'stats');
 }
 async function init() {

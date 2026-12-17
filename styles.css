@@ -108,9 +108,15 @@ main{max-width:1240px;margin:0 auto;padding:14px 16px 110px}
 .det .kind{font-size:13px;font-weight:700;color:var(--red)}
 .det>div{display:grid;gap:6px}
 .note{font-size:15px;background:var(--card);padding:10px 12px;border-radius:12px;white-space:pre-wrap}
-.rate{display:flex;gap:2px}
-.rate button{border:0;background:none;font-size:30px;padding:0 6px;color:var(--line)}
-.rate button[aria-pressed=true]{color:var(--acc)}
+.rate{display:flex;gap:6px;align-items:center}
+.rate .st{position:relative;display:inline-block;font-size:40px;line-height:1;width:1em;height:1em;color:var(--line)}
+.rate .st::before{content:'★';position:absolute;inset:0;text-align:center}
+.rate .st.f::before{color:var(--acc)}
+.rate .st.h::before{background:linear-gradient(90deg,var(--acc) 50%,var(--line) 50%);-webkit-background-clip:text;background-clip:text;color:transparent}
+.rate .st button{all:unset;position:absolute;top:-6px;bottom:-6px;width:50%;cursor:pointer}
+.rate .st button:first-child{left:-3px}.rate .st button:last-child{right:-3px}
+.rate .st button:focus-visible{outline:3px solid var(--acc);outline-offset:-2px;border-radius:6px}
+.rate .rn{margin-left:6px;font-weight:700;color:var(--mut);font-size:15px;min-width:3.2em}
 .ok{border-color:var(--ok);color:var(--ok)}
 .ppl{display:flex;flex-wrap:wrap;gap:8px}
 .pp{display:block!important}.pp input{position:absolute;opacity:0}
