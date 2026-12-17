@@ -429,7 +429,7 @@ async function discover() {
   } catch (e) { console.warn(e); S.derr = 'No se pudieron calcular sugerencias.' }
   S.dbusy = false; S.discovered = true; render();
 }
-const autoDiscover = () => { if (S.tab === 'descubrir' && !S.discovered && !S.dbusy) discover() };
+const autoDiscover = () => { if (S.mineAny && S.fichasAny && S.tab === 'descubrir' && !S.discovered && !S.dbusy) discover() };
 const HID = () => ['usuarios', S.uid, 'ocultas'];
 async function hideSugg(it) {
   if (!it) return; const key = it.key || fkey(it);
@@ -746,21 +746,21 @@ document.addEventListener('input', e => {
   else if (S.form && t.name === 'title') { if (S.form.ref && t.value !== S.form.picked) { S.form.ref = null; S.form.poster = ''; $('#linked').textContent = '' } liveSearch() }
 });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#sheet').hidden) requestClose() });
-function route() { const h = location.hash.slice(1); S.tab = TABS.includes(h) ? h : 'mi-lista'; render(); window.scrollTo(0, 0); if (S.tab === 'descubrir' && !S.discovered && !S.dbusy && S.loaded) discover() }
+function route() { const h = location.hash.slice(1); S.tab = TABS.includes(h) ? h : 'mi-lista'; render(); window.scrollTo(0, 0); autoDiscover() }
 addEventListener('hashchange', route);
 
 /* ---------- arranque ---------- */
 let unsubs = [];
-function stopSubs() { unsubs.forEach(u => u()); unsubs = []; S.otherUnsub?.(); S.otherUnsub = null; S.otherId = null; S.statsSent = ''; refreshed = false; Object.assign(S, { mineOk: false, fichasOk: false, hidden: {}, mine: [], fam: [], inbox: [], sent: [], mem: {}, fichas: {}, sugg: [], loaded: false, discovered: false }) }
+function stopSubs() { unsubs.forEach(u => u()); unsubs = []; S.otherUnsub?.(); S.otherUnsub = null; S.otherId = null; S.statsSent = ''; refreshed = false; Object.assign(S, { mineOk: false, fichasOk: false, mineAny: false, fichasAny: false, hidden: {}, mine: [], fam: [], inbox: [], sent: [], mem: {}, fichas: {}, sugg: [], loaded: false, discovered: false }) }
 function startApp() {
   $('#gate').hidden = true; $('#app').hidden = false; route();
   const list = s => s.docs.map(d => ({ id: d.id, ...d.data() }));
   const err = e => { console.warn(e); note(e?.code === 'permission-denied' ? 'No tienes acceso a estos datos.' : 'No se pudieron cargar algunos datos.') };
   const C = (...p) => F.collection(db, ...p);
   unsubs.push(
-    F.onSnapshot(C(...P.mine()), s => { S.mine = list(s); S.loaded = true; render(); if (!s.metadata.fromCache) { S.mineOk = true; if (S.fichasOk) { refreshStale(); autoDiscover() } queueStats() } }, err),
+    F.onSnapshot(C(...P.mine()), s => { S.mine = list(s); S.loaded = true; render(); S.mineAny = true; autoDiscover(); if (!s.metadata.fromCache) { S.mineOk = true; if (S.fichasOk) refreshStale(); queueStats() } }, err),
     F.onSnapshot(C('familia'), s => { S.fam = list(s); render() }, err),
-    F.onSnapshot(C('fichas'), s => { S.fichas = Object.fromEntries(s.docs.map(d => [d.id, d.data()])); if (!s.metadata.fromCache) { S.fichasOk = true; if (S.mineOk) { refreshStale(); autoDiscover() } } render(); refreshDetail() }, err),
+    F.onSnapshot(C('fichas'), s => { S.fichas = Object.fromEntries(s.docs.map(d => [d.id, d.data()])); S.fichasAny = true; autoDiscover(); if (!s.metadata.fromCache) { S.fichasOk = true; if (S.mineOk) refreshStale() } render(); refreshDetail() }, err),
     F.onSnapshot(F.query(C('envios'), F.where('to', '==', S.uid)), s => { S.inbox = list(s); render() }, err),
     F.onSnapshot(F.query(C('envios'), F.where('from', '==', S.uid)), s => { S.sent = list(s); render(); queueStats() }, err),
     F.onSnapshot(C('miembros'), s => { S.mem = Object.fromEntries(s.docs.map(d => [d.id, d.data()])); render() }, err),
