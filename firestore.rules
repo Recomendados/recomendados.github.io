@@ -61,6 +61,16 @@ service cloud.firestore {
         && optNum(d(), 'rating', 0, 5);
     }
 
+    // Sugerencias descartadas: privadas de cada persona.
+    match /usuarios/{uid}/ocultas/{id} {
+      allow read, delete: if isMember() && me() == uid;
+      allow create, update: if isMember() && me() == uid && id.size() <= 120
+        && d().keys().hasOnly(['title', 'kind', 'motivo', 'at'])
+        && validKind(d().kind) && str(d().title, 1, 200)
+        && d().motivo in ['descartada', 'vista']
+        && d().at is int;
+    }
+
     // Lista de la familia: todo el grupo lee y edita; quien la crea queda como autor.
     match /familia/{id} {
       allow read, delete: if isMember();
