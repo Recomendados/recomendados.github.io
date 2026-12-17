@@ -22,20 +22,24 @@ const norm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ
 const slug = s => norm(s).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 100) || 'x';
 const nid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 const safeUrl = u => /^https:\/\/[^\s"'<>]+$/.test(String(u || '')) ? String(u) : '';
-const fkey = it => it.ref?.src === 'tmdb' ? `tmdb-${it.ref.type}-${it.ref.id}` : it.ref?.src === 'gb' ? `gb-${String(it.ref.id).replace(/[^\w-]/g, '')}` : it.ref?.src === 'ol' ? `ol-${String(it.ref.id).replace(/[^\w-]/g, '')}` : `t-${it.kind || 'peli'}-${slug(it.title)}`;
+const cleanId = v => String(v ?? '').replace(/[^\w-]/g, '').slice(0, 60);
+const fkey = it => it.ref?.src === 'tmdb' ? `tmdb-${it.ref.type === 'tv' ? 'tv' : 'movie'}-${cleanId(it.ref.id)}` : it.ref?.src === 'gb' ? `gb-${String(it.ref.id).replace(/[^\w-]/g, '')}` : it.ref?.src === 'ol' ? `ol-${String(it.ref.id).replace(/[^\w-]/g, '')}` : `t-${it.kind || 'peli'}-${slug(it.title)}`;
 const fichaOf = it => S.fichas[fkey(it)] || null;
-const posterOf = it => safeUrl(it.poster) || safeUrl(fichaOf(it)?.poster) || '';
+const IMG_HOSTS = /^https:\/\/(image\.tmdb\.org|books\.google\.com|books\.googleusercontent\.com|covers\.openlibrary\.org)\//;
+const safeImg = u => IMG_HOSTS.test(String(u || '')) && safeUrl(u) ? String(u) : '';
+const posterOf = it => safeImg(it.poster) || safeImg(fichaOf(it)?.poster) || '';
 const avg = f => { const v = Object.values(f?.votos || {}).filter(n => n > 0); return v.length ? { a: (v.reduce((s, n) => s + n, 0) / v.length).toFixed(1), n: v.length } : null };
 const meta = it => [K[it.kind]?.n, it.creator || fichaOf(it)?.creator, it.year || fichaOf(it)?.year].filter(Boolean).join(' · ');
 const who = id => id === S.uid ? 'ti' : (S.mem[id]?.alias || 'alguien');
 const match = it => !S.q || norm([it.title, it.creator, it.by, it.note].join(' ')).includes(norm(S.q));
 const clean = o => JSON.parse(JSON.stringify(o, (k, v) => v === undefined ? null : v));
 function ago(ms) { if (!ms) return ''; const d = new Date(ms), t = new Date(); const days = Math.round((new Date(t.getFullYear(), t.getMonth(), t.getDate()) - new Date(d.getFullYear(), d.getMonth(), d.getDate())) / 864e5); return days <= 0 ? 'hoy' : days === 1 ? 'ayer' : days < 7 ? `hace ${days} días` : d.toLocaleDateString('es-ES', { day: 'numeric', month: 'short' }) }
+document.addEventListener('error', e => { if (e.target?.tagName === 'IMG') e.target.remove() }, true);
 function toast(m) { const t = $('#toast'); t.textContent = m; clearTimeout(S.tt); S.tt = setTimeout(() => t.textContent = '', 2600) }
 function note(m) { $('#note').textContent = m }
 function coverHTML(it) {
   const p = posterOf(it), [b, f] = PAL[hash(it.title || '') % PAL.length];
-  return `<span class="cv gen" style="--b:${b};--f:${f}">${svg(it.kind)}<span style="display:grid;gap:6px"><b>${esc(it.title)}</b>${it.creator ? `<i>${esc(it.creator)}</i>` : ''}</span>${p ? `<img class="poster" src="${esc(p)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : ''}</span>`;
+  return `<span class="cv gen" style="--b:${b};--f:${f}">${svg(it.kind)}<span style="display:grid;gap:6px"><b>${esc(it.title)}</b>${it.creator ? `<i>${esc(it.creator)}</i>` : ''}</span>${p ? `<img class="poster" src="${esc(p)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ''}</span>`;
 }
 
 /* ---------- fuentes externas ---------- */
@@ -270,20 +274,20 @@ const srcOf = ctx => ({ mine: S.mine, fam: S.fam, inbox: S.inbox, sent: S.sent, 
 function links(it) {
   const f = fichaOf(it), q = [it.title, it.year || f?.year].filter(Boolean).join(' ');
   if (it.kind === 'libro') return [['Goodreads', 'https://www.goodreads.com/search?q=' + enc([it.title, it.creator || f?.creator].filter(Boolean).join(' '))], f?.gbUrl && ['Google Books', f.gbUrl], f?.olUrl && ['Open Library', f.olUrl]].filter(Boolean);
-  return [['FilmAffinity', 'https://www.filmaffinity.com/es/search.php?stext=' + enc(it.title)], ['IMDb', f?.imdbId ? `https://www.imdb.com/title/${enc(f.imdbId)}/` : 'https://www.imdb.com/find/?q=' + enc(q)], f?.jw && ['Dónde verla (JustWatch)', f.jw]].filter(Boolean);
+  return [['FilmAffinity', 'https://www.filmaffinity.com/es/search.php?stext=' + enc(it.title)], ['IMDb', /^tt\d{5,12}$/.test(f?.imdbId || '') ? `https://www.imdb.com/title/${f.imdbId}/` : 'https://www.imdb.com/find/?q=' + enc(q)], f?.jw && ['Dónde verla (JustWatch)', f.jw]].filter(Boolean);
 }
 function infoHTML(it) {
   const f = fichaOf(it), key = fkey(it), a = avg(f), busy = S.busyK.has(key), book = it.kind === 'libro';
   const chip = (lab, val, max, sub, url) => val ? `${safeUrl(url) ? `<a class="sc" href="${esc(safeUrl(url))}" target="_blank" rel="noopener">` : '<span class="sc">'}<small>${lab}</small><b>${esc(val)}</b><small>/${max}${sub ? ' · ' + esc(sub) : ''}</small>${safeUrl(url) ? '</a>' : '</span>'}` : '';
   let notas = book ? chip('Google Books', f?.gb, 5, f?.gbCount ? f.gbCount + ' votos' : '', f?.gbUrl) + chip('Open Library', f?.ol, 5, f?.olCount ? f.olCount + ' votos' : '', f?.olUrl)
-    : chip('IMDb', f?.imdb, 10, f?.imdbVotes ? f.imdbVotes + ' votos' : '', f?.imdbId ? `https://www.imdb.com/title/${f.imdbId}/` : '') + `<a class="sc" href="https://www.filmaffinity.com/es/search.php?stext=${enc(it.title)}" target="_blank" rel="noopener"><small>FilmAffinity</small><b>Ver</b><small>nota en su web</small></a>`;
+    : chip('IMDb', f?.imdb, 10, f?.imdbVotes ? f.imdbVotes + ' votos' : '', /^tt\d{5,12}$/.test(f?.imdbId || '') ? `https://www.imdb.com/title/${f.imdbId}/` : '') + `<a class="sc" href="https://www.filmaffinity.com/es/search.php?stext=${enc(it.title)}" target="_blank" rel="noopener"><small>FilmAffinity</small><b>Ver</b><small>nota en su web</small></a>`;
   if (book) notas += `<a class="sc" href="https://www.goodreads.com/search?q=${enc([it.title, it.creator || f?.creator].filter(Boolean).join(' '))}" target="_blank" rel="noopener"><small>Goodreads</small><b>Ver</b><small>nota en su web</small></a>`;
   notas += `<span class="sc app"><small>Nota de la app</small><b>${a ? '★ ' + a.a : '—'}</b><small>${a ? `${a.n} voto${a.n > 1 ? 's' : ''}` : 'sin votos'}</small></span>`;
   let plat = '';
   if (!book && f?.act) {
     const g = {}; (f.plataformas || []).forEach(p => (g[p.t || 'otras'] ??= []).push(p));
     const order = [['suscripción', 'Con suscripción'], ['gratis', 'Gratis'], ['alquiler', 'Alquiler'], ['compra', 'Compra']];
-    plat = `<div class="plat"><h4>Dónde verla en España</h4>${(f.plataformas || []).length ? order.filter(([k]) => g[k]).map(([k, l]) => `<p><span class="mut">${l}:</span> ${g[k].map(p => `<span class="logo">${p.logo ? `<img src="${esc(img(p.logo, 'w92'))}" alt="" onerror="this.remove()">` : ''}${esc(p.n)}</span>`).join('')}</p>`).join('') : '<p class="mut">Ahora mismo no está en ninguna plataforma de streaming en España.</p>'}<p class="mut small">Datos de JustWatch${f.jw ? ` · <a href="${esc(f.jw)}" target="_blank" rel="noopener">ver en JustWatch</a>` : ''}</p></div>`;
+    plat = `<div class="plat"><h4>Dónde verla en España</h4>${(f.plataformas || []).length ? order.filter(([k]) => g[k]).map(([k, l]) => `<p><span class="mut">${l}:</span> ${g[k].map(p => `<span class="logo">${/^\/[\w.-]+$/.test(p.logo || '') ? `<img src="${esc(img(p.logo, 'w92'))}" alt="">` : ''}${esc(p.n)}</span>`).join('')}</p>`).join('') : '<p class="mut">Ahora mismo no está en ninguna plataforma de streaming en España.</p>'}<p class="mut small">Datos de JustWatch${f.jw ? ` · <a href="${esc(f.jw)}" target="_blank" rel="noopener">ver en JustWatch</a>` : ''}</p></div>`;
   }
   const state = busy ? '<p class="mut">Buscando datos…</p>' : S.lerr[key] ? `<p class="err">${esc(S.lerr[key])}</p>` : f?.act && !f.ref ? '<p class="mut">No encontré este título en la base de datos. Usa «Editar» para elegir el correcto.</p>' : '';
   return `<div class="info"><div class="scores">${notas}</div>${f?.sinopsis ? `<p class="syn${S.synOpen ? ' open' : ''}">${esc(f.sinopsis)}</p>${f.sinopsis.length > 220 && !S.synOpen ? '<button class="ghost sm" data-act="synmore" style="justify-self:start">Ver más</button>' : ''}` : ''}${plat}${state}
@@ -333,7 +337,7 @@ async function enrich(it, force) {
   } catch (e) { console.warn(e); S.lerr[key] = /clave/.test(e?.message) ? e.message : 'No se pudieron traer los datos. Inténtalo más tarde.' }
   S.busyK.delete(key); refreshDetail(); render();
 }
-async function vote(it, n) { try { await mergeFicha(fkey(it), { kind: it.kind, title: it.title, votos: { [S.uid]: n || 0 } }) } catch (e) { toast('No se pudo guardar tu voto.') } }
+async function vote(it, n) { try { await mergeFicha(fkey(it), { kind: it.kind, title: it.title, votos: { [S.uid]: Math.max(0, Math.min(5, Math.round(n || 0))) } }) } catch (e) { toast('No se pudo guardar tu voto.') } }
 let refreshed = false;
 async function refreshStale() {
   if (refreshed) return; refreshed = true;

@@ -2,14 +2,34 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
+    // ---------- utilidades ----------
     function signedIn() { return request.auth != null; }
+    function me() { return request.auth.uid; }
     function isMember() {
-      return signedIn() && exists(/databases/$(database)/documents/miembros/$(request.auth.uid));
+      return signedIn() && exists(/databases/$(database)/documents/miembros/$(me()));
     }
-    function validAlias(a) { return a is string && a.size() > 0 && a.size() <= 40; }
+    function d() { return request.resource.data; }
+    function str(v, min, max) { return v is string && v.size() >= min && v.size() <= max; }
+    function optStr(m, k, max) { return !(k in m) || m[k] == null || str(m[k], 0, max); }
+    function optNum(m, k, lo, hi) { return !(k in m) || m[k] == null || (m[k] is number && m[k] >= lo && m[k] <= hi); }
+    function validKind(k) { return k in ['libro', 'serie', 'peli']; }
+    function validRef(m) {
+      return !('ref' in m) || m.ref == null
+        || (m.ref is map && m.ref.keys().hasOnly(['src', 'type', 'id'])
+            && m.ref.src in ['tmdb', 'gb', 'ol']
+            && (m.ref.id is int || str(m.ref.id, 1, 60)));
+    }
+    // Campos comunes de un título (lista personal, familia y envíos)
+    function validTitle(m) {
+      return validKind(m.kind) && str(m.title, 1, 200)
+        && optStr(m, 'creator', 200) && optStr(m, 'year', 4) && optStr(m, 'note', 1000)
+        && optStr(m, 'by', 100) && optStr(m, 'poster', 500) && validRef(m)
+        && optNum(m, 'created', 0, 9999999999999);
+    }
+    function validCode(c) { return c is string && c.matches('^[A-Za-z0-9_-]{4,60}$'); }
 
     // Códigos de invitación: nadie los lee ni los escribe desde la app.
-    // Los creas tú en la consola de Firebase (colección "codigos", el ID del documento es el código).
+    // Se crean en la consola de Firebase (colección "codigos"; el ID del documento es el código).
     match /codigos/{code} {
       allow read, write: if false;
     }
@@ -17,38 +37,74 @@ service cloud.firestore {
     // Miembros del grupo: para entrar hay que dar un código que exista.
     match /miembros/{uid} {
       allow read: if isMember();
-      allow create: if signedIn() && request.auth.uid == uid
-        && request.resource.data.keys().hasOnly(['alias', 'codigo', 'creado'])
-        && validAlias(request.resource.data.alias)
-        && request.resource.data.codigo is string
-        && exists(/databases/$(database)/documents/codigos/$(request.resource.data.codigo));
-      allow update: if signedIn() && request.auth.uid == uid
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['alias'])
-        && validAlias(request.resource.data.alias);
+      allow create: if signedIn() && me() == uid
+        && d().keys().hasOnly(['alias', 'codigo', 'creado'])
+        && str(d().alias, 1, 40)
+        && validCode(d().codigo)
+        && exists(/databases/$(database)/documents/codigos/$(d().codigo));
+      allow update: if signedIn() && me() == uid
+        && d().diff(resource.data).affectedKeys().hasOnly(['alias'])
+        && str(d().alias, 1, 40);
       allow delete: if false;
     }
 
     // Lista personal: solo la ve y la toca su dueño.
     match /usuarios/{uid}/items/{id} {
-      allow read, write: if isMember() && request.auth.uid == uid;
+      allow read, delete: if isMember() && me() == uid;
+      allow create, update: if isMember() && me() == uid
+        && d().keys().hasOnly(['kind', 'title', 'creator', 'year', 'note', 'by', 'ref', 'poster', 'status', 'rating', 'created'])
+        && validTitle(d())
+        && (!('status' in d()) || d().status in ['pendiente', 'empezado', 'terminado'])
+        && optNum(d(), 'rating', 0, 5);
     }
 
-    // Lista de la familia y fichas de cada título (notas, plataformas, votos): todo el grupo.
+    // Lista de la familia: todo el grupo lee y edita; quien la crea queda como autor.
     match /familia/{id} {
-      allow read, write: if isMember();
+      allow read, delete: if isMember();
+      allow create: if isMember() && d().addedBy == me() && validFam();
+      allow update: if isMember() && d().addedBy == resource.data.addedBy && validFam();
+      function validFam() {
+        return d().keys().hasOnly(['kind', 'title', 'creator', 'year', 'note', 'by', 'ref', 'poster', 'addedBy', 'seenBy', 'created'])
+          && validTitle(d())
+          && d().seenBy is list && d().seenBy.size() <= 100;
+      }
     }
+
+    // Fichas de cada título (notas, plataformas, votos): todo el grupo, pero cada uno solo cambia su propio voto.
     match /fichas/{id} {
-      allow read, create, update: if isMember();
+      allow read: if isMember();
+      allow create: if isMember() && validFicha() && votesOnlyMine({});
+      allow update: if isMember() && validFicha()
+        && votesOnlyMine(('votos' in resource.data && resource.data.votos is map) ? resource.data.votos : {});
       allow delete: if false;
+      function validFicha() {
+        return d().keys().hasOnly(['kind', 'title', 'act', 'ref', 'poster', 'year', 'creator', 'imdbId', 'imdb', 'imdbVotes', 'tmdb', 'jw',
+            'plataformas', 'sinopsis', 'origTitle', 'recs', 'gb', 'gbCount', 'gbUrl', 'ol', 'olCount', 'olUrl', 'votos'])
+          && validKind(d().kind) && str(d().title, 1, 200) && validRef(d())
+          && optStr(d(), 'sinopsis', 1500) && optStr(d(), 'poster', 500)
+          && (!('plataformas' in d()) || d().plataformas == null || (d().plataformas is list && d().plataformas.size() <= 40))
+          && (!('recs' in d()) || d().recs == null || (d().recs is list && d().recs.size() <= 20));
+      }
+      function votesOnlyMine(old) {
+        return !('votos' in d())
+          || (d().votos is map
+              && d().votos.diff(old).affectedKeys().hasOnly([me()])
+              && (!(me() in d().votos) || (d().votos[me()] is int && d().votos[me()] >= 0 && d().votos[me()] <= 5)));
+      }
     }
 
     // Recomendaciones enviadas: solo las ven quien envía y quien recibe.
     match /envios/{id} {
-      allow read: if isMember() && (resource.data.from == request.auth.uid || resource.data.to == request.auth.uid);
-      allow create: if isMember() && request.resource.data.from == request.auth.uid;
-      allow update: if isMember() && resource.data.to == request.auth.uid
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['state']);
-      allow delete: if isMember() && resource.data.from == request.auth.uid;
+      allow read: if isMember() && (resource.data.from == me() || resource.data.to == me());
+      allow create: if isMember()
+        && d().keys().hasOnly(['kind', 'title', 'creator', 'year', 'note', 'ref', 'poster', 'from', 'to', 'state', 'created'])
+        && d().from == me() && d().to is string && d().to != me()
+        && exists(/databases/$(database)/documents/miembros/$(d().to))
+        && d().state == 'nueva' && validTitle(d());
+      allow update: if isMember() && resource.data.to == me()
+        && d().diff(resource.data).affectedKeys().hasOnly(['state'])
+        && d().state in ['guardada', 'descartada'];
+      allow delete: if isMember() && resource.data.from == me();
     }
   }
 }
