@@ -368,15 +368,16 @@ async function refreshStale() {
 }
 
 /* ---------- sugerencias ---------- */
+const core = t => norm(t).replace(/\(.*?\)|\[.*?\]/g, ' ').split(/[|\/]/)[0].replace(/[^a-z0-9ñ ]/g, ' ').replace(/\s+/g, ' ').trim();
 const listY = a => a.length > 1 ? a.slice(0, -1).join(', ') + ' y ' + a[a.length - 1] : (a[0] || '');
 const myRating = it => S.mine.includes(it) ? (it.rating || 0) : (fichaOf(it)?.votos?.[S.uid] || 0);
 async function discover() {
   S.dbusy = true; S.derr = ''; render();
   try {
     const pool = [...S.mine, ...S.fam];
-    const seenT = new Set([...pool, ...S.inbox].map(x => norm(x.title)));
-    const hidT = new Set(Object.values(S.hidden).map(h => norm(h.title || '')));
-    const skip = r => !r.title || seenT.has(norm(r.title)) || S.hidden[fkey(r)] || hidT.has(norm(r.title));
+    const seenT = new Set([...pool, ...S.inbox].flatMap(x => [norm(x.title), core(x.title)]));
+    const hidT = new Set(Object.values(S.hidden).flatMap(h => [norm(h.title || ''), core(h.title || '')]));
+    const skip = r => !r.title || seenT.has(norm(r.title)) || seenT.has(core(r.title)) || S.hidden[fkey(r)] || hidT.has(core(r.title));
     for (const it of pool.filter(x => !fichaOf(x)?.act).slice(0, 8)) await enrich(it, false);
     // Qué te gustó (pesa más un 5 que un 4), qué gustó en el grupo y qué no te gustó.
     const bases = new Map(), disliked = [];
@@ -398,8 +399,8 @@ async function discover() {
     }
     for (const it of disliked) for (const r of fichaOf(it)?.recs || []) { const e = score.get(fkey(r)); if (e) e.n -= 1.5 }
     const ranked = [...score.values()].filter(e => e.n > 0).sort((a, b) => b.n - a.n || b.from.length - a.from.length);
-    const out = [], used = new Set();
-    const add = (e, sec, secT, why, showWhy) => { const k = fkey(e); if (used.has(k)) return; used.add(k); out.push({ kind: e.kind, ref: e.ref, title: e.title, year: e.year || '', creator: e.creator || '', poster: e.poster || '', by: '', note: '', sec, secT, why, showWhy, key: k }) };
+    const out = [], used = new Set(), usedT = new Set();
+    const add = (e, sec, secT, why, showWhy) => { const k = fkey(e), ct = e.kind + ':' + core(e.title); if (used.has(k) || usedT.has(ct)) return; used.add(k); usedT.add(ct); out.push({ kind: e.kind, ref: e.ref, title: e.title, year: e.year || '', creator: e.creator || '', poster: e.poster || '', by: '', note: '', sec, secT, why, showWhy, key: k }) };
     const label = b => b.mine === true ? 'te gustó' : b.mine === false ? 'gustó en el grupo' : 'tienes en tus listas';
     // 1) Lo que encaja con varios favoritos a la vez
     for (const e of ranked.filter(e => e.from.length >= 2).slice(0, 10))
@@ -428,6 +429,7 @@ async function discover() {
   } catch (e) { console.warn(e); S.derr = 'No se pudieron calcular sugerencias.' }
   S.dbusy = false; S.discovered = true; render();
 }
+const autoDiscover = () => { if (S.tab === 'descubrir' && !S.discovered && !S.dbusy) discover() };
 const HID = () => ['usuarios', S.uid, 'ocultas'];
 async function hideSugg(it) {
   if (!it) return; const key = it.key || fkey(it);
@@ -756,9 +758,9 @@ function startApp() {
   const err = e => { console.warn(e); note(e?.code === 'permission-denied' ? 'No tienes acceso a estos datos.' : 'No se pudieron cargar algunos datos.') };
   const C = (...p) => F.collection(db, ...p);
   unsubs.push(
-    F.onSnapshot(C(...P.mine()), s => { S.mine = list(s); S.loaded = true; render(); if (!s.metadata.fromCache) { S.mineOk = true; if (S.fichasOk) refreshStale(); queueStats() } }, err),
+    F.onSnapshot(C(...P.mine()), s => { S.mine = list(s); S.loaded = true; render(); if (!s.metadata.fromCache) { S.mineOk = true; if (S.fichasOk) { refreshStale(); autoDiscover() } queueStats() } }, err),
     F.onSnapshot(C('familia'), s => { S.fam = list(s); render() }, err),
-    F.onSnapshot(C('fichas'), s => { S.fichas = Object.fromEntries(s.docs.map(d => [d.id, d.data()])); if (!s.metadata.fromCache) { S.fichasOk = true; if (S.mineOk) refreshStale() } render(); refreshDetail() }, err),
+    F.onSnapshot(C('fichas'), s => { S.fichas = Object.fromEntries(s.docs.map(d => [d.id, d.data()])); if (!s.metadata.fromCache) { S.fichasOk = true; if (S.mineOk) { refreshStale(); autoDiscover() } } render(); refreshDetail() }, err),
     F.onSnapshot(F.query(C('envios'), F.where('to', '==', S.uid)), s => { S.inbox = list(s); render() }, err),
     F.onSnapshot(F.query(C('envios'), F.where('from', '==', S.uid)), s => { S.sent = list(s); render(); queueStats() }, err),
     F.onSnapshot(C('miembros'), s => { S.mem = Object.fromEntries(s.docs.map(d => [d.id, d.data()])); render() }, err),
