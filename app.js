@@ -222,7 +222,7 @@ function famView() {
   if (S.famView === 'comun') return seg + grid(S.fam, 'fam');
   const pub = Object.entries(S.mem).filter(([id, m]) => id !== S.uid && m?.publico).sort((a, b) => (a[1].alias || '').localeCompare(b[1].alias || ''));
   const mine = S.mem[S.uid]?.publico;
-  if (!pub.length) return seg + `<div class="empty"><h3>Nadie comparte su lista todavía</h3><p>Cada persona decide si enseña su lista personal desde su perfil (botón con su nombre, arriba). ${mine ? 'La tuya ya es visible para el grupo.' : 'La tuya ahora mismo es privada.'}</p><button data-act="me">${mine ? 'Ver mi perfil' : 'Compartir mi lista'}</button></div>`;
+  if (!pub.length) return seg + `<div class="empty"><h3>Nadie comparte su lista todavía</h3><p>Cada persona decide si enseña su lista personal con el botón «Compartir mi lista», arriba. ${mine ? 'La tuya ya es visible para el grupo.' : 'La tuya ahora mismo es privada.'}</p><button data-act="shareapp">${mine ? 'Dejar de compartir la mía' : 'Compartir mi lista'}</button></div>`;
   if (!pub.some(([id]) => id === S.otherId)) watchOther(pub[0][0]);
   const chips = `<div class="chips" style="margin-bottom:14px" role="group" aria-label="Persona">${pub.map(([id, m]) => `<button data-act="otherpick" data-v="${esc(id)}" aria-pressed="${id === S.otherId}">${esc(m.alias)}</button>`).join('')}</div>`;
   const list = filt(S.other, 'other');
@@ -253,7 +253,7 @@ function render() {
   if ($('#app').hidden) return;
   $$('.tabs a').forEach(a => a.setAttribute('aria-current', a.getAttribute('href').slice(1) === S.tab ? 'page' : 'false'));
   const n = S.inbox.filter(x => x.state === 'nueva').length; $('#badge').textContent = n || ''; $('#badge').hidden = !n;
-  $('#hello').textContent = S.mem[S.uid]?.alias ? 'Hola, ' + S.mem[S.uid].alias : 'Perfil'; $('#shareapp').hidden = !S.mem[S.uid]?.codigo;
+  $('#hello').textContent = S.mem[S.uid]?.alias ? 'Hola, ' + S.mem[S.uid].alias : 'Perfil'; { const sb = $('#shareapp'), on = !!S.mem[S.uid]?.publico; sb.hidden = !S.mem[S.uid]; sb.classList.toggle('on', on); sb.querySelector('span').textContent = on ? 'Lista compartida' : 'Compartir mi lista'; sb.setAttribute('aria-pressed', on) }
   $$('.chips button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === S.kind)));
   $('#status').value = S.status;
   $('#status').hidden = S.tab === 'recibidas' || S.tab === 'descubrir'; $('#q').hidden = S.tab === 'descubrir';
@@ -448,10 +448,16 @@ async function sendItem(f) {
   if (ok) toast(tos.length > 1 ? `Enviado a ${tos.length} personas` : 'Enviado a ' + who(tos[0])); closeSheet();
 }
 function inviteLink() { return location.origin + location.pathname + '?c=' + enc(S.mem[S.uid]?.codigo || '') }
-async function shareApp() {
-  const url = inviteLink(), text = 'Únete a nuestras recomendaciones de libros, series y películas';
-  if (navigator.share) { try { await navigator.share({ title: 'Recomendados', text, url }) } catch (e) { } return }
-  try { await navigator.clipboard.writeText(url); toast('Enlace de invitación copiado') } catch (e) { openMe() }
+function openShareList() {
+  const on = !!S.mem[S.uid]?.publico, n = S.mine.length + (S.mine.length === 1 ? " título" : " títulos");
+  openSheet(on
+    ? `<h2 style="padding-right:40px">Tu lista está compartida</h2><p class="mut">El resto del grupo puede ver tus ${n} en Grupo → «Listas de cada uno». Solo pueden mirarla: no pueden cambiar nada.</p>
+    <div class="acts"><button class="pri" data-act="sharelist" data-v="off">Dejar de compartir</button><button data-act="close">Seguir compartiendo</button></div>`
+    : `<h2 style="padding-right:40px">Compartir tu lista</h2><p class="mut">El resto del grupo podrá ver tus ${n} en Grupo → «Listas de cada uno»: título, estado, estrellas, tus notas y quién te los recomendó. Solo podrán mirarla y guardarse lo que les guste; no podrán cambiar nada.</p><p class="mut small">Puedes dejar de compartirla cuando quieras con este mismo botón.</p>
+    <div class="acts"><button class="pri" data-act="sharelist" data-v="on">Compartir mi lista</button><button data-act="close">Ahora no</button></div>`, 'sharelist');
+}
+async function setShare(on) {
+  if (await run(() => patch('miembros', S.uid, { publico: on }), on ? 'Tu lista ya la ve el grupo' : 'Tu lista vuelve a ser privada')) closeSheet();
 }
 function openMe() {
   const m = S.mem[S.uid] || {}, link = inviteLink();
@@ -643,7 +649,8 @@ const A = {
   otherfam: async () => { const it = S.cur.it; if (await run(() => put('familia', nid(), { ...pick(it), note: '', by: who(S.otherId), addedBy: S.uid, seenBy: [], created: Date.now() }), 'Añadido al grupo')) closeSheet() },
   publico: async b => { const on = b.checked; if (await run(() => patch('miembros', S.uid, { publico: on }), on ? 'Tu lista ahora la ve el grupo' : 'Tu lista vuelve a ser privada')) { } else b.checked = !on },
   stats: () => openStats(),
-  shareapp: () => shareApp(),
+  shareapp: () => openShareList(),
+  sharelist: b => setShare(b.dataset.v === 'on'),
   savesugg: async () => { const it = S.cur.it; if (await run(() => put(P.mine(), nid(), { ...pick(it), note: '', by: 'Sugerencias', status: 'pendiente', rating: 0, created: Date.now() }), 'Guardado en tu lista')) closeSheet() },
   suggfam: async () => { const it = S.cur.it; if (await run(() => put('familia', nid(), { ...pick(it), note: '', by: 'Sugerencias', addedBy: S.uid, seenBy: [], created: Date.now() }), 'Añadido al grupo')) closeSheet() },
   edit: () => openForm(S.cur.it, S.cur.ctx),
