@@ -156,12 +156,12 @@ function showLogin(msg, mode = 'in', email = '', ok = false) {
   <button class="gbtn" data-act="login">${GLOGO} Entrar con Google</button>
   <p class="mut small">o con email y contraseña</p>
   <form data-form="email" data-mode="${mode}"><label>Email<input name="email" type="email" autocomplete="email" required value="${esc(email)}"></label>
-  <label>Contraseña${mode === 'up' ? ' (mínimo 6 caracteres)' : ''}<input name="pass" type="password" minlength="6" autocomplete="${mode === 'up' ? 'new-password' : 'current-password'}" required></label>
+  <label>Contraseña${mode === 'up' ? ' (mínimo 8 caracteres)' : ''}<input name="pass" type="password" minlength="${mode === 'up' ? 8 : 6}" autocomplete="${mode === 'up' ? 'new-password' : 'current-password'}" required></label>
   <button class="pri wide" type="submit">${mode === 'up' ? 'Crear cuenta' : 'Entrar'}</button></form>
   <div class="acts" style="justify-content:center"><button class="ghost sm" data-act="mode" data-v="${mode === 'up' ? 'in' : 'up'}">${mode === 'up' ? 'Ya tengo cuenta' : 'Crear cuenta nueva'}</button>${mode === 'up' ? '' : '<button class="ghost sm" data-act="reset">He olvidado la contraseña</button>'}</div>
   ${msg ? `<p class="${ok ? 'linked' : 'err'}">${esc(msg)}</p>` : ''}`);
 }
-const AUTH_ERR = { 'auth/invalid-credential': 'Email o contraseña incorrectos.', 'auth/wrong-password': 'Email o contraseña incorrectos.', 'auth/user-not-found': 'Email o contraseña incorrectos.', 'auth/invalid-login-credentials': 'Email o contraseña incorrectos.', 'auth/email-already-in-use': 'Ya hay una cuenta con ese email. Pulsa «Ya tengo cuenta».', 'auth/weak-password': 'La contraseña debe tener al menos 6 caracteres.', 'auth/invalid-email': 'Ese email no es válido.', 'auth/too-many-requests': 'Demasiados intentos. Espera un poco y vuelve a probar.', 'auth/network-request-failed': 'Sin conexión. Revisa internet.' };
+const AUTH_ERR = { 'auth/invalid-credential': 'Email o contraseña incorrectos.', 'auth/wrong-password': 'Email o contraseña incorrectos.', 'auth/user-not-found': 'Email o contraseña incorrectos.', 'auth/invalid-login-credentials': 'Email o contraseña incorrectos.', 'auth/email-already-in-use': 'Ya hay una cuenta con ese email. Pulsa «Ya tengo cuenta».', 'auth/weak-password': 'La contraseña debe tener al menos 8 caracteres.', 'auth/password-does-not-meet-requirements': 'La contraseña debe tener al menos 8 caracteres.', 'auth/invalid-email': 'Ese email no es válido.', 'auth/too-many-requests': 'Demasiados intentos. Espera un poco y vuelve a probar.', 'auth/network-request-failed': 'Sin conexión. Revisa internet.' };
 async function emailAuth(f) {
   const d = new FormData(f), email = String(d.get('email') || '').trim(), pass = String(d.get('pass') || ''), mode = f.dataset.mode;
   const b = f.querySelector('[type=submit]'); b.disabled = true; b.textContent = mode === 'up' ? 'Creando cuenta…' : 'Entrando…';
