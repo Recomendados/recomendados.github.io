@@ -127,6 +127,14 @@ await yes('miguel lee lo que le envían', getDocs(query(collection(db('miguel'),
 await no('ana no lee lo enviado a miguel', getDocs(query(collection(db('ana'), 'envios'), where('to', '==', 'miguel'))));
 await yes('miguel guarda la recomendación', updateDoc(doc(db('miguel'), 'envios', 'e1'), { state: 'guardada' }));
 
+console.log('Expulsar de «Familia»');
+await yes('miguel saca a koldo de «Familia»', deleteDoc(doc(db('miguel'), 'grupos', LG, 'miembros', 'koldo')));
+await no('koldo ya no lee la lista común antigua', getDocs(collection(db('koldo'), 'familia')));
+await no('koldo ya no ve la lista de miguel', getDocs(collection(db('koldo'), 'usuarios', 'miguel', 'items')));
+await no('koldo no puede volver a entrar por la puerta del grupo antiguo', setDoc(doc(db('koldo'), 'grupos', LG, 'miembros', 'koldo'), { alias: 'KOLDO', publico: false, unido: 9 }));
+await no('jokin (sin actualizar) sigue sin poder entrar en «Trabajo»', getDocs(collection(db('jokin'), 'grupos', 'g-trabajo', 'lista')));
+await yes('jokin (sin actualizar) sigue leyendo la lista común antigua', getDocs(collection(db('jokin'), 'familia')));
+
 console.log('Datos personales');
 await yes('cualquier usuario guarda en su propia lista', setDoc(doc(db('nuevo'), 'usuarios', 'nuevo', 'items', 'n1'), item));
 await yes('cualquier usuario descarta sugerencias', setDoc(doc(db('nuevo'), 'usuarios', 'nuevo', 'ocultas', 'tmdb-movie-1'), { title: 'X', kind: 'peli', motivo: 'descartada', at: 1 }));
