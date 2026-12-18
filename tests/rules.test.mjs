@@ -1,0 +1,136 @@
+// Pruebas de las reglas de Firestore con el emulador oficial.
+// Se ejecutan en GitHub Actions: npx firebase emulators:exec --only firestore "node tests/rules.test.mjs"
+import { initializeTestEnvironment, assertSucceeds, assertFails } from '@firebase/rules-unit-testing';
+import { doc, getDoc, getDocs, setDoc, updateDoc, deleteDoc, collection, query, where, writeBatch } from 'firebase/firestore';
+import { readFileSync } from 'node:fs';
+
+const LEG = 'familia-6omxzvbx', LG = 'legado-' + LEG;
+const env = await initializeTestEnvironment({ projectId: 'demo-recomendados', firestore: { rules: readFileSync('firestore.rules', 'utf8') } });
+const db = uid => env.authenticatedContext(uid).firestore();
+const anon = env.unauthenticatedContext().firestore();
+let ok = 0, bad = 0;
+async function t(name, p) { try { await p; ok++; console.log('  ✓', name) } catch (e) { bad++; console.log('  ✗', name, '\n     ', e?.message || e) } }
+const yes = (n, p) => t(n, assertSucceeds(p));
+const no = (n, p) => t(n, assertFails(p));
+const item = { kind: 'peli', title: 'Regreso al futuro', status: 'terminado', rating: 4, nota: 8, created: 1 };
+const lista = { kind: 'serie', title: 'The Bear', addedBy: 'miguel', seenBy: [], created: 1 };
+
+// ---- estado de partida: el grupo antiguo tal y como está hoy ----
+await env.withSecurityRulesDisabled(async c => {
+  const f = c.firestore();
+  await setDoc(doc(f, 'codigos', LEG), { x: 1 });
+  await setDoc(doc(f, 'miembros', 'miguel'), { alias: 'Miguel', codigo: LEG, creado: 1, publico: true });
+  await setDoc(doc(f, 'miembros', 'koldo'), { alias: 'KOLDO', codigo: LEG, creado: 2 });
+  await setDoc(doc(f, 'miembros', 'jokin'), { alias: 'Jokin', codigo: LEG, creado: 3 });
+  await setDoc(doc(f, 'familia', 'f1'), { ...lista, addedBy: 'jokin' });
+  await setDoc(doc(f, 'usuarios', 'miguel', 'items', 'i1'), item);
+  await setDoc(doc(f, 'usuarios', 'koldo', 'items', 'k1'), item);
+  await setDoc(doc(f, 'fichas', 'tmdb-movie-105'), { kind: 'peli', title: 'Regreso al futuro', votos: { miguel: 4, jokin: 5 } });
+});
+
+console.log('Grupo antiguo (versión vieja de la app sigue funcionando)');
+await yes('koldo lee la lista común antigua', getDocs(collection(db('koldo'), 'familia')));
+await yes('koldo lee la lista de Miguel (pública antigua)', getDocs(collection(db('koldo'), 'usuarios', 'miguel', 'items')));
+await no('miguel no lee la lista privada de koldo', getDocs(collection(db('miguel'), 'usuarios', 'koldo', 'items')));
+await yes('koldo vota con la app vieja', setDoc(doc(db('koldo'), 'fichas', 'tmdb-movie-105'), { kind: 'peli', title: 'Regreso al futuro', votos: { koldo: 3 } }, { merge: true }));
+await no('koldo no cambia el voto de miguel', setDoc(doc(db('koldo'), 'fichas', 'tmdb-movie-105'), { kind: 'peli', title: 'Regreso al futuro', votos: { miguel: 1 } }, { merge: true }));
+await no('un extraño no lee la lista común antigua', getDocs(collection(db('extra'), 'familia')));
+await no('sin sesión no se lee nada', getDocs(collection(anon, 'fichas')));
+
+console.log('Migración del grupo antiguo');
+await no('jokin no puede crear el grupo antiguo con él de admin (no fue el primero, pero da igual: admin debe ser miembro antiguo)', setDoc(doc(db('jokin'), 'grupos', LG), { nombre: 'Familia', admin: 'extra', codigo: 'abcd1234', creado: 1, legado: LEG }));
+await no('un extraño no puede crear el grupo antiguo', setDoc(doc(db('extra'), 'grupos', LG), { nombre: 'Familia', admin: 'extra', codigo: 'abcd1234', creado: 1, legado: LEG }));
+await no('nadie puede crear un grupo "legado-" falso', setDoc(doc(db('extra'), 'grupos', 'legado-xyz'), { nombre: 'X', admin: 'extra', codigo: 'abcd1234', creado: 1 }));
+{
+  const b = writeBatch(db('miguel'));
+  b.set(doc(db('miguel'), 'grupos', LG), { nombre: 'Familia', admin: 'miguel', codigo: 'famCODE1', creado: 1, legado: LEG });
+  b.set(doc(db('miguel'), 'grupos', LG, 'miembros', 'miguel'), { alias: 'Miguel', publico: true, unido: 1 });
+  b.set(doc(db('miguel'), 'invitaciones', 'famCODE1'), { g: LG, nombre: 'Familia' });
+  b.set(doc(db('miguel'), 'perfiles', 'miguel'), { alias: 'Miguel', grupos: [LG], actual: LG, visibleEn: [LG], notas: { 'tmdb-movie-105': 8 }, creado: 1 });
+  await yes('miguel migra: crea «Familia», su invitación, su perfil', b.commit());
+}
+await yes('miguel guarda sus notas en el grupo', setDoc(doc(db('miguel'), 'grupos', LG, 'votos', 'miguel'), { notas: { 'tmdb-movie-105': 8 } }));
+await no('miguel no escribe las notas de otro', setDoc(doc(db('miguel'), 'grupos', LG, 'votos', 'koldo'), { notas: { 'tmdb-movie-105': 1 } }));
+await no('el grupo ya existe: koldo no puede recrearlo', setDoc(doc(db('koldo'), 'grupos', LG), { nombre: 'Mío', admin: 'koldo', codigo: 'zzzz1234', creado: 1, legado: LEG }));
+await yes('koldo (miembro antiguo) entra en «Familia» sin código', setDoc(doc(db('koldo'), 'grupos', LG, 'miembros', 'koldo'), { alias: 'KOLDO', publico: false, unido: 2 }));
+await yes('koldo crea su perfil', setDoc(doc(db('koldo'), 'perfiles', 'koldo'), { alias: 'KOLDO', grupos: [LG], actual: LG, visibleEn: [], notas: {}, creado: 2 }));
+await no('un extraño no entra en «Familia» sin código', setDoc(doc(db('extra'), 'grupos', LG, 'miembros', 'extra'), { alias: 'X', publico: false, unido: 2 }));
+await no('un extraño no entra con un código falso', setDoc(doc(db('extra'), 'grupos', LG, 'miembros', 'extra'), { alias: 'X', publico: false, unido: 2, codigo: 'falso123' }));
+await yes('koldo lee el grupo, sus miembros y la lista común antigua', Promise.all([getDoc(doc(db('koldo'), 'grupos', LG)), getDocs(collection(db('koldo'), 'grupos', LG, 'miembros')), getDocs(collection(db('koldo'), 'familia'))]));
+await yes('koldo lee las notas del grupo', getDocs(collection(db('koldo'), 'grupos', LG, 'votos')));
+
+console.log('Invitaciones');
+await yes('cualquiera con sesión abre una invitación sabiendo el código', getDoc(doc(db('ana'), 'invitaciones', 'famCODE1')));
+await no('nadie puede listar las invitaciones', getDocs(collection(db('ana'), 'invitaciones')));
+await yes('ana entra en «Familia» con el código vigente', setDoc(doc(db('ana'), 'grupos', LG, 'miembros', 'ana'), { alias: 'Ana', publico: false, unido: 3, codigo: 'famCODE1' }));
+await yes('ana crea su perfil', setDoc(doc(db('ana'), 'perfiles', 'ana'), { alias: 'Ana', grupos: [LG], actual: LG, visibleEn: [], notas: {}, creado: 3 }));
+await yes('ana lee la lista común antigua (ahora como miembro de «Familia»)', getDocs(collection(db('ana'), 'familia')));
+await yes('ana añade a la lista común', setDoc(doc(db('ana'), 'familia', 'f2'), { ...lista, addedBy: 'ana' }));
+await no('ana no puede añadir a nombre de otro', setDoc(doc(db('ana'), 'familia', 'f3'), { ...lista, addedBy: 'miguel' }));
+await no('ana no puede renovar el enlace (no es admin)', updateDoc(doc(db('ana'), 'grupos', LG), { codigo: 'nuevo1234' }));
+{
+  const b = writeBatch(db('miguel'));
+  b.update(doc(db('miguel'), 'grupos', LG), { codigo: 'famCODE2' });
+  b.set(doc(db('miguel'), 'invitaciones', 'famCODE2'), { g: LG, nombre: 'Familia' });
+  b.delete(doc(db('miguel'), 'invitaciones', 'famCODE1'));
+  await yes('miguel (admin) renueva el enlace', b.commit());
+}
+await no('con el código viejo ya no se entra', setDoc(doc(db('pepe'), 'grupos', LG, 'miembros', 'pepe'), { alias: 'Pepe', publico: false, unido: 3, codigo: 'famCODE1' }));
+await no('nadie crea invitaciones de un grupo que no administra', setDoc(doc(db('ana'), 'invitaciones', 'robado12'), { g: LG, nombre: 'Familia' }));
+
+console.log('Listas personales compartidas por grupo');
+await yes('ana ve la lista de miguel (visible en «Familia»)', getDocs(collection(db('ana'), 'usuarios', 'miguel', 'items')));
+await no('ana no ve la lista de koldo (privada)', getDocs(collection(db('ana'), 'usuarios', 'koldo', 'items')));
+await no('un extraño no ve la lista de miguel', getDocs(collection(db('extra'), 'usuarios', 'miguel', 'items')));
+await no('ana no puede escribir en la lista de miguel', setDoc(doc(db('ana'), 'usuarios', 'miguel', 'items', 'x'), item));
+await no('el perfil de miguel es privado', getDoc(doc(db('ana'), 'perfiles', 'miguel')));
+await no('visibleEn como mucho 5 grupos', setDoc(doc(db('ana'), 'perfiles', 'ana'), { alias: 'Ana', grupos: [LG], actual: LG, visibleEn: ['a', 'b', 'c', 'd', 'e', 'f'], notas: {}, creado: 3 }));
+
+console.log('Grupos nuevos');
+{
+  const b = writeBatch(db('ana'));
+  b.set(doc(db('ana'), 'grupos', 'g-trabajo'), { nombre: 'Trabajo', admin: 'ana', codigo: 'trab12345', creado: 5 });
+  b.set(doc(db('ana'), 'grupos', 'g-trabajo', 'miembros', 'ana'), { alias: 'Ana', publico: false, unido: 5 });
+  b.set(doc(db('ana'), 'invitaciones', 'trab12345'), { g: 'g-trabajo', nombre: 'Trabajo' });
+  await yes('ana crea el grupo «Trabajo»', b.commit());
+}
+await no('no se puede crear un grupo poniendo a otro de admin', setDoc(doc(db('ana'), 'grupos', 'g-otro'), { nombre: 'Otro', admin: 'miguel', codigo: 'otro12345', creado: 5 }));
+await no('miguel no ve «Trabajo» (no es miembro)', getDoc(doc(db('miguel'), 'grupos', 'g-trabajo')));
+await no('miguel no ve la lista de «Trabajo»', getDocs(collection(db('miguel'), 'grupos', 'g-trabajo', 'lista')));
+await yes('pepe entra en «Trabajo» con su código', setDoc(doc(db('pepe'), 'grupos', 'g-trabajo', 'miembros', 'pepe'), { alias: 'Pepe', publico: false, unido: 6, codigo: 'trab12345' }));
+await yes('pepe crea su perfil', setDoc(doc(db('pepe'), 'perfiles', 'pepe'), { alias: 'Pepe', grupos: ['g-trabajo'], actual: 'g-trabajo', visibleEn: [], notas: {}, creado: 6 }));
+await yes('pepe añade a la lista de «Trabajo»', setDoc(doc(db('pepe'), 'grupos', 'g-trabajo', 'lista', 'l1'), { ...lista, addedBy: 'pepe' }));
+await no('pepe no lee la lista antigua de «Familia»', getDocs(collection(db('pepe'), 'familia')));
+await no('pepe no ve la lista de miguel', getDocs(collection(db('pepe'), 'usuarios', 'miguel', 'items')));
+await yes('pepe lee las fichas (información pública de títulos)', getDoc(doc(db('pepe'), 'fichas', 'tmdb-movie-105')));
+await yes('pepe guarda estadísticas en su grupo', setDoc(doc(db('pepe'), 'grupos', 'g-trabajo', 'estad', 'pepe'), { items: 3, dia: '2026-12-18', ultima: 1 }));
+await no('pepe no puede ponerse de admin', updateDoc(doc(db('pepe'), 'grupos', 'g-trabajo'), { admin: 'pepe' }));
+await no('pepe no puede echar a ana', deleteDoc(doc(db('pepe'), 'grupos', 'g-trabajo', 'miembros', 'ana')));
+await yes('pepe cambia su nombre y comparte su lista en el grupo', updateDoc(doc(db('pepe'), 'grupos', 'g-trabajo', 'miembros', 'pepe'), { alias: 'Pepe G', publico: true }));
+await yes('pepe enseña su lista en «Trabajo»', setDoc(doc(db('pepe'), 'perfiles', 'pepe'), { alias: 'Pepe G', grupos: ['g-trabajo'], actual: 'g-trabajo', visibleEn: ['g-trabajo'], notas: {}, creado: 6 }));
+await yes('pepe guarda en su lista', setDoc(doc(db('pepe'), 'usuarios', 'pepe', 'items', 'p1'), item));
+await yes('ana ve la lista de pepe (comparten «Trabajo»)', getDocs(collection(db('ana'), 'usuarios', 'pepe', 'items')));
+await no('miguel no ve la lista de pepe (no comparten grupo)', getDocs(collection(db('miguel'), 'usuarios', 'pepe', 'items')));
+await yes('ana hace admin a pepe', updateDoc(doc(db('ana'), 'grupos', 'g-trabajo'), { admin: 'pepe' }));
+await no('no se puede hacer admin a quien no es miembro', updateDoc(doc(db('pepe'), 'grupos', 'g-trabajo'), { admin: 'miguel' }));
+await yes('pepe (admin ahora) echa a ana', deleteDoc(doc(db('pepe'), 'grupos', 'g-trabajo', 'miembros', 'ana')));
+await no('ana ya no ve «Trabajo»', getDocs(collection(db('ana'), 'grupos', 'g-trabajo', 'lista')));
+await yes('pepe sale del grupo él mismo', deleteDoc(doc(db('pepe'), 'grupos', 'g-trabajo', 'miembros', 'pepe')));
+
+console.log('Envíos');
+await yes('ana envía a miguel (comparten «Familia»)', setDoc(doc(db('ana'), 'envios', 'e1'), { kind: 'peli', title: 'X', from: 'ana', to: 'miguel', state: 'nueva', created: 1, g: LG }));
+await no('pepe no envía a miguel (no comparten grupo)', setDoc(doc(db('pepe'), 'envios', 'e2'), { kind: 'peli', title: 'X', from: 'pepe', to: 'miguel', state: 'nueva', created: 1, g: 'g-trabajo' }));
+await no('nadie envía haciéndose pasar por otro', setDoc(doc(db('ana'), 'envios', 'e3'), { kind: 'peli', title: 'X', from: 'miguel', to: 'koldo', state: 'nueva', created: 1, g: LG }));
+await yes('koldo envía con la app vieja (sin grupo)', setDoc(doc(db('koldo'), 'envios', 'e4'), { kind: 'peli', title: 'X', from: 'koldo', to: 'miguel', state: 'nueva', created: 1 }));
+await yes('miguel lee lo que le envían', getDocs(query(collection(db('miguel'), 'envios'), where('to', '==', 'miguel'))));
+await no('ana no lee lo enviado a miguel', getDocs(query(collection(db('ana'), 'envios'), where('to', '==', 'miguel'))));
+await yes('miguel guarda la recomendación', updateDoc(doc(db('miguel'), 'envios', 'e1'), { state: 'guardada' }));
+
+console.log('Datos personales');
+await yes('cualquier usuario guarda en su propia lista', setDoc(doc(db('nuevo'), 'usuarios', 'nuevo', 'items', 'n1'), item));
+await yes('cualquier usuario descarta sugerencias', setDoc(doc(db('nuevo'), 'usuarios', 'nuevo', 'ocultas', 'tmdb-movie-1'), { title: 'X', kind: 'peli', motivo: 'descartada', at: 1 }));
+await no('nadie lee lo descartado por otro', getDocs(collection(db('ana'), 'usuarios', 'nuevo', 'ocultas')));
+
+await env.cleanup();
+console.log(`\n${ok} correctas, ${bad} fallidas`);
+process.exit(bad ? 1 : 0);

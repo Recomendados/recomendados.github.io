@@ -5,9 +5,20 @@ service cloud.firestore {
     // ---------- utilidades ----------
     function signedIn() { return request.auth != null; }
     function me() { return request.auth.uid; }
-    function isMember() {
-      return signedIn() && exists(/databases/$(database)/documents/miembros/$(me()));
-    }
+    // Grupo antiguo (antes de que hubiera varios grupos): miembros/{uid} con su código.
+    function isMember() { return signedIn() && exists(/databases/$(database)/documents/miembros/$(me())); }
+    function legacyCode() { return get(/databases/$(database)/documents/miembros/$(me())).data.codigo; }
+    // Grupos nuevos
+    function registered() { return signedIn() && exists(/databases/$(database)/documents/perfiles/$(me())); }
+    function inGroup(g) { return signedIn() && exists(/databases/$(database)/documents/grupos/$(g)/miembros/$(me())); }
+    function groupAfter(g) { return getAfter(/databases/$(database)/documents/grupos/$(g)).data; }
+    function known() { return registered() || isMember(); }
+    // El grupo antiguo convertido en grupo nuevo; su lista común sigue en /familia.
+    function legacyGroup() { return 'legado-familia-6omxzvbx'; }
+    // Quien ya usa la versión nueva (tiene perfil) entra al grupo antiguo solo como miembro de «Familia»;
+    // así, si le sacan del grupo, pierde el acceso.
+    function inLegacy() { return inGroup(legacyGroup()) || (isMember() && !registered()); }
+
     function d() { return request.resource.data; }
     function str(v, min, max) { return v is string && v.size() >= min && v.size() <= max; }
     function optStr(m, k, max) { return !(k in m) || m[k] == null || str(m[k], 0, max); }
@@ -19,7 +30,7 @@ service cloud.firestore {
             && m.ref.src in ['tmdb', 'gb', 'ol']
             && (m.ref.id is int || str(m.ref.id, 1, 60)));
     }
-    // Campos comunes de un título (lista personal, familia y envíos)
+    // Campos comunes de un título (lista personal, listas de grupo y envíos)
     function validTitle(m) {
       return validKind(m.kind) && str(m.title, 1, 200)
         && optStr(m, 'creator', 200) && optStr(m, 'year', 4) && optStr(m, 'note', 1000)
@@ -27,16 +38,116 @@ service cloud.firestore {
         && optNum(m, 'created', 0, 9999999999999);
     }
     function validCode(c) { return c is string && c.matches('^[A-Za-z0-9_-]{4,60}$'); }
+    function validList() {
+      return d().keys().hasOnly(['kind', 'title', 'creator', 'year', 'note', 'by', 'ref', 'poster', 'addedBy', 'seenBy', 'created'])
+        && validTitle(d())
+        && d().seenBy is list && d().seenBy.size() <= 100;
+    }
+    function validStats() {
+      return d().keys().hasOnly(['items', 'libros', 'series', 'pelis', 'vistos', 'puntuados', 'enviados', 'dia', 'ultima'])
+        && d().items is int && d().items >= 0 && d().items < 100000
+        && optNum(d(), 'libros', 0, 100000) && optNum(d(), 'series', 0, 100000) && optNum(d(), 'pelis', 0, 100000)
+        && optNum(d(), 'vistos', 0, 100000) && optNum(d(), 'puntuados', 0, 100000) && optNum(d(), 'enviados', 0, 100000)
+        && optStr(d(), 'dia', 10) && optNum(d(), 'ultima', 0, 9999999999999);
+    }
+    // ¿Me ha enseñado su lista personal en alguno de mis grupos? (máximo 5 grupos)
+    function sharedWithMe(uid) {
+      let v = get(/databases/$(database)/documents/perfiles/$(uid)).data.get('visibleEn', []);
+      return (v.size() > 0 && inGroup(v[0])) || (v.size() > 1 && inGroup(v[1])) || (v.size() > 2 && inGroup(v[2]))
+        || (v.size() > 3 && inGroup(v[3])) || (v.size() > 4 && inGroup(v[4]));
+    }
 
-    // Códigos de invitación: nadie los lee ni los escribe desde la app.
-    // Se crean en la consola de Firebase (colección "codigos"; el ID del documento es el código).
+    // ---------- perfil privado de cada persona ----------
+    match /perfiles/{uid} {
+      allow read: if signedIn() && me() == uid;
+      allow create, update: if signedIn() && me() == uid
+        && d().keys().hasOnly(['alias', 'grupos', 'actual', 'visibleEn', 'notas', 'creado'])
+        && str(d().alias, 1, 40)
+        && d().grupos is list && d().grupos.size() <= 20
+        && (!('visibleEn' in d()) || (d().visibleEn is list && d().visibleEn.size() <= 5))
+        && (!('notas' in d()) || d().notas is map)
+        && optStr(d(), 'actual', 80);
+      allow delete: if false;
+    }
+
+    // ---------- grupos ----------
+    match /grupos/{g} {
+      allow read: if inGroup(g);
+      // Cualquiera puede crear un grupo y queda como administrador.
+      // El grupo antiguo lo crea cualquiera de sus miembros, con el primero que entró como administrador.
+      allow create: if signedIn() && g.size() <= 80
+        && d().keys().hasOnly(['nombre', 'admin', 'codigo', 'creado', 'legado'])
+        && str(d().nombre, 1, 60) && validCode(d().codigo)
+        && (
+          (!('legado' in d()) && !g.matches('^legado-.*') && d().admin == me())
+          || ('legado' in d() && g == 'legado-' + d().legado && isMember() && !registered() && legacyCode() == d().legado
+              && get(/databases/$(database)/documents/miembros/$(d().admin)).data.codigo == d().legado)
+        );
+      allow update: if signedIn() && resource.data.admin == me()
+        && d().diff(resource.data).affectedKeys().hasOnly(['nombre', 'codigo', 'admin'])
+        && str(d().nombre, 1, 60) && validCode(d().codigo)
+        && exists(/databases/$(database)/documents/grupos/$(g)/miembros/$(d().admin));
+      allow delete: if false;
+
+      // Miembros: se entra creando tu grupo, con el código de invitación vigente o (grupo antiguo) siendo miembro del antiguo.
+      match /miembros/{uid} {
+        allow read: if inGroup(g);
+        allow create: if signedIn() && me() == uid
+          && d().keys().hasOnly(['alias', 'publico', 'unido', 'codigo'])
+          && str(d().alias, 1, 40) && d().publico is bool && optNum(d(), 'unido', 0, 9999999999999)
+          && (
+            groupAfter(g).admin == me()
+            || ('codigo' in d() && d().codigo == groupAfter(g).codigo)
+            || (groupAfter(g).get('legado', '') != '' && isMember() && !registered() && legacyCode() == groupAfter(g).legado)
+          );
+        allow update: if signedIn() && me() == uid
+          && d().diff(resource.data).affectedKeys().hasOnly(['alias', 'publico'])
+          && str(d().alias, 1, 40) && d().publico is bool;
+        // Salir uno mismo, o que te saque quien administra el grupo.
+        allow delete: if signedIn() && (me() == uid
+          || get(/databases/$(database)/documents/grupos/$(g)).data.admin == me());
+      }
+
+      // Lista común del grupo
+      match /lista/{id} {
+        allow read, delete: if inGroup(g);
+        allow create: if inGroup(g) && d().addedBy == me() && validList();
+        allow update: if inGroup(g) && d().addedBy == resource.data.addedBy && validList();
+      }
+
+      // Notas de cada miembro (para la media del grupo)
+      match /votos/{uid} {
+        allow read: if inGroup(g);
+        allow write: if inGroup(g) && me() == uid
+          && d().keys().hasOnly(['notas']) && d().notas is map && d().notas.size() <= 5000;
+      }
+
+      // Estadísticas de cada miembro en este grupo
+      match /estad/{uid} {
+        allow read: if inGroup(g);
+        allow write: if inGroup(g) && me() == uid && validStats();
+      }
+    }
+
+    // Invitaciones: el ID es el código. Se puede abrir sabiendo el código, pero no listar.
+    match /invitaciones/{code} {
+      allow get: if signedIn();
+      allow list: if false;
+      allow create: if signedIn() && validCode(code)
+        && d().keys().hasOnly(['g', 'nombre']) && d().g is string && str(d().nombre, 1, 60)
+        && groupAfter(d().g).admin == me() && groupAfter(d().g).codigo == code;
+      allow update: if signedIn() && d().g == resource.data.g && d().keys().hasOnly(['g', 'nombre'])
+        && str(d().nombre, 1, 60) && groupAfter(d().g).admin == me();
+      allow delete: if signedIn() && get(/databases/$(database)/documents/grupos/$(resource.data.g)).data.admin == me();
+    }
+
+    // ---------- grupo antiguo (se mantiene para no perder nada) ----------
+    // Códigos de invitación antiguos: solo desde la consola de Firebase.
     match /codigos/{code} {
       allow read, write: if false;
     }
-
-    // Miembros del grupo: para entrar hay que dar un código que exista.
     match /miembros/{uid} {
-      allow read: if isMember();
+      allow read: if inLegacy();
       allow create: if signedIn() && me() == uid
         && d().keys().hasOnly(['alias', 'codigo', 'creado'])
         && str(d().alias, 1, 40)
@@ -48,13 +159,25 @@ service cloud.firestore {
         && (!('publico' in d()) || d().publico is bool);
       allow delete: if false;
     }
+    // Lista común del grupo antiguo (ahora la del grupo «Familia»)
+    match /familia/{id} {
+      allow read, delete: if inLegacy();
+      allow create: if inLegacy() && d().addedBy == me() && validList();
+      allow update: if inLegacy() && d().addedBy == resource.data.addedBy && validList();
+    }
+    match /estad/{uid} {
+      allow read: if isMember();
+      allow write: if isMember() && me() == uid && validStats();
+    }
 
-    // Lista personal: solo la toca su dueño; la ve el grupo solo si su dueño la ha hecho visible.
+    // ---------- datos personales ----------
+    // Lista personal: solo la toca su dueño; la ven los grupos donde su dueño la ha hecho visible.
     match /usuarios/{uid}/items/{id} {
-      allow read: if isMember() && (me() == uid
-        || get(/databases/$(database)/documents/miembros/$(uid)).data.get('publico', false) == true);
-      allow delete: if isMember() && me() == uid;
-      allow create, update: if isMember() && me() == uid
+      allow read: if signedIn() && (me() == uid
+        || (isMember() && !registered() && get(/databases/$(database)/documents/miembros/$(uid)).data.get('publico', false) == true)
+        || (exists(/databases/$(database)/documents/perfiles/$(uid)) && sharedWithMe(uid)));
+      allow delete: if signedIn() && me() == uid;
+      allow create, update: if signedIn() && me() == uid
         && d().keys().hasOnly(['kind', 'title', 'creator', 'year', 'note', 'by', 'ref', 'poster', 'status', 'rating', 'nota', 'created'])
         && validTitle(d())
         && (!('status' in d()) || d().status in ['pendiente', 'empezado', 'terminado'])
@@ -63,31 +186,20 @@ service cloud.firestore {
 
     // Sugerencias descartadas: privadas de cada persona.
     match /usuarios/{uid}/ocultas/{id} {
-      allow read, delete: if isMember() && me() == uid;
-      allow create, update: if isMember() && me() == uid && id.size() <= 120
+      allow read, delete: if signedIn() && me() == uid;
+      allow create, update: if signedIn() && me() == uid && id.size() <= 120
         && d().keys().hasOnly(['title', 'kind', 'motivo', 'at'])
         && validKind(d().kind) && str(d().title, 1, 200)
         && d().motivo in ['descartada', 'vista']
         && d().at is int;
     }
 
-    // Lista de la familia: todo el grupo lee y edita; quien la crea queda como autor.
-    match /familia/{id} {
-      allow read, delete: if isMember();
-      allow create: if isMember() && d().addedBy == me() && validFam();
-      allow update: if isMember() && d().addedBy == resource.data.addedBy && validFam();
-      function validFam() {
-        return d().keys().hasOnly(['kind', 'title', 'creator', 'year', 'note', 'by', 'ref', 'poster', 'addedBy', 'seenBy', 'created'])
-          && validTitle(d())
-          && d().seenBy is list && d().seenBy.size() <= 100;
-      }
-    }
-
-    // Fichas de cada título (notas, plataformas, votos): todo el grupo, pero cada uno solo cambia su propio voto.
+    // Fichas de cada título (notas de IMDb, plataformas, sinopsis…): compartidas por todos los usuarios.
+    // Los votos antiguos se guardaban aquí; cada uno solo puede tocar el suyo.
     match /fichas/{id} {
-      allow read: if isMember();
-      allow create: if isMember() && validFicha() && onlyMine('votos', {}, 5) && onlyMine('notas', {}, 10);
-      allow update: if isMember() && validFicha()
+      allow read: if known();
+      allow create: if known() && validFicha() && onlyMine('votos', {}, 5) && onlyMine('notas', {}, 10);
+      allow update: if known() && validFicha()
         && onlyMine('votos', ('votos' in resource.data && resource.data.votos is map) ? resource.data.votos : {}, 5)
         && onlyMine('notas', ('notas' in resource.data && resource.data.notas is map) ? resource.data.notas : {}, 10);
       allow delete: if false;
@@ -99,7 +211,6 @@ service cloud.firestore {
           && (!('plataformas' in d()) || d().plataformas == null || (d().plataformas is list && d().plataformas.size() <= 40))
           && (!('recs' in d()) || d().recs == null || (d().recs is list && d().recs.size() <= 20));
       }
-      // Cada uno solo puede tocar su propia nota (votos: escala antigua 0–5; notas: 0–10).
       function onlyMine(f, old, hi) {
         return !(f in d())
           || (d()[f] is map
@@ -108,29 +219,23 @@ service cloud.firestore {
       }
     }
 
-    // Estadísticas: cada uno publica solo números sobre su propia actividad.
-    match /estad/{uid} {
-      allow read: if isMember();
-      allow write: if isMember() && me() == uid
-        && d().keys().hasOnly(['items', 'libros', 'series', 'pelis', 'vistos', 'puntuados', 'enviados', 'dia', 'ultima'])
-        && d().items is int && d().items >= 0 && d().items < 100000
-        && optNum(d(), 'libros', 0, 100000) && optNum(d(), 'series', 0, 100000) && optNum(d(), 'pelis', 0, 100000)
-        && optNum(d(), 'vistos', 0, 100000) && optNum(d(), 'puntuados', 0, 100000) && optNum(d(), 'enviados', 0, 100000)
-        && optStr(d(), 'dia', 10) && optNum(d(), 'ultima', 0, 9999999999999);
-    }
-
     // Recomendaciones enviadas: solo las ven quien envía y quien recibe.
+    // Solo se puede enviar a alguien con quien compartes grupo.
     match /envios/{id} {
-      allow read: if isMember() && (resource.data.from == me() || resource.data.to == me());
-      allow create: if isMember()
-        && d().keys().hasOnly(['kind', 'title', 'creator', 'year', 'note', 'ref', 'poster', 'from', 'to', 'state', 'created'])
+      allow read: if signedIn() && (resource.data.from == me() || resource.data.to == me());
+      allow create: if signedIn()
+        && d().keys().hasOnly(['kind', 'title', 'creator', 'year', 'note', 'ref', 'poster', 'from', 'to', 'state', 'created', 'g'])
         && d().from == me() && d().to is string && d().to != me()
-        && exists(/databases/$(database)/documents/miembros/$(d().to))
-        && d().state == 'nueva' && validTitle(d());
-      allow update: if isMember() && resource.data.to == me()
+        && d().state == 'nueva' && validTitle(d())
+        && (
+          ('g' in d() && d().g is string && inGroup(d().g)
+            && exists(/databases/$(database)/documents/grupos/$(d().g)/miembros/$(d().to)))
+          || (!('g' in d()) && isMember() && exists(/databases/$(database)/documents/miembros/$(d().to)))
+        );
+      allow update: if signedIn() && resource.data.to == me()
         && d().diff(resource.data).affectedKeys().hasOnly(['state'])
         && d().state in ['guardada', 'descartada'];
-      allow delete: if isMember() && resource.data.from == me();
+      allow delete: if signedIn() && resource.data.from == me();
     }
   }
 }

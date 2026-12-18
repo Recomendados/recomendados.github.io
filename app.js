@@ -11,7 +11,7 @@ const ICON = { libro: '<path d="M3 5h6a3 3 0 0 1 3 3v12a2 2 0 0 0-2-2H3z"/><path
 const TABS = ['mi-lista', 'familia', 'recibidas', 'descubrir'];
 const WEEK = 7 * 864e5;
 
-const S = { famView: 'comun', otherId: null, other: [], otherUnsub: null, statsSent: '', tab: 'mi-lista', kind: 'todo', status: 'todos', q: '', box: 'in', mine: [], fam: [], inbox: [], sent: [], mem: {}, fichas: {}, sugg: [], hidden: {}, uid: null, member: null, busyK: new Set(), lerr: {}, sheet: '', cur: null, form: null, loaded: false };
+const S = { famView: 'comun', otherId: null, other: [], otherUnsub: null, statsSent: '', tab: 'mi-lista', kind: 'todo', status: 'todos', q: '', box: 'in', mine: [], fam: [], inbox: [], sent: [], mem: {}, fichas: {}, sugg: [], hidden: {}, uid: null, perfil: null, g: null, groups: {}, gv: {}, busyK: new Set(), lerr: {}, sheet: '', cur: null, form: null, loaded: false };
 try { const p = JSON.parse(localStorage.getItem('rec.prefs2') || '{}'); if (p.kind) S.kind = p.kind; if (p.status) S.status = p.status } catch (e) { }
 const savePrefs = () => { try { localStorage.setItem('rec.prefs2', JSON.stringify({ kind: S.kind, status: S.status })) } catch (e) { } };
 
@@ -32,11 +32,20 @@ const posterOf = it => safeImg(it.poster) || safeImg(fichaOf(it)?.poster) || '';
 const r10 = (n10, n5) => n10 != null && Math.round(n10 / 2) === (n5 || 0) ? n10 : (n5 || 0) * 2;
 const myNota = it => r10(it.nota, it.rating);
 const voteOf = (f, uid) => r10(f?.notas?.[uid], f?.votos?.[uid]);
-const avg = f => { const ids = new Set([...Object.keys(f?.votos || {}), ...Object.keys(f?.notas || {})]); const v = [...ids].map(u => voteOf(f, u)).filter(n => n > 0); return v.length ? { a: (v.reduce((s, n) => s + n, 0) / v.length).toFixed(1), n: v.length } : null };
+const avgAll = f => { const ids = new Set([...Object.keys(f?.votos || {}), ...Object.keys(f?.notas || {})]); const v = [...ids].map(u => voteOf(f, u)).filter(n => n > 0); return v.length ? { a: (v.reduce((s, n) => s + n, 0) / v.length).toFixed(1), n: v.length } : null };
+const isLegacy = g => String(g || '').startsWith('legado-');
+const myVote = key => S.perfil?.notas?.[key] ?? 0;
+// Media de la nota en el grupo actual: votos de cada miembro en el grupo (o, en «Familia», los antiguos de quien aún no se ha pasado a la versión nueva).
+function avgK(key) {
+  const f = S.fichas[key], leg = isLegacy(S.g), ids = leg ? new Set([...Object.keys(S.mem), ...Object.keys(S.legacyMem || {})]) : Object.keys(S.mem);
+  const v = [...ids].map(uid => S.gv[uid] ? (S.gv[uid].notas?.[key] || 0) : (leg ? voteOf(f, uid) : 0)).filter(n => n > 0);
+  return v.length ? { a: (v.reduce((s, n) => s + n, 0) / v.length).toFixed(1), n: v.length } : null;
+}
 const starsTxt = n => '★'.repeat(Math.floor(n / 2)) + (n % 2 ? '½' : '');
 const halfStars = (act, cur) => `<div class="rate" role="group" aria-label="Tu nota">${[1, 2, 3, 4, 5].map(k => `<span class="st ${cur >= 2 * k ? 'f' : cur === 2 * k - 1 ? 'h' : ''}"><button data-act="${act}" data-v="${2 * k - 1}" aria-label="${k - 1} estrella${k - 1 === 1 ? '' : 's'} y media (${2 * k - 1} de 10)"></button><button data-act="${act}" data-v="${2 * k}" aria-label="${k} estrella${k > 1 ? 's' : ''} (${2 * k} de 10)"></button></span>`).join('')}<span class="rn">${cur ? cur + '/10' : ''}</span></div>`;
 const meta = it => [K[it.kind]?.n, it.creator || fichaOf(it)?.creator, it.year || fichaOf(it)?.year].filter(Boolean).join(' · ');
-const who = id => id === S.uid ? 'ti' : (S.mem[id]?.alias || 'alguien');
+const who = id => id === S.uid ? 'ti' : (S.mem[id]?.alias || Object.values(S.groups).map(x => x.mem?.[id]?.alias).find(Boolean) || S.legacyMem?.[id]?.alias || 'alguien');
+const gName = g => S.groups[g]?.doc?.nombre || (isLegacy(g) ? 'Familia' : 'Grupo');
 const match = it => !S.q || norm([it.title, it.creator, it.by, it.note].join(' ')).includes(norm(S.q));
 const clean = o => JSON.parse(JSON.stringify(o, (k, v) => v === undefined ? null : v));
 function ago(ms) { if (!ms) return ''; const d = new Date(ms), t = new Date(); const days = Math.round((new Date(t.getFullYear(), t.getMonth(), t.getDate()) - new Date(d.getFullYear(), d.getMonth(), d.getDate())) / 864e5); return days <= 0 ? 'hoy' : days === 1 ? 'ayer' : days < 7 ? `hace ${days} días` : d.toLocaleDateString('es-ES', { day: 'numeric', month: 'short' }) }
@@ -144,6 +153,8 @@ async function loadFirebase() {
 }
 const D = (...p) => F.doc(db, ...p);
 const P = { mine: () => ['usuarios', S.uid, 'items'] };
+// La lista común del grupo «Familia» (el antiguo) sigue en /familia; la de los demás, dentro del grupo.
+const FAM = () => isLegacy(S.g) ? ['familia'] : ['grupos', S.g, 'lista'];
 async function put(path, id, data) { await F.setDoc(D(...[].concat(path), id), clean(data)) }
 async function patch(path, id, p) { await F.updateDoc(D(...[].concat(path), id), clean(p)) }
 async function del(path, id) { await F.deleteDoc(D(...[].concat(path), id)) }
@@ -174,31 +185,14 @@ async function emailAuth(f) {
   try { mode === 'up' ? await F.createUserWithEmailAndPassword(auth, email, pass) : await F.signInWithEmailAndPassword(auth, email, pass) }
   catch (e) { showLogin(AUTH_ERR[e?.code] || 'No se pudo entrar (' + (e?.code || 'error') + ').', mode, email) }
 }
-function showJoin(err) {
-  let code = ''; try { code = new URLSearchParams(location.search).get('c') || localStorage.getItem('rec.code') || '' } catch (e) { }
-  const name = auth.currentUser?.displayName?.split(' ')[0] || '';
-  gate(`<h2>Únete al grupo</h2><p class="mut">Necesitas el código de invitación (viene en el enlace que te pasaron).</p>
-  <form data-form="join"><label>Tu nombre<input name="alias" maxlength="40" required value="${esc(name)}"></label>
-  <label>Código de invitación<input name="code" maxlength="60" required autocomplete="off" value="${esc(code)}"></label>
-  <button class="pri wide" type="submit">Entrar</button></form>${err ? `<p class="err">${esc(err)}</p>` : ''}
-  <button class="ghost sm" data-act="logout">Usar otra cuenta</button>`);
-}
 function showSetup() {
   gate(`<h2>Falta configurar la app</h2><p class="mut">Rellena <code>config.js</code> con los datos de Firebase siguiendo el README del repositorio.</p>`);
 }
-async function join(f) {
-  const d = new FormData(f), alias = String(d.get('alias') || '').trim(), code = String(d.get('code') || '').trim();
-  if (!alias || !code) return; const b = f.querySelector('[type=submit]'); b.disabled = true; b.textContent = 'Entrando…';
-  if (!/^[\w-]{4,60}$/.test(code)) { showJoin('Ese código no es válido.'); return }
-  try { await F.setDoc(D('miembros', S.uid), { alias, codigo: code, creado: Date.now() }); try { localStorage.setItem('rec.code', code) } catch (e) { } startApp() }
-  catch (e) { showJoin(e?.code === 'permission-denied' ? 'Ese código no es válido.' : 'No se pudo entrar. Revisa la conexión.') }
-}
-
 /* ---------- vistas ---------- */
 function filt(arr, ctx) { return arr.filter(it => (S.kind === 'todo' || it.kind === S.kind) && match(it) && (S.status === 'todos' || ((S.status === 'visto') === (ctx === 'fam' ? (it.seenBy || []).includes(S.uid) : it.status === 'terminado')))).sort((a, b) => isDone(a, ctx) - isDone(b, ctx) || (b.created || 0) - (a.created || 0)) }
 const isDone = (it, ctx) => ctx === 'fam' ? (it.seenBy || []).includes(S.uid) : it.status === 'terminado';
 function rtLine(it) {
-  const f = fichaOf(it), a = avg(f), p = [];
+  const f = fichaOf(it), a = avgK(fkey(it)), p = [];
   if (f?.imdb) p.push('IMDb ' + f.imdb); if (f?.gb) p.push('Google ' + f.gb); else if (f?.ol) p.push('OL ' + Number(f.ol).toFixed(1));
   const subs = [...new Set((f?.plataformas || []).filter(x => x.t === 'suscripción' || x.t === 'gratis').map(x => x.n))].slice(0, 2);
   return (p.length || a ? `<span class="rt">${esc(p.join(' · '))}${a ? `${p.length ? ' · ' : ''}<b>App ${a.a}</b>` : ''}</span>` : '') + (subs.length ? `<span class="pl">${esc(subs.join(', '))}</span>` : '');
@@ -225,14 +219,15 @@ function row(it) {
 }
 function famView() {
   const seg = `<div class="seg" style="margin-bottom:14px"><button data-act="famview" data-v="comun" aria-pressed="${S.famView === 'comun'}">Lista común</button><button data-act="famview" data-v="cada" aria-pressed="${S.famView === 'cada'}">Listas de cada uno</button></div>`;
-  if (S.famView === 'comun') return seg + grid(S.fam, 'fam');
+  const gbar = `<div class="gbar"><button class="gsel" data-act="groups" aria-label="Cambiar de grupo">👥 <b>${esc(gName(S.g))}</b> ▾</button><button class="sm ghost" data-act="managegroup">Gestionar e invitar</button></div>`;
+  if (S.famView === 'comun') return gbar + seg + grid(S.fam, 'fam');
   const pub = Object.entries(S.mem).filter(([id, m]) => id !== S.uid && m?.publico).sort((a, b) => (a[1].alias || '').localeCompare(b[1].alias || ''));
   const mine = S.mem[S.uid]?.publico;
-  if (!pub.length) return seg + `<div class="empty"><h3>Nadie comparte su lista todavía</h3><p>Cada persona decide si enseña su lista personal con el botón «Compartir mi lista», arriba. ${mine ? 'La tuya ya es visible para el grupo.' : 'La tuya ahora mismo es privada.'}</p><button data-act="shareapp">${mine ? 'Dejar de compartir la mía' : 'Compartir mi lista'}</button></div>`;
+  if (!pub.length) return gbar + seg + `<div class="empty"><h3>Nadie comparte su lista todavía</h3><p>Cada persona decide si enseña su lista personal con el botón «Compartir mi lista», arriba. ${mine ? 'La tuya ya es visible para el grupo.' : 'La tuya ahora mismo es privada.'}</p><button data-act="shareapp">${mine ? 'Dejar de compartir la mía' : 'Compartir mi lista'}</button></div>`;
   if (!pub.some(([id]) => id === S.otherId)) watchOther(pub[0][0]);
   const chips = `<div class="chips" style="margin-bottom:14px" role="group" aria-label="Persona">${pub.map(([id, m]) => `<button data-act="otherpick" data-v="${esc(id)}" aria-pressed="${id === S.otherId}">${esc(m.alias)}</button>`).join('')}</div>`;
   const list = filt(S.other, 'other');
-  return seg + chips + (S.otherLoading ? '<p class="mut">Cargando…</p>' : list.length ? `<div class="grid">${list.map(it => card(it, 'other')).join('')}</div>` : `<div class="empty"><p>${S.other.length ? 'Nada con estos filtros.' : 'Su lista está vacía.'}</p></div>`);
+  return gbar + seg + chips + (S.otherLoading ? '<p class="mut">Cargando…</p>' : list.length ? `<div class="grid">${list.map(it => card(it, 'other')).join('')}</div>` : `<div class="empty"><p>${S.other.length ? 'Nada con estos filtros.' : 'Su lista está vacía.'}</p></div>`);
 }
 function watchOther(id) {
   if (S.otherId === id && S.otherUnsub) return;
@@ -263,7 +258,7 @@ function render() {
   if ($('#app').hidden) return;
   $$('.tabs a').forEach(a => a.setAttribute('aria-current', a.getAttribute('href').slice(1) === S.tab ? 'page' : 'false'));
   const n = S.inbox.filter(x => x.state === 'nueva').length; $('#badge').textContent = n || ''; $('#badge').hidden = !n;
-  $('#hello').textContent = S.mem[S.uid]?.alias ? 'Hola, ' + S.mem[S.uid].alias : 'Perfil'; { const sb = $('#shareapp'), on = !!S.mem[S.uid]?.publico; sb.hidden = !S.mem[S.uid]; sb.classList.toggle('on', on); sb.querySelector('span').textContent = on ? 'Lista compartida' : 'Compartir mi lista'; sb.setAttribute('aria-pressed', on) }
+  $('#hello').textContent = S.perfil?.alias ? 'Hola, ' + S.perfil.alias : 'Perfil'; $('#tabg').textContent = S.g ? gName(S.g) : 'Grupo'; { const sb = $('#shareapp'), on = !!S.mem[S.uid]?.publico; sb.hidden = !S.mem[S.uid]; sb.classList.toggle('on', on); sb.querySelector('span').textContent = on ? 'Lista compartida' : 'Compartir mi lista'; sb.setAttribute('aria-pressed', on) }
   $$('.chips button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === S.kind)));
   $('#status').value = S.status;
   $('#status').hidden = S.tab === 'recibidas' || S.tab === 'descubrir'; $('#q').hidden = S.tab === 'descubrir';
@@ -333,7 +328,7 @@ function links(it) {
   return [['FilmAffinity', 'https://www.filmaffinity.com/es/search.php?stext=' + enc(it.title)], ['IMDb', /^tt\d{5,12}$/.test(f?.imdbId || '') ? `https://www.imdb.com/title/${f.imdbId}/` : 'https://www.imdb.com/find/?q=' + enc(q)], f?.jw && ['Dónde verla (JustWatch)', f.jw]].filter(Boolean);
 }
 function infoHTML(it) {
-  const f = fichaOf(it), key = fkey(it), a = avg(f), busy = S.busyK.has(key), book = it.kind === 'libro';
+  const f = fichaOf(it), key = fkey(it), a = avgK(key), busy = S.busyK.has(key), book = it.kind === 'libro';
   const chip = (lab, val, max, sub, url) => val ? `${safeUrl(url) ? `<a class="sc" href="${esc(safeUrl(url))}" target="_blank" rel="noopener">` : '<span class="sc">'}<small>${lab}</small><b>${esc(val)}</b><small>/${max}${sub ? ' · ' + esc(sub) : ''}</small>${safeUrl(url) ? '</a>' : '</span>'}` : '';
   let notas = book ? chip('Google Books', f?.gb, 5, f?.gbCount ? f.gbCount + ' votos' : '', f?.gbUrl) + chip('Open Library', f?.ol, 5, f?.olCount ? f.olCount + ' votos' : '', f?.olUrl)
     : chip('IMDb', f?.imdb, 10, f?.imdbVotes ? f.imdbVotes + ' votos' : '', /^tt\d{5,12}$/.test(f?.imdbId || '') ? `https://www.imdb.com/title/${f.imdbId}/` : '') + `<a class="sc" href="https://www.filmaffinity.com/es/search.php?stext=${enc(it.title)}" target="_blank" rel="noopener"><small>FilmAffinity</small><b>Ver</b><small>nota en su web</small></a>`;
@@ -360,7 +355,7 @@ function openItem(ctx, id, keep) {
     <div class="acts"><button class="pri" data-act="send">Enviar a…</button><button data-act="copyfam">Añadir al grupo</button><button data-act="edit">Editar</button><button class="ghost danger" data-act="del">Borrar</button></div>`;
   if (ctx === 'fam') {
     const seen = it.seenBy || [], me = seen.includes(S.uid);
-    top = `${stars('vote', voteOf(f, S.uid))}<button class="wide ${me ? 'ok' : ''}" data-act="seen">${me ? '✓ ' + (lib ? 'Lo he leído' : 'Lo he visto') : (lib ? 'Marcar como leído' : 'Marcar como visto')}</button>${seen.length ? `<p class="mut">${lib ? 'Leído' : 'Visto'} por: ${esc(seen.map(who).join(', '))}</p>` : ''}`; c = `
+    top = `${stars('vote', myVote(fkey(it)))}<button class="wide ${me ? 'ok' : ''}" data-act="seen">${me ? '✓ ' + (lib ? 'Lo he leído' : 'Lo he visto') : (lib ? 'Marcar como leído' : 'Marcar como visto')}</button>${seen.length ? `<p class="mut">${lib ? 'Leído' : 'Visto'} por: ${esc(seen.map(who).join(', '))}</p>` : ''}`; c = `
     <div class="acts"><button class="pri" data-act="send">Enviar a…</button><button data-act="copymine">Guardar en mi lista</button><button data-act="edit">Editar</button><button class="ghost danger" data-act="del">Borrar</button></div>`;
   }
   if (ctx === 'inbox') c = it.state === 'nueva' ? `<div class="acts"><button class="pri" data-act="keep" data-id="${esc(id)}">Guardar en mi lista</button><button data-act="tofam" data-id="${esc(id)}">Añadir al grupo</button><button class="ghost" data-act="discard" data-id="${esc(id)}">Descartar</button></div>` : `<p class="mut">${it.state === 'guardada' ? 'Ya la guardaste.' : 'La descartaste.'}</p>`;
@@ -394,7 +389,17 @@ async function enrich(it, force) {
   } catch (e) { console.warn(e); S.lerr[key] = /clave/.test(e?.message) ? e.message : 'No se pudieron traer los datos. Inténtalo más tarde.' }
   S.busyK.delete(key); refreshDetail(); render();
 }
-async function vote(it, n) { const v = Math.max(0, Math.min(10, Math.round(n || 0))); try { await mergeFicha(fkey(it), { kind: it.kind, title: it.title, notas: { [S.uid]: v }, votos: { [S.uid]: Math.round(v / 2) } }) } catch (e) { toast('No se pudo guardar tu voto.') } }
+async function vote(it, n) {
+  const v = Math.max(0, Math.min(10, Math.round(n || 0))), key = fkey(it), gs = S.perfil?.grupos || [];
+  if (S.perfil) S.perfil.notas = { ...(S.perfil.notas || {}), [key]: v };
+  try {
+    await F.setDoc(D('perfiles', S.uid), { notas: { [key]: v } }, { merge: true });
+    await Promise.all(gs.map(g => F.setDoc(D('grupos', g, 'votos', S.uid), { notas: { [key]: v } }, { merge: true }).catch(e => console.warn(e))));
+    // Para quien aún use la versión antigua de la app en «Familia»
+    if (gs.some(isLegacy)) await mergeFicha(key, { kind: it.kind, title: it.title, notas: { [S.uid]: v }, votos: { [S.uid]: Math.round(v / 2) } }).catch(() => { });
+    else if (!S.fichas[key]) await mergeFicha(key, { kind: it.kind, title: it.title }).catch(() => { });
+  } catch (e) { console.warn(e); toast('No se pudo guardar tu voto.') }
+}
 let refreshed = false;
 async function refreshStale() {
   if (refreshed) return; refreshed = true;
@@ -405,7 +410,7 @@ async function refreshStale() {
 /* ---------- sugerencias ---------- */
 const core = t => norm(t).replace(/\(.*?\)|\[.*?\]/g, ' ').split(/[|\/]/)[0].replace(/[^a-z0-9ñ ]/g, ' ').replace(/\s+/g, ' ').trim();
 const listY = a => a.length > 1 ? a.slice(0, -1).join(', ') + ' y ' + a[a.length - 1] : (a[0] || '');
-const myRating = it => S.mine.includes(it) ? myNota(it) : voteOf(fichaOf(it), S.uid);
+const myRating = it => S.mine.includes(it) ? myNota(it) : myVote(fkey(it));
 async function discover() {
   S.dbusy = true; S.derr = ''; render();
   try {
@@ -417,7 +422,7 @@ async function discover() {
     // Qué te gustó (pesa más un 5 que un 4), qué gustó en el grupo y qué no te gustó.
     const bases = new Map(), disliked = [];
     for (const it of pool) {
-      const m = myRating(it), g = +(avg(fichaOf(it))?.a || 0), k = fkey(it);
+      const m = myRating(it), g = +(avgK(fkey(it))?.a || 0), k = fkey(it);
       let b = null;
       if (m >= 8) b = { it, w: m >= 10 ? 2 : m >= 9 ? 1.5 : 1, mine: true, r: m };
       else if (!m && g >= 8) b = { it, w: 0.75, mine: false, r: g };
@@ -595,7 +600,7 @@ function liveSearch() {
   const q = f.elements.title.value.trim(), box = $('#sugs');
   if (q.length < 2) { box.innerHTML = ''; return }
   st = setTimeout(async () => {
-    const kind = S.form.kind, mine = ++S.form.seq || (S.form.seq = 1);
+    if (!S.form) return; const kind = S.form.kind, mine = ++S.form.seq || (S.form.seq = 1);
     try {
       const res = await searchTitles(kind, q); if (!S.form || S.form.seq !== mine || S.form.kind !== kind) return;
       S.form.results = res;
@@ -609,53 +614,66 @@ async function saveItem(f) {
   const base = { kind: K[g('kind')] ? g('kind') : 'libro', title, creator: g('creator'), year: g('year').replace(/\D/g, ''), note: g('note'), ref: S.form.ref || null, poster: S.form.poster || '' };
   if (d.has('by')) base.by = g('by');
   let ok;
-  if (S.form.id) ok = await run(() => patch(S.form.ctx === 'fam' ? 'familia' : P.mine(), S.form.id, base), 'Guardado');
+  if (S.form.id) ok = await run(() => patch(S.form.ctx === 'fam' ? FAM() : P.mine(), S.form.id, base), 'Guardado');
   else {
     const now = Date.now();
-    ok = g('dest') === 'fam' ? await run(() => put('familia', nid(), { ...base, addedBy: S.uid, seenBy: [], created: now }), 'Añadido al grupo')
+    ok = g('dest') === 'fam' ? await run(() => put(FAM(), nid(), { ...base, addedBy: S.uid, seenBy: [], created: now }), 'Añadido al grupo')
       : await run(() => put(P.mine(), nid(), { ...base, status: 'pendiente', rating: 0, created: now }), 'Añadido a tu lista');
   }
   closeSheet(); if (ok) enrich(base, false);
 }
 function openSend() {
-  const it = S.cur.it, ppl = Object.entries(S.mem).filter(([id, m]) => id !== S.uid && m?.alias).sort((a, b) => a[1].alias.localeCompare(b[1].alias));
+  const it = S.cur.it, seen = new Map(), gs = [S.g, ...(S.perfil?.grupos || []).filter(g => g !== S.g)];
+  for (const g of gs) for (const [id, m] of Object.entries(S.groups[g]?.mem || {})) if (id !== S.uid && m?.alias && !seen.has(id)) seen.set(id, { alias: m.alias, g });
+  const multi = gs.length > 1, ppl = [...seen.entries()].map(([id, m]) => [id + '|' + m.g, { alias: m.alias + (multi ? ` · ${gName(m.g)}` : '') }]).sort((a, b) => a[1].alias.localeCompare(b[1].alias));
   openSheet(`<h2 style="padding-right:40px">Enviar «${esc(it.title)}»</h2>${ppl.length ? `<form data-form="send"><div class="ppl" role="group" aria-label="Para">${ppl.map(([id, m]) => `<label class="pp"><input type="checkbox" name="to" value="${esc(id)}"><span>${esc(m.alias)}</span></label>`).join('')}</div>
   <label>Mensaje (opcional)<textarea name="msg" rows="3" maxlength="300" placeholder="Te va a gustar porque…"></textarea></label><button class="pri wide" type="submit">Enviar</button></form>`
-    : `<p>Todavía no hay nadie más en el grupo.</p><button class="pri" data-act="me">Invitar a alguien</button>`}`, 'send');
+    : `<p>Todavía no hay nadie más en tus grupos.</p><button class="pri" data-act="managegroup">Invitar a alguien</button>`}`, 'send');
 }
 const pick = it => ({ kind: it.kind, title: it.title, creator: it.creator || '', year: it.year || '', note: it.note || '', ref: it.ref || null, poster: it.poster || '' });
 async function sendItem(f) {
-  const d = new FormData(f), tos = d.getAll('to').map(String); if (!tos.length) { toast('Elige al menos una persona'); return }
+  const d = new FormData(f), tos = d.getAll('to').map(String).map(v => v.split('|')); if (!tos.length) { toast('Elige al menos una persona'); return }
   const it = S.cur.it, msg = String(d.get('msg') || '').trim(), btn = f.querySelector('[type=submit]'); btn.disabled = true; btn.textContent = 'Enviando…';
-  let ok = true; for (const to of tos) ok = await run(() => put('envios', nid(), { ...pick(it), from: S.uid, to, note: msg, state: 'nueva', created: Date.now() })) && ok;
-  if (ok) toast(tos.length > 1 ? `Enviado a ${tos.length} personas` : 'Enviado a ' + who(tos[0])); closeSheet();
+  let ok = true; for (const [to, g] of tos) ok = await run(() => put('envios', nid(), { ...pick(it), from: S.uid, to, g, note: msg, state: 'nueva', created: Date.now() })) && ok;
+  if (ok) toast(tos.length > 1 ? `Enviado a ${tos.length} personas` : 'Enviado a ' + who(tos[0][0])); closeSheet();
 }
-function inviteLink() { return location.origin + location.pathname + '?c=' + enc(S.mem[S.uid]?.codigo || '') }
+const linkFor = code => location.origin + location.pathname + '?c=' + enc(code || '');
 function openShareList() {
-  const on = !!S.mem[S.uid]?.publico, n = S.mine.length + (S.mine.length === 1 ? " título" : " títulos");
+  const on = !!S.mem[S.uid]?.publico, n = S.mine.length + (S.mine.length === 1 ? " título" : " títulos"), gn = esc(gName(S.g));
   openSheet(on
-    ? `<h2 style="padding-right:40px">Tu lista está compartida</h2><p class="mut">El resto del grupo puede ver tus ${n} en Grupo → «Listas de cada uno». Solo pueden mirarla: no pueden cambiar nada.</p>
+    ? `<h2 style="padding-right:40px">Tu lista está compartida en «${gn}»</h2><p class="mut">El resto de «${gn}» puede ver tus ${n} en Grupo → «Listas de cada uno». Solo pueden mirarla: no pueden cambiar nada. En tus otros grupos decides aparte.</p>
     <div class="acts"><button class="pri" data-act="sharelist" data-v="off">Dejar de compartir</button><button data-act="close">Seguir compartiendo</button></div>`
-    : `<h2 style="padding-right:40px">Compartir tu lista</h2><p class="mut">El resto del grupo podrá ver tus ${n} en Grupo → «Listas de cada uno»: título, estado, estrellas, tus notas y quién te los recomendó. Solo podrán mirarla y guardarse lo que les guste; no podrán cambiar nada.</p><p class="mut small">Puedes dejar de compartirla cuando quieras con este mismo botón.</p>
+    : `<h2 style="padding-right:40px">Compartir tu lista en «${gn}»</h2><p class="mut">Las personas de «${gn}» podrán ver tus ${n} en Grupo → «Listas de cada uno»: título, estado, estrellas, tus notas y quién te los recomendó. Solo podrán mirarla y guardarse lo que les guste; no podrán cambiar nada.</p><p class="mut small">Solo afecta a este grupo. Puedes dejar de compartirla cuando quieras con este mismo botón.</p>
     <div class="acts"><button class="pri" data-act="sharelist" data-v="on">Compartir mi lista</button><button data-act="close">Ahora no</button></div>`, 'sharelist');
 }
 async function setShare(on) {
-  if (await run(() => patch('miembros', S.uid, { publico: on }), on ? 'Tu lista ya la ve el grupo' : 'Tu lista vuelve a ser privada')) closeSheet();
+  const g = S.g, vis = new Set(S.perfil?.visibleEn || []);
+  if (on) { if (!vis.has(g) && vis.size >= 5) { toast('Puedes enseñar tu lista en 5 grupos como máximo.'); return } vis.add(g) } else vis.delete(g);
+  const ok = await run(async () => {
+    await F.setDoc(D('perfiles', S.uid), { visibleEn: [...vis] }, { merge: true });
+    await patch(['grupos', g, 'miembros'], S.uid, { publico: on });
+    if (isLegacy(g)) await patch('miembros', S.uid, { publico: on }).catch(() => { });
+  }, on ? 'Tu lista ya la ve el grupo' : 'Tu lista vuelve a ser privada en este grupo');
+  if (ok) { S.perfil.visibleEn = [...vis]; closeSheet() }
 }
 function openMe() {
-  const m = S.mem[S.uid] || {}, link = inviteLink();
   openSheet(`<h2 style="padding-right:40px">Tu perfil</h2>
-  <form data-form="name"><label>Tu nombre (lo ven los demás)<input name="alias" maxlength="40" required value="${esc(m.alias || '')}"></label><button class="pri" type="submit">Guardar nombre</button></form>
-  <div class="invite"><b>Invitar a alguien</b><p class="mut small">Pásale este enlace. Entrará con su cuenta de Google y se unirá al grupo.</p><code>${esc(link)}</code>
-  <div class="acts"><button class="sm" data-act="copy" data-v="${esc(link)}">Copiar enlace</button>${navigator.share ? `<button class="sm" data-act="share" data-v="${esc(link)}">Compartir…</button>` : ''}</div></div>
-  <div class="invite"><label class="toggle"><input type="checkbox" data-act="publico" ${m.publico ? 'checked' : ''}><span><b>Mostrar mi lista al grupo</b><br><span class="mut small">Verán tus títulos, notas, estado, estrellas y quién te los recomendó, en Grupo → «Listas de cada uno». Puedes desactivarlo cuando quieras.</span></span></label></div>
-  <button data-act="stats">Ver estadísticas de la app</button>
+  <form data-form="name"><label>Tu nombre (lo ven tus grupos)<input name="alias" maxlength="40" required value="${esc(S.perfil?.alias || '')}"></label><button class="pri" type="submit">Guardar nombre</button></form>
+  <div class="acts"><button data-act="groups">Tus grupos</button><button data-act="stats">Estadísticas de «${esc(gName(S.g))}»</button></div>
   <p class="mut small">Has entrado como ${esc(auth.currentUser?.email || '')}</p><button class="ghost sm" data-act="logout">Cerrar sesión</button>`, 'me');
 }
-async function saveName(f) { const a = String(new FormData(f).get('alias') || '').trim(); if (!a) return; if (await run(() => patch('miembros', S.uid, { alias: a }), 'Nombre guardado')) closeSheet() }
+async function saveName(f) {
+  const a = String(new FormData(f).get('alias') || '').trim(); if (!a) return;
+  const ok = await run(async () => {
+    await F.setDoc(D('perfiles', S.uid), { alias: a }, { merge: true });
+    await Promise.all((S.perfil?.grupos || []).map(g => patch(['grupos', g, 'miembros'], S.uid, { alias: a }).catch(e => console.warn(e))));
+    if ((S.perfil?.grupos || []).some(isLegacy)) await patch('miembros', S.uid, { alias: a }).catch(() => { });
+  }, 'Nombre guardado');
+  if (ok) { S.perfil.alias = a; closeSheet() }
+}
 async function keepEnv(id, dest) {
   const it = S.inbox.find(x => x.id === id); if (!it) return; const now = Date.now(), by = who(it.from);
-  const ok = dest === 'fam' ? await run(() => put('familia', nid(), { ...pick(it), note: it.note || '', by, addedBy: S.uid, seenBy: [], created: now }), 'Añadido al grupo')
+  const ok = dest === 'fam' ? await run(() => put(FAM(), nid(), { ...pick(it), note: it.note || '', by, addedBy: S.uid, seenBy: [], created: now }), 'Añadido al grupo')
     : await run(() => put(P.mine(), nid(), { ...pick(it), by, status: 'pendiente', rating: 0, created: now }), 'Guardado en tu lista');
   if (ok) await run(() => patch('envios', id, { state: 'guardada' }));
   if (!$('#sheet').hidden) closeSheet();
@@ -785,7 +803,7 @@ async function doImport(f) {
   for (const r of rows) {
     const c = r.cands[r.pick] || {}, base = { kind: c.kind || r.p.kind || 'peli', title: c.title || r.p.title, creator: c.creator || r.p.creator || '', year: c.year || r.p.year || '', note: '', ref: c.ref || null, poster: c.poster || '', by: r.p.by || by, created: Date.now() - n };
     b.textContent = `Importando ${++n} de ${rows.length}…`;
-    const ok = dest === 'fam' ? await run(() => put('familia', nid(), { ...base, addedBy: S.uid, seenBy: [] })) : await run(() => put(P.mine(), nid(), { ...base, status: 'pendiente', rating: 0 }));
+    const ok = dest === 'fam' ? await run(() => put(FAM(), nid(), { ...base, addedBy: S.uid, seenBy: [] })) : await run(() => put(P.mine(), nid(), { ...base, status: 'pendiente', rating: 0 }));
     if (ok) made.push(base);
   }
   closeSheet(); toast(`${made.length} título${made.length === 1 ? '' : 's'} importado${made.length === 1 ? '' : 's'}`);
@@ -821,17 +839,24 @@ const A = {
   discard: async b => { await run(() => patch('envios', b.dataset.id, { state: 'descartada' }), 'Descartada'); if (!$('#sheet').hidden) closeSheet() },
   status: async b => { const { id, it } = S.cur, v = b.dataset.v; if (await run(() => patch(P.mine(), id, { status: v }))) { openItem('mine', id, true); if (S.status === 'pendiente' && v === 'terminado') toast(`Marcado como ${(K[it.kind] || K.peli).s[2].toLowerCase()}: lo tienes en «Vistos / leídos»`); else if (S.status === 'visto' && v !== 'terminado') toast('Vuelve a estar en «Pendientes»') } },
   rate: async b => { const { id, it } = S.cur, n = +b.dataset.v, r = myNota(it) === n ? 0 : n; if (await run(() => patch(P.mine(), id, { nota: r, rating: Math.round(r / 2) }))) { await vote(it, r); openItem('mine', id, true) } },
-  vote: async b => { const { id, it } = S.cur, n = +b.dataset.v, cur = voteOf(fichaOf(it), S.uid); await vote(it, cur === n ? 0 : n); openItem('fam', id, true) },
-  seen: async () => { const { id, it } = S.cur, s = it.seenBy || [], nx = s.includes(S.uid) ? s.filter(x => x !== S.uid) : [...s, S.uid]; if (await run(() => patch('familia', id, { seenBy: nx }))) openItem('fam', id, true) },
+  vote: async b => { const { id, it } = S.cur, n = +b.dataset.v, cur = myVote(fkey(it)); await vote(it, cur === n ? 0 : n); openItem('fam', id, true) },
+  seen: async () => { const { id, it } = S.cur, s = it.seenBy || [], nx = s.includes(S.uid) ? s.filter(x => x !== S.uid) : [...s, S.uid]; if (await run(() => patch(FAM(), id, { seenBy: nx }))) openItem('fam', id, true) },
   send: openSend,
-  copyfam: async () => { const it = S.cur.it; if (await run(() => put('familia', nid(), { ...pick(it), by: it.by || '', addedBy: S.uid, seenBy: it.status === 'terminado' ? [S.uid] : [], created: Date.now() }), 'Añadido al grupo')) closeSheet() },
+  copyfam: async () => { const it = S.cur.it; if (await run(() => put(FAM(), nid(), { ...pick(it), by: it.by || '', addedBy: S.uid, seenBy: it.status === 'terminado' ? [S.uid] : [], created: Date.now() }), 'Añadido al grupo')) closeSheet() },
   copymine: async () => { const it = S.cur.it; if (await run(() => put(P.mine(), nid(), { ...pick(it), by: it.by || '', status: (it.seenBy || []).includes(S.uid) ? 'terminado' : 'pendiente', rating: 0, created: Date.now() }), 'Guardado en tu lista')) closeSheet() },
   famview: b => { S.famView = b.dataset.v; render() },
   otherpick: b => { watchOther(b.dataset.v); render() },
   othermine: async () => { const it = S.cur.it; if (await run(() => put(P.mine(), nid(), { ...pick(it), note: '', by: who(S.otherId), status: 'pendiente', rating: 0, created: Date.now() }), 'Guardado en tu lista')) closeSheet() },
-  otherfam: async () => { const it = S.cur.it; if (await run(() => put('familia', nid(), { ...pick(it), note: '', by: who(S.otherId), addedBy: S.uid, seenBy: [], created: Date.now() }), 'Añadido al grupo')) closeSheet() },
-  publico: async b => { const on = b.checked; if (await run(() => patch('miembros', S.uid, { publico: on }), on ? 'Tu lista ahora la ve el grupo' : 'Tu lista vuelve a ser privada')) { } else b.checked = !on },
+  otherfam: async () => { const it = S.cur.it; if (await run(() => put(FAM(), nid(), { ...pick(it), note: '', by: who(S.otherId), addedBy: S.uid, seenBy: [], created: Date.now() }), 'Añadido al grupo')) closeSheet() },
   stats: () => openStats(),
+  groups: () => openGroups(),
+  managegroup: () => openManage(),
+  setgroup: b => { setGroup(b.dataset.v); closeSheet(); toast('Ahora estás en «' + gName(b.dataset.v) + '»') },
+  leavegroup: () => leaveGroup(),
+  renewcode: () => renewCode(),
+  acceptinvite: () => acceptCode(S.pendingInvite),
+  makeadmin: async b => { const id = b.dataset.v; if (!confirm(`¿Hacer administrador a ${who(id)}? Tú dejarás de serlo.`)) return; if (await run(() => patch('grupos', S.g, { admin: id }), 'Ahora administra ' + who(id))) { S.groups[S.g].doc.admin = id; openManage() } },
+  kick: async b => { const id = b.dataset.v; if (!confirm(`¿Sacar a ${who(id)} de «${gName(S.g)}»?`)) return; if (await run(() => del(['grupos', S.g, 'miembros'], id), 'Fuera del grupo')) { delete S.mem[id]; openManage() } },
   shareapp: () => openShareList(),
   zoom: () => openZoom(),
   unzoom: () => closeZoom(),
@@ -842,15 +867,15 @@ const A = {
   unhide: async b => { const id = b.dataset.v; if (await run(() => del(HID(), id), 'Recuperada')) { delete S.hidden[id]; openHidden() } },
   sharelist: b => setShare(b.dataset.v === 'on'),
   savesugg: async () => { const it = S.cur.it; if (await run(() => put(P.mine(), nid(), { ...pick(it), note: '', by: 'Sugerencias', status: 'pendiente', rating: 0, created: Date.now() }), 'Guardado en tu lista')) closeSheet() },
-  suggfam: async () => { const it = S.cur.it; if (await run(() => put('familia', nid(), { ...pick(it), note: '', by: 'Sugerencias', addedBy: S.uid, seenBy: [], created: Date.now() }), 'Añadido al grupo')) closeSheet() },
+  suggfam: async () => { const it = S.cur.it; if (await run(() => put(FAM(), nid(), { ...pick(it), note: '', by: 'Sugerencias', addedBy: S.uid, seenBy: [], created: Date.now() }), 'Añadido al grupo')) closeSheet() },
   edit: () => openForm(S.cur.it, S.cur.ctx),
   del: async b => {
     if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = '¿Seguro? Toca otra vez'; return }
-    const { ctx, id } = S.cur; if (await run(() => del(ctx === 'fam' ? 'familia' : P.mine(), id), 'Borrado')) closeSheet()
+    const { ctx, id } = S.cur; if (await run(() => del(ctx === 'fam' ? FAM() : P.mine(), id), 'Borrado')) closeSheet()
   }
 };
 document.addEventListener('click', e => { if (e.target.id === 'sheet') { requestClose(); return } const b = e.target.closest('[data-act]'); if (b && A[b.dataset.act]) { if (b.tagName !== 'INPUT') e.preventDefault(); A[b.dataset.act](b) } });
-document.addEventListener('submit', e => { const f = e.target.closest('form[data-form]'); if (!f) return; e.preventDefault(); ({ item: saveItem, send: sendItem, name: saveName, join, email: emailAuth, import: analyzeImport, doimport: doImport })[f.dataset.form]?.(f) });
+document.addEventListener('submit', e => { const f = e.target.closest('form[data-form]'); if (!f) return; e.preventDefault(); ({ item: saveItem, send: sendItem, name: saveName, welcome: x => welcome(x, e.submitter?.value), newgroup: newGroup, joincode: joinCodeForm, renamegroup: renameGroup, email: emailAuth, import: analyzeImport, doimport: doImport })[f.dataset.form]?.(f) });
 document.addEventListener('change', e => {
   const t = e.target;
   if (t.id === 'status') { S.status = t.value; savePrefs(); render() }
@@ -871,21 +896,233 @@ addEventListener('hashchange', route);
 
 /* ---------- arranque ---------- */
 let unsubs = [];
-function stopSubs() { unsubs.forEach(u => u()); unsubs = []; S.otherUnsub?.(); S.otherUnsub = null; S.otherId = null; S.statsSent = ''; refreshed = false; Object.assign(S, { mineOk: false, fichasOk: false, mineAny: false, fichasAny: false, hidden: {}, mine: [], fam: [], inbox: [], sent: [], mem: {}, fichas: {}, sugg: [], loaded: false, discovered: false }) }
+function stopSubs() { unsubs.forEach(u => u()); unsubs = []; S.otherUnsub?.(); S.otherUnsub = null; S.otherId = null; S.statsSent = ''; refreshed = false; curSubs.forEach(u => u()); curSubs = []; Object.keys(gsubs).forEach(g => { gsubs[g].forEach(u => u()); delete gsubs[g] }); Object.assign(S, { perfil: null, g: null, groups: {}, gv: {}, legacyMem: {}, mineOk: false, fichasOk: false, mineAny: false, fichasAny: false, hidden: {}, mine: [], fam: [], inbox: [], sent: [], mem: {}, fichas: {}, sugg: [], loaded: false, discovered: false }) }
 function startApp() {
   $('#gate').hidden = true; $('#app').hidden = false; route();
   const list = s => s.docs.map(d => ({ id: d.id, ...d.data() }));
   const err = e => { console.warn(e); note(e?.code === 'permission-denied' ? 'No tienes acceso a estos datos.' : 'No se pudieron cargar algunos datos.') };
   const C = (...p) => F.collection(db, ...p);
   unsubs.push(
+    F.onSnapshot(D('perfiles', S.uid), s => { if (!s.exists()) return; S.perfil = s.data(); syncGroups() }, err),
     F.onSnapshot(C(...P.mine()), s => { S.mine = list(s); S.loaded = true; render(); S.mineAny = true; autoDiscover(); if (!s.metadata.fromCache) { S.mineOk = true; if (S.fichasOk) refreshStale(); queueStats() } }, err),
-    F.onSnapshot(C('familia'), s => { S.fam = list(s); render() }, err),
     F.onSnapshot(C('fichas'), s => { S.fichas = Object.fromEntries(s.docs.map(d => [d.id, d.data()])); S.fichasAny = true; autoDiscover(); if (!s.metadata.fromCache) { S.fichasOk = true; if (S.mineOk) refreshStale() } render(); refreshDetail() }, err),
     F.onSnapshot(F.query(C('envios'), F.where('to', '==', S.uid)), s => { S.inbox = list(s); render() }, err),
     F.onSnapshot(F.query(C('envios'), F.where('from', '==', S.uid)), s => { S.sent = list(s); render(); queueStats() }, err),
-    F.onSnapshot(C('miembros'), s => { S.mem = Object.fromEntries(s.docs.map(d => [d.id, d.data()])); render() }, err),
     F.onSnapshot(C(...HID()), s => { S.hidden = Object.fromEntries(s.docs.map(d => [d.id, d.data()])); if (S.tab === 'descubrir') render() }, err)
   );
+  syncGroups();
+  checkInviteLink();
+}
+/* ---------- grupos ---------- */
+const gsubs = {}; let curSubs = [];
+const newCode = () => { const a = new Uint8Array(12); crypto.getRandomValues(a); return [...a].map(b => 'abcdefghijkmnpqrstuvwxyz23456789'[b % 32]).join('') };
+function syncGroups() {
+  const gs = S.perfil?.grupos || [];
+  for (const g of Object.keys(gsubs)) if (g !== '__legacy' && !gs.includes(g)) { gsubs[g].forEach(u => u()); delete gsubs[g]; delete S.groups[g] }
+  for (const g of gs) if (!gsubs[g]) {
+    S.groups[g] = S.groups[g] || { doc: null, mem: {} };
+    const gone = e => { if (e?.code === 'permission-denied') dropGroup(g) };
+    gsubs[g] = [
+      F.onSnapshot(D('grupos', g), s => { S.groups[g].doc = s.exists() ? s.data() : null; if (s.exists()) ensureInvite(g); render() }, gone),
+      F.onSnapshot(F.collection(db, 'grupos', g, 'miembros'), s => {
+        S.groups[g].mem = Object.fromEntries(s.docs.map(d => [d.id, d.data()]));
+        if (!s.metadata.fromCache && !S.groups[g].mem[S.uid]) { dropGroup(g); return }
+        if (g === S.g) S.mem = S.groups[g].mem; render();
+      }, gone)
+    ];
+  }
+  // Quien aún no se ha pasado a la versión nueva sigue en el grupo antiguo: sus nombres y votos cuentan en «Familia».
+  if (gs.some(isLegacy) && !gsubs.__legacy) gsubs.__legacy = [F.onSnapshot(F.collection(db, 'miembros'), s => { S.legacyMem = Object.fromEntries(s.docs.map(d => [d.id, d.data()])); render() }, e => console.warn(e))];
+  const want = gs.includes(S.g) ? S.g : (gs.includes(S.perfil?.actual) ? S.perfil.actual : gs[0]);
+  if (want !== S.g || !curSubs.length) setGroup(want, true);
+  render();
+}
+function setGroup(g, quiet) {
+  curSubs.forEach(u => u()); curSubs = [];
+  S.g = g || null; S.fam = []; S.gv = {}; S.mem = S.groups[g]?.mem || {}; S.otherUnsub?.(); S.otherUnsub = null; S.otherId = null; S.other = [];
+  S.discovered = false; S.sugg = [];
+  if (!g) { render(); return }
+  const list = s => s.docs.map(d => ({ id: d.id, ...d.data() }));
+  curSubs.push(
+    F.onSnapshot(F.collection(db, ...FAM()), s => { if (S.g === g) { S.fam = list(s); render() } }, e => console.warn(e)),
+    F.onSnapshot(F.collection(db, 'grupos', g, 'votos'), s => { if (S.g === g) { S.gv = Object.fromEntries(s.docs.map(d => [d.id, d.data()])); render(); refreshDetail() } }, e => console.warn(e))
+  );
+  if (!quiet || S.perfil?.actual !== g) F.setDoc(D('perfiles', S.uid), { actual: g }, { merge: true }).catch(() => { });
+  render(); autoDiscover();
+}
+// Si me han sacado del grupo (o ya no existe), lo quito de mi perfil.
+async function dropGroup(g) {
+  if (!S.perfil?.grupos?.includes(g)) return;
+  const gs = S.perfil.grupos.filter(x => x !== g), vis = (S.perfil.visibleEn || []).filter(x => x !== g);
+  S.perfil = { ...S.perfil, grupos: gs, visibleEn: vis, actual: S.perfil.actual === g ? (gs[0] || '') : S.perfil.actual };
+  try { await F.setDoc(D('perfiles', S.uid), { grupos: gs, visibleEn: vis, actual: S.perfil.actual }, { merge: true }) } catch (e) { }
+  if (S.g === g) toast('Ya no estás en «' + gName(g) + '»');
+  syncGroups();
+}
+// El administrador se asegura de que el enlace de invitación vigente funcione.
+async function ensureInvite(g) {
+  const d = S.groups[g]?.doc; if (!d || d.admin !== S.uid || S.groups[g].invOk === d.codigo) return;
+  try { const s = await F.getDoc(D('invitaciones', d.codigo)); if (!s.exists()) await F.setDoc(D('invitaciones', d.codigo), { g, nombre: d.nombre }); S.groups[g].invOk = d.codigo } catch (e) { console.warn(e) }
+}
+const codeFrom = v => { const t = String(v || '').trim(); const m = t.match(/[?&]c=([\w-]+)/); return (m ? m[1] : t).replace(/[^\w-]/g, '') };
+async function joinByCode(code, alias) {
+  const s = await F.getDoc(D('invitaciones', code));
+  if (!s.exists()) throw { code: 'no-invite' };
+  const { g, nombre } = s.data(), notas = S.perfil?.notas || {};
+  if (S.perfil?.grupos?.includes(g)) return { g, nombre, ya: true };
+  await F.setDoc(D('grupos', g, 'miembros', S.uid), { alias, publico: false, unido: Date.now(), codigo: code });
+  const gs = [...new Set([...(S.perfil?.grupos || []), g])];
+  await F.setDoc(D('perfiles', S.uid), S.perfil ? { grupos: gs, actual: g } : { alias, grupos: gs, actual: g, visibleEn: [], notas: {}, creado: Date.now() }, { merge: true });
+  await F.setDoc(D('grupos', g, 'votos', S.uid), { notas }).catch(e => console.warn(e));
+  return { g, nombre };
+}
+async function createGroup(nombre, alias) {
+  const g = 'g' + nid(), code = newCode(), now = Date.now(), b = F.writeBatch(db);
+  b.set(D('grupos', g), { nombre, admin: S.uid, codigo: code, creado: now });
+  b.set(D('grupos', g, 'miembros', S.uid), { alias, publico: false, unido: now });
+  b.set(D('invitaciones', code), { g, nombre });
+  await b.commit();
+  S.groups[g] = { doc: { nombre, admin: S.uid, codigo: code, creado: now }, mem: { [S.uid]: { alias, publico: false, unido: now } } };
+  const gs = [...new Set([...(S.perfil?.grupos || []), g])];
+  await F.setDoc(D('perfiles', S.uid), S.perfil ? { grupos: gs, actual: g } : { alias, grupos: gs, actual: g, visibleEn: [], notas: {}, creado: now }, { merge: true });
+  await F.setDoc(D('grupos', g, 'votos', S.uid), { notas: S.perfil?.notas || {} }).catch(e => console.warn(e));
+  return g;
+}
+// Paso del grupo antiguo al nuevo sistema: se convierte en el grupo «Familia», sin perder nada.
+async function migrateLegacy() {
+  let m; try { const s = await F.getDoc(D('miembros', S.uid)); if (!s.exists()) return null; m = s.data() } catch (e) { return null }
+  if (!m?.codigo) return null;
+  const g = 'legado-' + m.codigo, now = Date.now(), notas = {};
+  try { const fs = await F.getDocs(F.collection(db, 'fichas')); fs.docs.forEach(d => { const v = voteOf(d.data(), S.uid); if (v > 0) notas[d.id] = v }) } catch (e) { }
+  const mem = { alias: m.alias || 'Yo', publico: !!m.publico, unido: now };
+  let inside = false; try { inside = (await F.getDoc(D('grupos', g, 'miembros', S.uid))).exists() } catch (e) { }
+  if (!inside) {
+    try { await F.setDoc(D('grupos', g, 'miembros', S.uid), mem) }
+    catch (e) {
+      // El grupo aún no existe: lo crea quien llega primero, con quien fundó el grupo antiguo como administrador.
+      const all = (await F.getDocs(F.collection(db, 'miembros'))).docs.map(d => ({ id: d.id, ...d.data() })).filter(x => x.codigo === m.codigo).sort((a, b) => (a.creado || 0) - (b.creado || 0));
+      const admin = all[0]?.id || S.uid, code = newCode(), b = F.writeBatch(db);
+      b.set(D('grupos', g), { nombre: 'Familia', admin, codigo: code, creado: now, legado: m.codigo });
+      b.set(D('grupos', g, 'miembros', S.uid), mem);
+      if (admin === S.uid) b.set(D('invitaciones', code), { g, nombre: 'Familia' });
+      await b.commit();
+    }
+  }
+  const p = { alias: mem.alias, grupos: [g], actual: g, visibleEn: m.publico ? [g] : [], notas, creado: now };
+  await F.setDoc(D('perfiles', S.uid), p);
+  await F.setDoc(D('grupos', g, 'votos', S.uid), { notas }).catch(e => console.warn(e));
+  return p;
+}
+function showWelcome(err, busy) {
+  let code = ''; try { code = new URLSearchParams(location.search).get('c') || '' } catch (e) { }
+  const name = S.perfil?.alias || auth.currentUser?.displayName?.split(' ')[0] || '';
+  gate(`<h2>Bienvenido a Recomendados</h2><p class="mut">Cada grupo (familia, amigos, trabajo…) tiene su lista común y comparte recomendaciones. Puedes estar en varios.</p>
+  <form data-form="welcome"><label>Tu nombre<input name="alias" maxlength="40" required value="${esc(name)}"></label>
+  <label>Código o enlace de invitación${code ? '' : ' (si te han pasado uno)'}<input name="code" maxlength="300" autocomplete="off" value="${esc(code)}"></label>
+  <button class="pri wide" type="submit" name="go" value="join">Unirme al grupo</button>
+  <p class="mut small" style="margin-top:14px">¿No tienes invitación? Crea tu propio grupo y luego invita a quien quieras.</p>
+  <label>Nombre del grupo<input name="nombre" maxlength="60" placeholder="Familia, Amigos, Trabajo…"></label>
+  <button class="wide" type="submit" name="go" value="create">Crear un grupo</button></form>${err ? `<p class="err">${esc(err)}</p>` : ''}
+  <button class="ghost sm" data-act="logout">Usar otra cuenta</button>`);
+}
+async function welcome(f, go) {
+  const d = new FormData(f), alias = String(d.get('alias') || '').trim(), code = codeFrom(d.get('code')), nombre = String(d.get('nombre') || '').trim();
+  if (!alias) return;
+  if (go === 'create' && !nombre) { showWelcome('Pon un nombre al grupo.'); return }
+  if (go !== 'create' && !code) { showWelcome('Pega el código o el enlace de invitación, o crea tu propio grupo.'); return }
+  f.querySelectorAll('button').forEach(b => b.disabled = true);
+  try {
+    if (go === 'create') await createGroup(nombre, alias); else await joinByCode(code, alias);
+    clearInviteParam(); await enterApp();
+  } catch (e) { console.warn(e); showWelcome(e?.code === 'no-invite' ? 'Ese enlace de invitación no existe o ya no vale. Pide uno nuevo.' : e?.code === 'permission-denied' ? 'Ese enlace de invitación ya no vale. Pide uno nuevo.' : 'No se pudo completar. Revisa la conexión.') }
+}
+const clearInviteParam = () => { try { const u = new URL(location.href); if (u.searchParams.has('c')) { u.searchParams.delete('c'); history.replaceState(history.state, '', u.pathname + u.search + u.hash) } localStorage.removeItem('rec.code') } catch (e) { } };
+async function enterApp() {
+  let p = null;
+  try { const s = await F.getDoc(D('perfiles', S.uid)); if (s.exists()) p = s.data() } catch (e) { }
+  if (!p) try { p = await migrateLegacy() } catch (e) { console.warn(e) }
+  if (!p || !(p.grupos || []).length) { S.perfil = p; showWelcome(); return }
+  S.perfil = p; startApp();
+}
+// Enlace de invitación abierto ya dentro de la app
+async function checkInviteLink() {
+  let code = ''; try { code = codeFrom(new URLSearchParams(location.search).get('c')) } catch (e) { }
+  if (!code) return;
+  try {
+    const s = await F.getDoc(D('invitaciones', code));
+    if (!s.exists()) { clearInviteParam(); if (!S.perfil?.grupos?.some(isLegacy) || !/^familia-/.test(code)) toast('Ese enlace de invitación ya no vale'); return }
+    const { g, nombre } = s.data(); clearInviteParam();
+    if (S.perfil?.grupos?.includes(g)) { if (S.g !== g) setGroup(g); return }
+    S.pendingInvite = code;
+    openSheet(`<h2 style="padding-right:40px">Te han invitado a «${esc(nombre)}»</h2><p class="mut">Verás su lista común y podréis enviaros recomendaciones. Tu lista personal sigue siendo privada salvo que decidas compartirla.</p>
+    <div class="acts"><button class="pri" data-act="acceptinvite">Unirme</button><button data-act="close">Ahora no</button></div>`, 'invite');
+  } catch (e) { console.warn(e) }
+}
+function openGroups() {
+  const gs = S.perfil?.grupos || [];
+  openSheet(`<h2 style="padding-right:40px">Tus grupos</h2>
+  <div class="glist">${gs.map(g => { const d = S.groups[g]?.doc, n = Object.keys(S.groups[g]?.mem || {}).length; return `<button class="gitem" data-act="setgroup" data-v="${esc(g)}" aria-pressed="${g === S.g}"><b>${esc(gName(g))}</b><span>${n + (isLegacy(g) ? Object.keys(S.legacyMem || {}).filter(id => !S.groups[g]?.mem?.[id]).length : 0)} miembro${n === 1 ? '' : 's'}${d?.admin === S.uid ? ' · lo administras' : ''}</span>${g === S.g ? '<i>✓</i>' : ''}</button>` }).join('')}</div>
+  <div class="acts"><button data-act="managegroup">Gestionar «${esc(gName(S.g))}» e invitar</button></div>
+  <h3 class="sth">Crear un grupo</h3>
+  <form data-form="newgroup"><label>Nombre<input name="nombre" maxlength="60" required placeholder="Amigos, Trabajo…"></label><button class="pri" type="submit">Crear grupo</button></form>
+  <h3 class="sth">Unirte con una invitación</h3>
+  <form data-form="joincode"><label>Código o enlace<input name="code" maxlength="300" required autocomplete="off"></label><button type="submit">Unirme</button></form>`, 'groups');
+}
+function openManage() {
+  const g = S.g, d = S.groups[g]?.doc || {}, adm = d.admin === S.uid, link = linkFor(d.codigo);
+  const old = isLegacy(g) ? Object.entries(S.legacyMem || {}).filter(([id]) => !S.mem[id]) : [];
+  const mem = Object.entries(S.mem).sort((a, b) => (b[0] === d.admin) - (a[0] === d.admin) || (a[1].alias || '').localeCompare(b[1].alias || ''));
+  openSheet(`<h2 style="padding-right:40px">${esc(gName(g))}</h2>
+  ${adm ? `<form data-form="renamegroup"><label>Nombre del grupo<input name="nombre" maxlength="60" required value="${esc(d.nombre || '')}"></label><button class="sm" type="submit">Cambiar nombre</button></form>` : ''}
+  <div class="invite"><b>Invitar a alguien</b><p class="mut small">Pásale este enlace. Entrará con su cuenta y se unirá a «${esc(gName(g))}».</p>${d.codigo ? `<code>${esc(link)}</code>
+  <div class="acts"><button class="sm" data-act="copy" data-v="${esc(link)}">Copiar enlace</button>${navigator.share ? `<button class="sm" data-act="share" data-v="${esc(link)}">Compartir…</button>` : ''}${adm ? '<button class="sm ghost" data-act="renewcode">Renovar enlace</button>' : ''}</div>${adm ? '<p class="mut small">«Renovar enlace» anula el anterior: úsalo si se ha compartido con quien no debía.</p>' : ''}` : '<p class="mut">Cargando…</p>'}</div>
+  <h3 class="sth">Miembros (${mem.length + old.length})</h3>
+  <ul class="mlist">${mem.map(([id, m]) => `<li><span><b>${esc(m.alias || 'alguien')}</b>${id === S.uid ? ' (tú)' : ''}${id === d.admin ? ' <em class="adm">admin</em>' : ''}${m.publico ? ' <span class="mut small">· comparte su lista</span>' : ''}</span>${adm && id !== S.uid ? `<span class="acts"><button class="sm ghost" data-act="makeadmin" data-v="${esc(id)}">Hacer admin</button><button class="sm danger" data-act="kick" data-v="${esc(id)}">Sacar</button></span>` : ''}</li>`).join('')}${old.map(([id, m]) => `<li><span><b>${esc(m.alias || 'alguien')}</b> <span class="mut small">· aún no ha abierto la versión nueva; entrará solo al abrirla</span></span></li>`).join('')}</ul>
+  <button class="ghost sm" data-act="leavegroup">Salir de «${esc(gName(g))}»</button>`, 'manage');
+}
+async function leaveGroup() {
+  const g = S.g, d = S.groups[g]?.doc || {}, others = Object.keys(S.mem).filter(id => id !== S.uid);
+  if (d.admin === S.uid && others.length) { toast('Antes de salir, haz administrador a otra persona.'); return }
+  if (!confirm(`¿Salir de «${gName(g)}»? Dejarás de ver su lista común. Para volver necesitarás una invitación nueva.`)) return;
+  const gs = (S.perfil.grupos || []).filter(x => x !== g), vis = (S.perfil.visibleEn || []).filter(x => x !== g);
+  const ok = await run(async () => {
+    await F.setDoc(D('perfiles', S.uid), { grupos: gs, visibleEn: vis, actual: gs[0] || '' }, { merge: true });
+    await del(['grupos', g, 'miembros'], S.uid);
+  }, 'Has salido de «' + gName(g) + '»');
+  if (!ok) return; closeSheet();
+  if (!gs.length) { stopSubs(); S.perfil = { ...S.perfil, grupos: [] }; showWelcome() }
+}
+async function renewCode() {
+  const g = S.g, d = S.groups[g]?.doc; if (!d) return;
+  if (!confirm('El enlace actual dejará de funcionar. ¿Crear uno nuevo?')) return;
+  const code = newCode(), b = F.writeBatch(db);
+  b.update(D('grupos', g), { codigo: code }); b.set(D('invitaciones', code), { g, nombre: d.nombre });
+  let old = false; try { old = (await F.getDoc(D('invitaciones', d.codigo))).exists() } catch (e) { }
+  if (old) b.delete(D('invitaciones', d.codigo));
+  if (await run(() => b.commit(), 'Enlace renovado')) { S.groups[g].doc = { ...d, codigo: code }; S.groups[g].invOk = code; openManage() }
+}
+async function renameGroup(f) {
+  const nombre = String(new FormData(f).get('nombre') || '').trim(), g = S.g, d = S.groups[g]?.doc; if (!nombre || !d) return;
+  const b = F.writeBatch(db); b.update(D('grupos', g), { nombre }); b.set(D('invitaciones', d.codigo), { g, nombre });
+  if (await run(() => b.commit(), 'Nombre cambiado')) { S.groups[g].doc = { ...d, nombre }; openManage(); render() }
+}
+async function newGroup(f) {
+  const nombre = String(new FormData(f).get('nombre') || '').trim(); if (!nombre) return;
+  f.querySelector('[type=submit]').disabled = true;
+  try { const g = await createGroup(nombre, S.perfil.alias); S.perfil.grupos = [...new Set([...(S.perfil.grupos || []), g])]; syncGroups(); setGroup(g); toast('Grupo creado'); openManage() }
+  catch (e) { console.warn(e); toast('No se pudo crear el grupo.'); f.querySelector('[type=submit]').disabled = false }
+}
+async function joinCodeForm(f) {
+  const code = codeFrom(new FormData(f).get('code')); if (!code) return;
+  f.querySelector('[type=submit]').disabled = true; await acceptCode(code);
+}
+async function acceptCode(code) {
+  try {
+    const r = await joinByCode(code, S.perfil.alias);
+    S.perfil.grupos = [...new Set([...(S.perfil.grupos || []), r.g])]; syncGroups(); setGroup(r.g);
+    closeSheet(); toast(r.ya ? 'Ya estabas en «' + r.nombre + '»' : 'Te has unido a «' + r.nombre + '»');
+    if (location.hash !== '#familia') location.hash = 'familia';
+  } catch (e) { console.warn(e); toast(e?.code === 'no-invite' || e?.code === 'permission-denied' ? 'Ese enlace de invitación no existe o ya no vale.' : 'No se pudo completar.'); closeSheet() }
 }
 /* ---------- estadísticas ---------- */
 let statsT = 0;
@@ -896,30 +1133,32 @@ function queueStats() {
     const c = k => S.mine.filter(x => x.kind === k).length, day = new Date().toISOString().slice(0, 10);
     const st = { items: S.mine.length, libros: c('libro'), series: c('serie'), pelis: c('peli'), vistos: S.mine.filter(x => x.status === 'terminado').length, puntuados: S.mine.filter(x => myNota(x) > 0).length, enviados: S.sent.length, dia: day };
     const key = JSON.stringify(st); if (key === S.statsSent) return;
-    try { await F.setDoc(D('estad', S.uid), { ...st, ultima: Date.now() }); S.statsSent = key } catch (e) { }
+    try { await Promise.all((S.perfil?.grupos || []).map(g => F.setDoc(D('grupos', g, 'estad', S.uid), { ...st, ultima: Date.now() }))); S.statsSent = key } catch (e) { console.warn(e) }
   }, 4000);
 }
 async function openStats() {
   openSheet('<h2 style="padding-right:40px">Estadísticas</h2><p class="mut">Cargando…</p>', 'stats');
-  let est = {}; try { const s = await F.getDocs(F.collection(db, 'estad')); est = Object.fromEntries(s.docs.map(d => [d.id, d.data()])) } catch (e) { }
+  let est = {}; try { const s = await F.getDocs(F.collection(db, 'grupos', S.g, 'estad')); est = Object.fromEntries(s.docs.map(d => [d.id, d.data()])) } catch (e) { }
   if (S.sheet !== 'stats') return;
   const now = Date.now(), mem = Object.entries(S.mem), num = n => Number(n || 0);
   const act = days => mem.filter(([id]) => est[id]?.ultima && now - est[id].ultima < days * 864e5).length;
   const sum = k => Object.values(est).reduce((t, e) => t + num(e[k]), 0);
   const famK = k => S.fam.filter(x => x.kind === k).length;
   const kinds = [['Libros', sum('libros') + famK('libro')], ['Series', sum('series') + famK('serie')], ['Películas', sum('pelis') + famK('peli')]], kmax = Math.max(1, ...kinds.map(k => k[1]));
-  const fichas = Object.values(S.fichas), votos = fichas.reduce((t, f) => t + (avg(f)?.n || 0), 0);
-  const rated = fichas.map(f => ({ f, a: avg(f) })).filter(x => x.a).sort((a, b) => b.a.a - a.a.a || b.a.n - a.a.n).slice(0, 5);
-  const most = fichas.map(f => ({ f, a: avg(f) })).filter(x => x.a).sort((a, b) => b.a.n - a.a.n || b.a.a - a.a.a).slice(0, 5);
+  const keys = new Set([...Object.values(S.gv).flatMap(x => Object.keys(x.notas || {})), ...(isLegacy(S.g) ? Object.keys(S.fichas) : [])]);
+  const titleOf = k => S.fichas[k]?.title || [...S.mine, ...S.fam].find(x => fkey(x) === k)?.title || '';
+  const all = [...keys].map(k => ({ f: { title: titleOf(k) }, a: avgK(k) })).filter(x => x.a && x.f.title), votos = all.reduce((t, x) => t + x.a.n, 0);
+  const rated = [...all].sort((a, b) => b.a.a - a.a.a || b.a.n - a.a.n).slice(0, 5);
+  const most = [...all].sort((a, b) => b.a.n - a.a.n || b.a.a - a.a.a).slice(0, 5);
   const famSeen = S.fam.filter(x => (x.seenBy || []).length).length;
   const tile = (n, l) => `<div class="tile"><b>${esc(n)}</b><span>${esc(l)}</span></div>`;
   const rows = mem.map(([id, m]) => ({ id, m, e: est[id] || {} })).sort((a, b) => num(b.e.items) - num(a.e.items));
-  openSheet(`<h2 style="padding-right:40px">Estadísticas</h2>
+  openSheet(`<h2 style="padding-right:40px">Estadísticas de «${esc(gName(S.g))}»</h2>
    <div class="tiles">${tile(mem.length, 'miembros')}${tile(act(7), 'activos esta semana')}${tile(sum('items') + S.fam.length, 'títulos en total')}${tile(S.fam.length, 'en la lista común')}${tile(sum('enviados'), 'recomendaciones enviadas')}${tile(votos, 'votos')}</div>
    <h3 class="sth">Por tipo</h3><div class="bars">${kinds.map(([l, n]) => `<div class="bar"><span>${l}</span><i style="width:${Math.round(n / kmax * 100)}%"></i><b>${n}</b></div>`).join('')}</div>
    <h3 class="sth">Por persona</h3><div class="scroll"><table class="st"><thead><tr><th>Persona</th><th>Títulos</th><th>Vistos</th><th>Puntuados</th><th>Enviados</th><th>Última vez</th></tr></thead><tbody>
    ${rows.map(r => `<tr><td>${esc(r.m.alias || 'alguien')}${r.id === S.uid ? ' (tú)' : ''}</td><td>${num(r.e.items)}</td><td>${num(r.e.vistos)}</td><td>${num(r.e.puntuados)}</td><td>${num(r.e.enviados)}</td><td>${r.e.ultima ? esc(ago(r.e.ultima)) : '—'}</td></tr>`).join('')}</tbody></table></div>
-   ${rated.length ? `<h3 class="sth">Mejor valorados por el grupo</h3><ol class="top">${rated.map(x => `<li>${esc(x.f.title)} <span class="mut">${x.a.a}/10 · ${x.a.n} voto${x.a.n > 1 ? 's' : ''}</span></li>`).join('')}</ol>` : ''}
+   ${rated.length ? `<h3 class="sth">Mejor valorados en el grupo</h3><ol class="top">${rated.map(x => `<li>${esc(x.f.title)} <span class="mut">${x.a.a}/10 · ${x.a.n} voto${x.a.n > 1 ? 's' : ''}</span></li>`).join('')}</ol>` : ''}
    ${most.length ? `<h3 class="sth">Más votados</h3><ol class="top">${most.map(x => `<li>${esc(x.f.title)} <span class="mut">${x.a.n} voto${x.a.n > 1 ? 's' : ''} · ${x.a.a}/10</span></li>`).join('')}</ol>` : ''}
    <p class="mut small">Lista común: ${S.fam.length} títulos, ${famSeen} ya vistos o leídos por alguien. Las cifras de cada persona se actualizan cuando abre la app; quien aún no la ha abierto con esta versión sale a cero. Solo se comparten números, nunca los títulos de las listas privadas.</p>`, 'stats');
 }
@@ -931,8 +1170,7 @@ async function init() {
     stopSubs(); closeSheet();
     if (!u) { S.uid = null; showLogin(); return }
     S.uid = u.uid; gate('<p class="mut">Entrando…</p>');
-    try { const s = await F.getDoc(D('miembros', u.uid)); if (s.exists()) { S.member = s.data(); startApp(); return } } catch (e) { }
-    showJoin();
+    await enterApp();
   });
 }
 init();
