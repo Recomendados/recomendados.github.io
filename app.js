@@ -292,10 +292,39 @@ function askDiscard() {
 function requestClose() { if (S.dirty) askDiscard(); else closeSheet() }
 addEventListener('popstate', () => {
   if (S.popping) { S.popping = false; return }
+  if (!$('#zoom').hidden) { S.zoomHist = false; hideZoom(); return }
   if ($('#sheet').hidden) return;
   if (S.dirty) { try { history.pushState({ sheet: 1 }, ''); S.hist = true } catch (e) { } askDiscard(); return }
   S.hist = false; hideSheet();
 });
+/* ---------- portada a pantalla completa ---------- */
+const bigImg = u => {
+  if (!u) return '';
+  if (u.includes('image.tmdb.org')) return u.replace(/\/t\/p\/w\d+\//, '/t/p/w780/');
+  if (u.includes('covers.openlibrary.org')) return u.replace(/-[SM]\.jpg$/, '-L.jpg');
+  if (u.includes('books.google')) return u.replace(/&fife=[^&]*/, '') + '&fife=w800-h1200';
+  return u;
+};
+function openZoom() {
+  const it = S.cur?.it; const small = it && posterOf(it); if (!small) return;
+  const z = $('#zoom'), im = z.querySelector('img'), big = safeImg(bigImg(small)) || small;
+  im.src = small; im.alt = 'Portada de ' + (it.title || '');
+  if (big !== small) { const pre = new Image(); pre.referrerPolicy = 'no-referrer'; pre.onload = () => { if (!z.hidden && im.src === small) im.src = big }; pre.src = big }
+  z.hidden = false; document.body.classList.add('zooming');
+  try { history.pushState({ zoom: 1 }, ''); S.zoomHist = true } catch (e) { S.zoomHist = false }
+  try { z.requestFullscreen?.({ navigationUI: 'hide' }).catch(() => { }) } catch (e) { }
+  z.querySelector('.zx').focus({ preventScroll: true });
+}
+function hideZoom() {
+  const z = $('#zoom'); if (z.hidden) return false;
+  z.hidden = true; z.querySelector('img').removeAttribute('src'); document.body.classList.remove('zooming');
+  if (document.fullscreenElement) document.exitFullscreen?.().catch(() => { });
+  $('.cvbtn')?.focus({ preventScroll: true });
+  return true;
+}
+function closeZoom() { if (hideZoom() && S.zoomHist) { S.zoomHist = false; S.popping = true; history.back() } }
+document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && !$('#zoom').hidden) closeZoom() });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#zoom').hidden) { e.stopPropagation(); closeZoom() } }, true);
 const refreshDetail = () => { if (S.sheet === 'item' && S.cur) openItem(S.cur.ctx, S.cur.id, true) };
 const srcOf = ctx => ({ other: S.other, mine: S.mine, fam: S.fam, inbox: S.inbox, sent: S.sent, sugg: S.sugg.map((x, i) => ({ ...x, id: String(i) })) }[ctx] || []);
 function links(it) {
@@ -337,7 +366,7 @@ function openItem(ctx, id, keep) {
   if (ctx === 'inbox') c = it.state === 'nueva' ? `<div class="acts"><button class="pri" data-act="keep" data-id="${esc(id)}">Guardar en mi lista</button><button data-act="tofam" data-id="${esc(id)}">Añadir al grupo</button><button class="ghost" data-act="discard" data-id="${esc(id)}">Descartar</button></div>` : `<p class="mut">${it.state === 'guardada' ? 'Ya la guardaste.' : 'La descartaste.'}</p>`;
   if (ctx === 'other') c = `<div class="acts"><button class="pri" data-act="othermine">Guardar en mi lista</button><button data-act="otherfam">Añadir al grupo</button></div>`;
   if (ctx === 'sugg') c = `<div class="acts"><button class="pri" data-act="savesugg">Guardar en mi lista</button><button data-act="suggfam">Añadir al grupo</button><button data-act="sgseen" data-id="${esc(id)}">✓ ${lib ? 'Ya lo leí' : 'Ya la vi'}</button><button class="ghost" data-act="sgno" data-id="${esc(id)}">✕ Descartar</button></div>`;
-  openSheet(`<div class="det">${coverHTML(it)}<div><span class="kind">${k.n}${(it.year || f?.year) ? ' · ' + esc(it.year || f.year) : ''}</span><h2>${esc(it.title)}</h2>${(it.creator || f?.creator) ? `<p class="m">${esc(it.creator || f.creator)}</p>` : ''}${line ? `<p class="by">${esc(line)}</p>` : ''}</div></div>
+  openSheet(`<div class="det">${posterOf(it) ? `<button class="cvbtn" data-act="zoom" aria-label="Ver la portada a pantalla completa">${coverHTML(it)}</button>` : coverHTML(it)}<div><span class="kind">${k.n}${(it.year || f?.year) ? ' · ' + esc(it.year || f.year) : ''}</span><h2>${esc(it.title)}</h2>${(it.creator || f?.creator) ? `<p class="m">${esc(it.creator || f.creator)}</p>` : ''}${line ? `<p class="by">${esc(line)}</p>` : ''}</div></div>
    ${it.note ? `<p class="note">${esc(it.note)}</p>` : ''}${top ? `<div class="mine">${top}</div>` : ''}${infoHTML(it)}${c}
    <p class="mut small">Ver en: ${links(it).map(([n, u]) => `<a href="${esc(safeUrl(u))}" target="_blank" rel="noopener">${esc(n)}</a>`).join(' · ')}</p>`, 'item', keep);
   if (!keep) enrich(it, false);
@@ -804,6 +833,8 @@ const A = {
   publico: async b => { const on = b.checked; if (await run(() => patch('miembros', S.uid, { publico: on }), on ? 'Tu lista ahora la ve el grupo' : 'Tu lista vuelve a ser privada')) { } else b.checked = !on },
   stats: () => openStats(),
   shareapp: () => openShareList(),
+  zoom: () => openZoom(),
+  unzoom: () => closeZoom(),
   sgno: b => hideSugg(S.sugg[+b.dataset.id]),
   sgseen: b => openSeen(S.sugg[+b.dataset.id]),
   sgrate: b => saveSeen(+b.dataset.v),
