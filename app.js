@@ -209,6 +209,64 @@ function empty(ctx, total) {
   const t = { mine: ['Tu lista está vacía', 'Apunta aquí lo que te recomienden: solo lo ves tú.'], fam: ['La lista del grupo está vacía', 'Lo que añadáis aquí lo ve todo el grupo.'] }[ctx];
   return `<div class="empty">${stack}<h3>${t[0]}</h3><p>${t[1]}</p><div class="acts" style="justify-content:center"><button class="pri" data-act="add">Añadir la primera</button><button data-act="import">Importar una lista</button></div></div>`;
 }
+/* ---------- repetidos ---------- */
+// Mismo título: mismo tipo y misma ficha (TMDB, Google Books, Open Library); sin ficha, mismo título y mismo año.
+function sameTitle(a, b) {
+  if (!a || !b || a.kind !== b.kind) return false;
+  if (a.ref?.id != null && b.ref?.id != null) return fkey(a) === fkey(b);
+  if (core(a.title || '') !== core(b.title || '')) return false;
+  return !(a.year && b.year && String(a.year) !== String(b.year));
+}
+const isMinePath = path => path[0] === 'usuarios';
+S.pend = [];
+function dupOf(path, it) {
+  const now = Date.now(), list = isMinePath(path) ? S.mine : S.fam, key = path.join('/');
+  S.pend = S.pend.filter(x => now - x.t < 15000);
+  return list.find(x => sameTitle(x, it)) || S.pend.find(x => x.path === key && sameTitle(x.it, it))?.it;
+}
+// Añade a una lista si no está ya. Devuelve true si lo añade, 'dup' si ya estaba, false si falla.
+async function addNew(path, data, msg) {
+  const d = dupOf(path, data);
+  if (d) { toast((isMinePath(path) ? 'Ya está en tu lista: ' : 'Ya está en la lista del grupo: ') + (d.title || data.title)); return 'dup' }
+  S.pend.push({ path: path.join('/'), it: data, t: Date.now() });
+  const ok = await run(() => put(path, nid(), data), msg);
+  if (!ok) S.pend = S.pend.filter(x => x.it !== data);
+  return ok;
+}
+// Grupos de títulos repetidos en una lista
+function dupGroups(list) {
+  const out = [], used = new Set();
+  for (const a of list) {
+    if (used.has(a.id)) continue;
+    const g = list.filter(b => !used.has(b.id) && sameTitle(a, b));
+    if (g.length > 1) { g.forEach(x => used.add(x.id)); out.push(g) }
+  }
+  return out;
+}
+// Cuál se queda: el que tiene nota, luego el visto, luego el más antiguo
+const keepScore = (x, ctx) => ctx === 'mine' ? (myNota(x) > 0 ? 4 : 0) + (x.status === 'terminado' ? 2 : x.status === 'empezado' ? 1 : 0) : ((x.seenBy || []).length ? 2 : 0) + (x.addedBy === S.uid ? 1 : 0);
+async function mergeDups(ctx) {
+  const list = ctx === 'mine' ? S.mine : S.fam, path = ctx === 'mine' ? P.mine() : FAM(), groups = dupGroups(list);
+  if (!groups.length) return;
+  const extra = groups.reduce((t, g) => t + g.length - 1, 0);
+  if (!confirm(`Hay ${groups.length} título${groups.length === 1 ? '' : 's'} repetido${groups.length === 1 ? '' : 's'}. Se quedará una copia de cada uno (la que tenga tu nota o estado) y se quitarán ${extra}. ¿Seguir?`)) return;
+  let n = 0;
+  for (const g of groups) {
+    const keep = [...g].sort((a, b) => keepScore(b, ctx) - keepScore(a, ctx) || (a.created || 0) - (b.created || 0))[0];
+    const fix = {};
+    for (const x of g) {
+      if (x === keep) continue;
+      if (!keep.note && x.note) fix.note = x.note;
+      if (!keep.by && x.by) fix.by = x.by;
+      if (!keep.poster && x.poster) fix.poster = x.poster;
+      if (ctx === 'fam') fix.seenBy = [...new Set([...(fix.seenBy || keep.seenBy || []), ...(x.seenBy || [])])];
+    }
+    if (Object.keys(fix).length && !(ctx === 'fam' && Object.keys(fix).length === 1 && fix.seenBy?.length === (keep.seenBy || []).length)) await patch(path, keep.id, fix).catch(e => console.warn(e));
+    for (const x of g) if (x !== keep) { try { await del(path, x.id); n++ } catch (e) { console.warn(e) } }
+  }
+  toast(`Quitados ${n} repetido${n === 1 ? '' : 's'}`);
+}
+const dupBar = (list, ctx) => { const g = dupGroups(list); if (!g.length) return ''; const n = g.reduce((t, x) => t + x.length - 1, 0); return `<div class="dupbar"><span>Hay ${n} título${n === 1 ? '' : 's'} repetido${n === 1 ? '' : 's'}: ${g.slice(0, 3).map(x => esc(x[0].title)).join(', ')}${g.length > 3 ? '…' : ''}</span><button class="sm" data-act="mergedups" data-v="${ctx}">Quitar repetidos</button></div>` };
 function grid(arr, ctx) { const f = filt(arr, ctx); return f.length ? `<div class="grid">${f.map(it => card(it, ctx)).join('')}</div>` : empty(ctx, arr.length) }
 function row(it) {
   const inc = S.box === 'in', st = { nueva: inc ? 'Nueva' : 'Pendiente de abrir', guardada: 'Guardada', descartada: 'Descartada' }[it.state] || '';
@@ -220,7 +278,7 @@ function row(it) {
 function famView() {
   const seg = `<div class="seg" style="margin-bottom:14px"><button data-act="famview" data-v="comun" aria-pressed="${S.famView === 'comun'}">Lista común</button><button data-act="famview" data-v="cada" aria-pressed="${S.famView === 'cada'}">Listas de cada uno</button></div>`;
   const gbar = `<div class="gbar"><button class="gsel" data-act="groups" aria-label="Cambiar de grupo">👥 <b>${esc(gName(S.g))}</b> ▾</button><button class="sm ghost" data-act="managegroup">Gestionar e invitar</button></div>`;
-  if (S.famView === 'comun') return gbar + seg + grid(S.fam, 'fam');
+  if (S.famView === 'comun') return gbar + seg + dupBar(S.fam, 'fam') + grid(S.fam, 'fam');
   const pub = Object.entries(S.mem).filter(([id, m]) => id !== S.uid && m?.publico).sort((a, b) => (a[1].alias || '').localeCompare(b[1].alias || ''));
   const mine = S.mem[S.uid]?.publico;
   if (!pub.length) return gbar + seg + `<div class="empty"><h3>Nadie comparte su lista todavía</h3><p>Cada persona decide si enseña su lista personal con el botón «Compartir mi lista», arriba. ${mine ? 'La tuya ya es visible para el grupo.' : 'La tuya ahora mismo es privada.'}</p><button data-act="shareapp">${mine ? 'Dejar de compartir la mía' : 'Compartir mi lista'}</button></div>`;
@@ -265,7 +323,7 @@ function render() {
   $('#fab').hidden = S.tab === 'recibidas' || S.tab === 'descubrir';
   const v = $('#view');
   if (!S.loaded && S.tab !== 'descubrir') { v.innerHTML = '<p class="mut">Cargando…</p>'; return }
-  v.innerHTML = S.tab === 'mi-lista' ? grid(S.mine, 'mine') : S.tab === 'familia' ? famView() : S.tab === 'recibidas' ? inboxView() : discoverView();
+  v.innerHTML = S.tab === 'mi-lista' ? dupBar(S.mine, 'mine') + grid(S.mine, 'mine') : S.tab === 'familia' ? famView() : S.tab === 'recibidas' ? inboxView() : discoverView();
 }
 
 /* ---------- hojas ---------- */
@@ -567,7 +625,8 @@ function openSeen(it) {
 }
 async function saveSeen(n) {
   const it = S.seenIt; if (!it) return;
-  const ok = await run(() => put(P.mine(), nid(), { ...pick(it), note: '', by: 'Sugerencias', status: 'terminado', nota: n, rating: Math.round(n / 2), created: Date.now() }), it.kind === 'libro' ? 'Guardado en tu lista como leído' : 'Guardada en tu lista como vista');
+  const ex = dupOf(P.mine(), it), msg0 = it.kind === 'libro' ? 'Guardado en tu lista como leído' : 'Guardada en tu lista como vista';
+  const ok = ex ? await run(() => patch(P.mine(), ex.id, { status: 'terminado', nota: n, rating: Math.round(n / 2) }), msg0) : await run(() => put(P.mine(), nid(), { ...pick(it), note: '', by: 'Sugerencias', status: 'terminado', nota: n, rating: Math.round(n / 2), created: Date.now() }), it.kind === 'libro' ? 'Guardado en tu lista como leído' : 'Guardada en tu lista como vista');
   if (!ok) return; if (n) vote(it, n);
   S.sugg = S.sugg.filter(x => x.key !== it.key); S.seenIt = null; closeSheet(); render();
 }
@@ -617,8 +676,9 @@ async function saveItem(f) {
   if (S.form.id) ok = await run(() => patch(S.form.ctx === 'fam' ? FAM() : P.mine(), S.form.id, base), 'Guardado');
   else {
     const now = Date.now();
-    ok = g('dest') === 'fam' ? await run(() => put(FAM(), nid(), { ...base, addedBy: S.uid, seenBy: [], created: now }), 'Añadido al grupo')
-      : await run(() => put(P.mine(), nid(), { ...base, status: 'pendiente', rating: 0, created: now }), 'Añadido a tu lista');
+    ok = g('dest') === 'fam' ? await addNew(FAM(), { ...base, addedBy: S.uid, seenBy: [], created: now }, 'Añadido al grupo')
+      : await addNew(P.mine(), { ...base, status: 'pendiente', rating: 0, created: now }, 'Añadido a tu lista');
+    if (ok === 'dup') { btn.disabled = false; btn.textContent = 'Añadir'; return }
   }
   closeSheet(); if (ok) enrich(base, false);
 }
@@ -673,8 +733,8 @@ async function saveName(f) {
 }
 async function keepEnv(id, dest) {
   const it = S.inbox.find(x => x.id === id); if (!it) return; const now = Date.now(), by = who(it.from);
-  const ok = dest === 'fam' ? await run(() => put(FAM(), nid(), { ...pick(it), note: it.note || '', by, addedBy: S.uid, seenBy: [], created: now }), 'Añadido al grupo')
-    : await run(() => put(P.mine(), nid(), { ...pick(it), by, status: 'pendiente', rating: 0, created: now }), 'Guardado en tu lista');
+  const ok = dest === 'fam' ? await addNew(FAM(), { ...pick(it), note: it.note || '', by, addedBy: S.uid, seenBy: [], created: now }, 'Añadido al grupo')
+    : await addNew(P.mine(), { ...pick(it), by, status: 'pendiente', rating: 0, created: now }, 'Guardado en tu lista');
   if (ok) await run(() => patch('envios', id, { state: 'guardada' }));
   if (!$('#sheet').hidden) closeSheet();
 }
@@ -799,14 +859,16 @@ async function impKind(i, kind) {
 async function doImport(f) {
   const d = new FormData(f), dest = d.get('dest'), by = String(d.get('by') || '').trim(), rows = S.imp.rows.filter(r => r.inc);
   const b = f.querySelector('[type=submit]'); b.disabled = true;
-  const made = []; let n = 0;
+  const made = []; let n = 0, dups = 0;
   for (const r of rows) {
     const c = r.cands[r.pick] || {}, base = { kind: c.kind || r.p.kind || 'peli', title: c.title || r.p.title, creator: c.creator || r.p.creator || '', year: c.year || r.p.year || '', note: '', ref: c.ref || null, poster: c.poster || '', by: r.p.by || by, created: Date.now() - n };
     b.textContent = `Importando ${++n} de ${rows.length}…`;
-    const ok = dest === 'fam' ? await run(() => put(FAM(), nid(), { ...base, addedBy: S.uid, seenBy: [] })) : await run(() => put(P.mine(), nid(), { ...base, status: 'pendiente', rating: 0 }));
-    if (ok) made.push(base);
+    const path = dest === 'fam' ? FAM() : P.mine();
+    if (dupOf(path, base)) { dups++; continue }
+    const ok = await addNew(path, dest === 'fam' ? { ...base, addedBy: S.uid, seenBy: [] } : { ...base, status: 'pendiente', rating: 0 });
+    if (ok === true) made.push(base);
   }
-  closeSheet(); toast(`${made.length} título${made.length === 1 ? '' : 's'} importado${made.length === 1 ? '' : 's'}`);
+  closeSheet(); toast(`${made.length} título${made.length === 1 ? '' : 's'} importado${made.length === 1 ? '' : 's'}` + (dups ? ` · ${dups} ya estaba${dups === 1 ? '' : 'n'}` : ''));
   setTimeout(() => { location.hash = dest === 'fam' ? 'familia' : 'mi-lista' }, 200);
   for (const it of made.slice(0, 60)) await enrich(it, false);
 }
@@ -842,14 +904,15 @@ const A = {
   vote: async b => { const { id, it } = S.cur, n = +b.dataset.v, cur = myVote(fkey(it)); await vote(it, cur === n ? 0 : n); openItem('fam', id, true) },
   seen: async () => { const { id, it } = S.cur, s = it.seenBy || [], nx = s.includes(S.uid) ? s.filter(x => x !== S.uid) : [...s, S.uid]; if (await run(() => patch(FAM(), id, { seenBy: nx }))) openItem('fam', id, true) },
   send: openSend,
-  copyfam: async () => { const it = S.cur.it; if (await run(() => put(FAM(), nid(), { ...pick(it), by: it.by || '', addedBy: S.uid, seenBy: it.status === 'terminado' ? [S.uid] : [], created: Date.now() }), 'Añadido al grupo')) closeSheet() },
-  copymine: async () => { const it = S.cur.it; if (await run(() => put(P.mine(), nid(), { ...pick(it), by: it.by || '', status: (it.seenBy || []).includes(S.uid) ? 'terminado' : 'pendiente', rating: 0, created: Date.now() }), 'Guardado en tu lista')) closeSheet() },
+  copyfam: async () => { const it = S.cur.it; if (await addNew(FAM(), { ...pick(it), by: it.by || '', addedBy: S.uid, seenBy: it.status === 'terminado' ? [S.uid] : [], created: Date.now() }, 'Añadido al grupo')) closeSheet() },
+  copymine: async () => { const it = S.cur.it; if (await addNew(P.mine(), { ...pick(it), by: it.by || '', status: (it.seenBy || []).includes(S.uid) ? 'terminado' : 'pendiente', rating: 0, created: Date.now() }, 'Guardado en tu lista')) closeSheet() },
   famview: b => { S.famView = b.dataset.v; render() },
   otherpick: b => { watchOther(b.dataset.v); render() },
-  othermine: async () => { const it = S.cur.it; if (await run(() => put(P.mine(), nid(), { ...pick(it), note: '', by: who(S.otherId), status: 'pendiente', rating: 0, created: Date.now() }), 'Guardado en tu lista')) closeSheet() },
-  otherfam: async () => { const it = S.cur.it; if (await run(() => put(FAM(), nid(), { ...pick(it), note: '', by: who(S.otherId), addedBy: S.uid, seenBy: [], created: Date.now() }), 'Añadido al grupo')) closeSheet() },
+  othermine: async () => { const it = S.cur.it; if (await addNew(P.mine(), { ...pick(it), note: '', by: who(S.otherId), status: 'pendiente', rating: 0, created: Date.now() }, 'Guardado en tu lista')) closeSheet() },
+  otherfam: async () => { const it = S.cur.it; if (await addNew(FAM(), { ...pick(it), note: '', by: who(S.otherId), addedBy: S.uid, seenBy: [], created: Date.now() }, 'Añadido al grupo')) closeSheet() },
   stats: () => openStats(),
   groups: () => openGroups(),
+  mergedups: b => mergeDups(b.dataset.v),
   managegroup: () => openManage(),
   setgroup: b => { setGroup(b.dataset.v); closeSheet(); toast('Ahora estás en «' + gName(b.dataset.v) + '»') },
   leavegroup: () => leaveGroup(),
@@ -866,8 +929,8 @@ const A = {
   sghidden: () => openHidden(),
   unhide: async b => { const id = b.dataset.v; if (await run(() => del(HID(), id), 'Recuperada')) { delete S.hidden[id]; openHidden() } },
   sharelist: b => setShare(b.dataset.v === 'on'),
-  savesugg: async () => { const it = S.cur.it; if (await run(() => put(P.mine(), nid(), { ...pick(it), note: '', by: 'Sugerencias', status: 'pendiente', rating: 0, created: Date.now() }), 'Guardado en tu lista')) closeSheet() },
-  suggfam: async () => { const it = S.cur.it; if (await run(() => put(FAM(), nid(), { ...pick(it), note: '', by: 'Sugerencias', addedBy: S.uid, seenBy: [], created: Date.now() }), 'Añadido al grupo')) closeSheet() },
+  savesugg: async () => { const it = S.cur.it; if (await addNew(P.mine(), { ...pick(it), note: '', by: 'Sugerencias', status: 'pendiente', rating: 0, created: Date.now() }, 'Guardado en tu lista')) closeSheet() },
+  suggfam: async () => { const it = S.cur.it; if (await addNew(FAM(), { ...pick(it), note: '', by: 'Sugerencias', addedBy: S.uid, seenBy: [], created: Date.now() }, 'Añadido al grupo')) closeSheet() },
   edit: () => openForm(S.cur.it, S.cur.ctx),
   del: async b => {
     if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = '¿Seguro? Toca otra vez'; return }
