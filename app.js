@@ -1061,7 +1061,7 @@ async function checkInviteLink() {
 function openGroups() {
   const gs = S.perfil?.grupos || [];
   openSheet(`<h2 style="padding-right:40px">Tus grupos</h2>
-  <div class="glist">${gs.map(g => { const d = S.groups[g]?.doc, n = Object.keys(S.groups[g]?.mem || {}).length; return `<button class="gitem" data-act="setgroup" data-v="${esc(g)}" aria-pressed="${g === S.g}"><b>${esc(gName(g))}</b><span>${n + (isLegacy(g) ? Object.keys(S.legacyMem || {}).filter(id => !S.groups[g]?.mem?.[id]).length : 0)} miembro${n === 1 ? '' : 's'}${d?.admin === S.uid ? ' · lo administras' : ''}</span>${g === S.g ? '<i>✓</i>' : ''}</button>` }).join('')}</div>
+  <div class="glist">${gs.map(g => { const d = S.groups[g]?.doc, n = Object.keys(S.groups[g]?.mem || {}).length; const t = n + (isLegacy(g) ? Object.keys(S.legacyMem || {}).filter(id => !S.groups[g]?.mem?.[id]).length : 0); return `<button class="gitem" data-act="setgroup" data-v="${esc(g)}" aria-pressed="${g === S.g}"><b>${esc(gName(g))}</b><span>${t} miembro${t === 1 ? '' : 's'}${d?.admin === S.uid ? ' · lo administras' : ''}</span>${g === S.g ? '<i>✓</i>' : ''}</button>` }).join('')}</div>
   <div class="acts"><button data-act="managegroup">Gestionar «${esc(gName(S.g))}» e invitar</button></div>
   <h3 class="sth">Crear un grupo</h3>
   <form data-form="newgroup"><label>Nombre<input name="nombre" maxlength="60" required placeholder="Amigos, Trabajo…"></label><button class="pri" type="submit">Crear grupo</button></form>
