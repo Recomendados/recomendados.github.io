@@ -1,12 +1,13 @@
 // Pruebas de las reglas de Firestore con el emulador oficial.
 // Se ejecutan en GitHub Actions: npx firebase emulators:exec --only firestore "node tests/rules.test.mjs"
 import { initializeTestEnvironment, assertSucceeds, assertFails } from '@firebase/rules-unit-testing';
-import { doc, getDoc, getDocs, setDoc, updateDoc, deleteDoc, collection, query, where, writeBatch } from 'firebase/firestore';
+import { doc, getDoc, getDocs, setDoc, updateDoc, deleteDoc, collection, query, where, writeBatch, setLogLevel } from 'firebase/firestore';
+setLogLevel('silent');
 import { readFileSync } from 'node:fs';
 
 const LEG = 'familia-6omxzvbx', LG = 'legado-' + LEG;
 const env = await initializeTestEnvironment({ projectId: 'demo-recomendados', firestore: { rules: readFileSync('firestore.rules', 'utf8') } });
-const db = uid => env.authenticatedContext(uid).firestore();
+const dbs = {}, db = uid => dbs[uid] || (dbs[uid] = env.authenticatedContext(uid).firestore());
 const anon = env.unauthenticatedContext().firestore();
 let ok = 0, bad = 0;
 async function t(name, p) { try { await p; ok++; console.log('  ✓', name) } catch (e) { bad++; console.log('  ✗', name, '\n     ', e?.message || e) } }
