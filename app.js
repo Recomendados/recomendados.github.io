@@ -1256,7 +1256,7 @@ async function loadCast(r) {
 // Banda sonora: quién la compuso y enlace a Spotify (búsqueda por el título original)
 function musicHTML(it, music) {
   const f = fichaOf(it), t = f?.origTitle || it.title, q = `${t} soundtrack`;
-  const sp = `https://open.spotify.com/search/${encodeURIComponent(q)}/albums`;
+  const sp = `https://open.spotify.com/search/${encodeURIComponent(q)}`;
   return `<div class="bso"><h4>Banda sonora</h4><p>${music.length ? music.map(m => `<button class="plink" data-act="composer" data-id="${m.id}" data-v="${esc(m.name)}">${esc(m.name)}</button>`).join(', ') : '<span class="mut">No consta quién compuso la música.</span>'}</p><a class="spot" href="${esc(sp)}" target="_blank" rel="noopener">▶ Escuchar en Spotify</a></div>`;
 }
 async function musicWorks(pid) {
