@@ -739,7 +739,7 @@ function closeZoom() { if (hideZoom() && S.zoomHist) { S.zoomHist = false; S.pop
 document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && !$('#zoom').hidden) closeZoom() });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#zoom').hidden) { e.stopPropagation(); closeZoom() } }, true);
 const refreshDetail = () => { if (S.sheet === 'item' && S.cur) openItem(S.cur.ctx, S.cur.id, true) };
-const srcOf = ctx => ({ other: S.other, mine: S.mine, fam: S.fam, inbox: S.inbox, sent: S.sent, sugg: S.sugg.map((x, i) => ({ ...x, id: String(i) })) }[ctx] || []);
+const srcOf = ctx => ({ prev: S.prev || [], other: S.other, mine: S.mine, fam: S.fam, inbox: S.inbox, sent: S.sent, sugg: S.sugg.map((x, i) => ({ ...x, id: String(i) })) }[ctx] || []);
 function links(it) {
   const f = fichaOf(it), q = [it.title, it.year || f?.year].filter(Boolean).join(' ');
   if (it.kind === 'libro') return [['Goodreads', 'https://www.goodreads.com/search?q=' + enc([it.title, it.creator || f?.creator].filter(Boolean).join(' '))], f?.gbUrl && ['Google Books', f.gbUrl], f?.olUrl && ['Open Library', f.olUrl]].filter(Boolean);
@@ -766,7 +766,7 @@ function openItem(ctx, id, keep) {
   const it = srcOf(ctx).find(x => x.id === id); if (!it) { closeSheet(); return }
   if (!keep) S.synOpen = false;
   S.cur = { ctx, id, it }; const k = K[it.kind] || K.peli, lib = it.kind === 'libro', f = fichaOf(it);
-  const line = [it.by && ctx !== 'inbox' && ctx !== 'sent' ? 'Recomendado por ' + it.by : '', ctx === 'fam' && it.addedBy ? 'Añadido por ' + who(it.addedBy) : '', ctx === 'other' ? 'En la lista de ' + who(S.otherId) + ' · ' + ((K[it.kind] || K.peli).s[ST.indexOf(it.status || 'pendiente')] || '') + (myNota(it) ? ' · ' + starsTxt(myNota(it)) + ' (' + myNota(it) + '/10)' : '') : '', ctx === 'inbox' ? 'Te lo envió ' + whoEnv(it, it.from) : '', ctx === 'sent' ? 'Enviado a ' + whoEnv(it, it.to) : '', ctx === 'sugg' && it.why ? it.why : ''].filter(Boolean).join(' · ');
+  const line = [it.by && ctx !== 'inbox' && ctx !== 'sent' ? 'Recomendado por ' + it.by : '', ctx === 'fam' && it.addedBy ? 'Añadido por ' + who(it.addedBy) : '', ctx === 'other' ? 'En la lista de ' + who(S.otherId) + ' · ' + ((K[it.kind] || K.peli).s[ST.indexOf(it.status || 'pendiente')] || '') + (myNota(it) ? ' · ' + starsTxt(myNota(it)) + ' (' + myNota(it) + '/10)' : '') : '', ctx === 'inbox' ? 'Te lo envió ' + whoEnv(it, it.from) : '', ctx === 'sent' ? 'Enviado a ' + whoEnv(it, it.to) : '', ctx === 'sugg' && it.why ? it.why : '', ctx === 'prev' && it._back ? (it.kind === 'libro' ? 'De los libros de ' : 'De la filmografía de ') + it._back.name : ''].filter(Boolean).join(' · ');
   const stars = halfStars;
   let c = '', top = '';
   if (ctx === 'mine') top = `<div class="seg">${ST.map((s, i) => `<button data-act="status" data-v="${s}" aria-pressed="${(it.status || 'pendiente') === s}">${k.s[i]}</button>`).join('')}</div>${stars('rate', myNota(it))}`, c = `
@@ -777,6 +777,7 @@ function openItem(ctx, id, keep) {
     <div class="acts"><button class="pri" data-act="send">Enviar a…</button><button data-act="copymine">Guardar en mi lista</button><button data-act="edit">Editar</button><button class="ghost danger" data-act="del">Borrar</button></div>`;
   }
   if (ctx === 'inbox') c = it.state === 'nueva' ? `<div class="acts"><button class="pri" data-act="keep" data-id="${esc(id)}">Guardar en mi lista</button><button data-act="tofam" data-id="${esc(id)}">Añadir al grupo</button><button class="ghost" data-act="discard" data-id="${esc(id)}">Descartar</button></div>` : `<p class="mut">${it.state === 'guardada' ? 'Ya la guardaste.' : 'La descartaste.'}</p>`;
+  if (ctx === 'prev') { const mineIt = inMyLists(it); c = `<div class="acts">${mineIt ? `<button class="pri" data-act="personopen" data-v="${esc(mineIt.id)}">Ya está en tu lista: abrir</button>` : '<button class="pri" data-act="prevmine">＋ Mi lista</button>'}<button data-act="prevfam">Añadir al grupo</button></div>${it._back ? `<div class="acts"><button class="sm ghost" data-act="prevback">‹ Volver a ${esc(it._back.name)}</button></div>` : ''}` }
   if (ctx === 'other') c = `<div class="acts"><button class="pri" data-act="othermine">Guardar en mi lista</button><button data-act="otherfam">Añadir al grupo</button></div>`;
   if (ctx === 'sugg') c = `<div class="acts"><button class="pri" data-act="savesugg">Guardar en mi lista</button><button data-act="suggfam">Añadir al grupo</button><button data-act="sgseen" data-id="${esc(id)}">✓ ${lib ? 'Ya lo leí' : 'Ya la vi'}</button><button class="ghost" data-act="sgno" data-id="${esc(id)}">✕ Descartar</button></div>`;
   openSheet(`<div class="det">${posterOf(it) ? `<button class="cvbtn" data-act="zoom" aria-label="Ver la portada a pantalla completa">${coverHTML(it)}</button>` : coverHTML(it)}<div><span class="kind">${edadHTML(it)}${k.n}${(it.year || f?.year) ? ' · ' + esc(it.year || f.year) : ''}</span>${it.kind !== 'libro' && edadOf(it) != null ? `<span class="mut small">${edadOf(it) ? esc(EDAD_T[edadOf(it)] || '') : 'Sin calificación por edades en España'}</span>` : ''}<h2>${esc(it.title)}</h2>${(it.creator || f?.creator) ? `<p class="m">${String(it.creator || f.creator).split(/\s*,\s*/).filter(Boolean).map(n => `<button class="plink" data-act="person" data-v="${esc(n)}">${esc(n)}</button>`).join(', ')}</p>` : ''}${line ? `<p class="by">${esc(line)}</p>` : ''}${sagaLinkOrAdd(it, ctx)}</div></div>
@@ -1203,7 +1204,7 @@ function renderPerson() {
   const P2 = S.person; if (!P2) return; const lib = P2.it.kind === 'libro', hoy = new Date().toISOString().slice(0, 10);
   const rows = (P2.list || []).map((r, i) => {
     const mine = inMyLists(r), fut = r.date && r.date > hoy;
-    const st = mine ? `<button class="sm" data-act="personopen" data-v="${esc(mine.id)}">${mine.status === 'terminado' ? '✓ ' + (lib ? 'Leído' : 'Vista') : 'En tu lista'}</button>` : `<button class="sm ghost" data-act="personadd" data-v="${i}" aria-label="Añadir ${esc(r.title)} a tu lista">＋ Mi lista</button>`;
+    const st = mine ? `<button class="sm" data-act="personopen" data-v="${esc(mine.id)}">${mine.status === 'terminado' ? '✓ ' + (lib ? 'Leído' : 'Vista') : 'En tu lista'}</button>` : `<span class="pbtns"><button class="sm" data-act="personview" data-v="${i}" aria-label="Ver ${esc(r.title)}">Ver</button><button class="sm ghost" data-act="personadd" data-v="${i}" aria-label="Añadir ${esc(r.title)} a tu lista">＋ Mi lista</button></span>`;
     return `<li>${r.poster ? `<img src="${esc(r.poster)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : '<span class="ph"></span>'}<span class="st"><b>${esc(r.title)}</b><span>${esc(fut ? 'Próximamente · ' + fechaES(r.date) : (r.year || ''))}${r.kind === 'serie' ? ' · Serie' : ''}${r.roles?.length ? ' · ' + esc(P2.act ? r.roles[0] : r.roles.join(', ')) : ''}</span></span>${st}</li>`;
   }).join('');
   openSheet(`<div class="phead">${P2.photo ? `<img src="${esc(img(P2.photo, 'w185'))}" alt="" referrerpolicy="no-referrer">` : ''}<div><h2 style="padding-right:40px">${esc(P2.name)}</h2>
@@ -1549,6 +1550,10 @@ const A = {
   actor: b => openPerson(b.dataset.v, +b.dataset.id),
   personadd: b => personAdd(b.dataset.v),
   personopen: b => openItem('mine', b.dataset.v),
+  personview: b => { const r = S.person?.list?.[+b.dataset.v]; if (!r) return; S.prev = S.prev || []; const it = { kind: r.kind, title: r.title, creator: r.creator || '', year: r.year || '', ref: r.ref || null, poster: r.poster || '', note: '', by: '', id: 'p' + S.prev.length, _back: S.person }; S.prev.push(it); openItem('prev', it.id) },
+  prevback: () => { const bk = S.cur?.it?._back; if (!bk) { closeSheet(); return } S.person = bk; renderPerson() },
+  prevmine: async () => { const it = S.cur.it; if (await addNew(P.mine(), { ...pick(it), note: '', by: it._back?.name || '', status: 'pendiente', rating: 0, created: Date.now() }, 'Añadido a tu lista') === true) setTimeout(refreshDetail, 500) },
+  prevfam: async () => { const it = S.cur.it; if (await addNew(FAM(), { ...pick(it), note: '', by: it._back?.name || '', addedBy: S.uid, seenBy: [], created: Date.now() }, 'Añadido al grupo') === true) refreshDetail() },
   personback: () => { const c = S.person?.from; S.person = null; if (c) openItem(c.ctx, c.id); else closeSheet() },
   sagalist: () => openSagaList(),
   sagaopenl: b => { S.saga = null; openSaga(b.dataset.v, S.tab === 'familia' ? 'fam' : 'mine') },

@@ -301,3 +301,4 @@ body.zooming{overflow:hidden}
 .phead{display:flex;gap:14px;align-items:center}
 .phead img{width:72px;height:72px;border-radius:50%;object-fit:cover;flex:none;background:var(--card)}
 .phead h2{margin:0}
+.pbtns{display:flex;gap:6px;flex:none}
