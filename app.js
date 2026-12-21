@@ -255,7 +255,7 @@ let colBusy = false;
 async function loadCols() {
   if (colBusy || !S.agrupar) return; colBusy = true;
   try {
-    const ids = [...new Set([...S.mine, ...S.fam].filter(it => tmdbType(it) === 'movie' && !CU.has('movie:' + (+it.ref.id)) && COLS[it.ref.id] === undefined).map(it => +it.ref.id))].slice(0, 40);
+    const ids = [...new Set([...S.mine, ...S.fam, ...S.other].filter(it => tmdbType(it) === 'movie' && !CU.has('movie:' + (+it.ref.id)) && COLS[it.ref.id] === undefined).map(it => +it.ref.id))].slice(0, 40);
     for (const id of ids) { try { const j = await tmdb(`/movie/${id}`); setCol(id, j.belongs_to_collection) } catch (e) { if (String(e).includes('404')) setCol(id, null) } }
   } finally { colBusy = false }
 }
@@ -292,16 +292,16 @@ function sagaCard(key, items, ctx) {
 function sagaLink(it, ctx) {
   const key = sagaKeyOf(it); if (!key) return '';
   const info = sagaInfo(key), n = info.entries?.length;
-  return `<button class="sagalink" data-act="saga" data-ctx="${ctx === 'fam' ? 'fam' : 'mine'}" data-v="${esc(key)}">📚 Saga: ${esc(info.name)}${n ? ` · ${n} entregas` : ''} ›</button>`;
+  return `<button class="sagalink" data-act="saga" data-ctx="${ctx === 'fam' || ctx === 'other' ? ctx : 'mine'}" data-v="${esc(key)}">📚 Saga: ${esc(info.name)}${n ? ` · ${n} entregas` : ''} ›</button>`;
 }
 function sagaLinkOrAdd(it, ctx) {
   const l = sagaLink(it, ctx); if (l) return l;
   return ctx === 'mine' || ctx === 'fam' ? `<button class="sagalink ghostl" data-act="tosaga">＋ Añadir a una saga</button>` : '';
 }
 async function openSaga(key, ctx) {
-  if (ctx !== 'fam') ctx = 'mine';
+  if (ctx !== 'fam' && ctx !== 'other') ctx = 'mine';
   const u = UNIVERSOS.find(x => x.key === key) || key.startsWith('s-');
-  S.saga = { edit: false, q: '', key, ctx, order: S.saga?.key === key ? S.saga.order : (u ? 'crono' : 'estreno'), falta: S.saga?.key === key ? S.saga.falta : false };
+  S.saga = { edit: false, q: '', key, ctx, order: S.saga?.key === key ? S.saga.order : (u ? 'crono' : 'estreno'), falta: S.saga?.key === key && ctx !== 'other' ? S.saga.falta : false };
   if (!u && key.startsWith('c-')) {
     const cid = +key.slice(2);
     if (!COLP[cid]) { openSheet('<h2 style="padding-right:40px">Cargando la saga…</h2>', 'saga'); try { await colParts(cid) } catch (e) { toast('No se pudo cargar la saga'); return } }
@@ -309,7 +309,7 @@ async function openSaga(key, ctx) {
   renderSaga(true);
 }
 function sagaRows() {
-  const { key, ctx, order, falta } = S.saga, info = sagaInfo(key), list = ctx === 'fam' ? S.fam : S.mine, today = new Date().toISOString().slice(0, 10);
+  const { key, ctx, order, falta } = S.saga, info = sagaInfo(key), list = ctx === 'fam' ? S.fam : ctx === 'other' ? S.other : S.mine, today = new Date().toISOString().slice(0, 10);
   const find = e => list.find(x => fkey(x) === e.k);
   let es = (info.entries || []).map(e => ({ ...e, it: find(e) }));
   if (order === 'estreno') es.sort((a, b) => (a.date || '9999').localeCompare(b.date || '9999'));
@@ -324,24 +324,24 @@ function renderSaga(fresh) {
   const seen = all.filter(e => isSeen(e.it, ctx)).length, inList = all.filter(e => e.it).length;
   const next = all.find(e => !isSeen(e.it, ctx) && released(e));
   const missing = all.filter(e => !e.it && released(e));
-  const where = ctx === 'fam' ? 'la lista del grupo' : 'tu lista';
+  const ro = ctx === 'other', where = ctx === 'fam' ? 'la lista del grupo' : ro ? 'la lista de ' + who(S.otherId) : 'tu lista';
   const row = e => {
     const st = e.it ? (isSeen(e.it, ctx) ? '<em class="ok">✓ Vista</em>' : ctx === 'mine' && e.it.status === 'empezado' ? '<em>Viendo</em>' : '<em>Pendiente</em>') : '';
     const n = ctx === 'mine' && e.it ? myNota(e.it) : 0;
     const i = (info.entries || []).findIndex(x => x.k === e.k), last = (info.entries || []).length - 1;
     const act = S.saga.edit ? `<span class="eda"><button class="sm ghost" data-act="sgmove" data-v="${i}" data-d="-1" ${i === 0 ? 'disabled' : ''} aria-label="Subir ${esc(e.title)}">↑</button><button class="sm ghost" data-act="sgmove" data-v="${i}" data-d="1" ${i === last ? 'disabled' : ''} aria-label="Bajar ${esc(e.title)}">↓</button><button class="sm ghost" data-act="sgdrop" data-v="${i}" aria-label="Quitar ${esc(e.title)} de la saga">✕</button></span>`
-      : e.it ? `<button class="sm" data-act="sagaopen" data-v="${esc(e.it.id)}">Abrir</button>` : (released(e) ? `<button class="sm ghost" data-act="sagaadd" data-v="${esc(e.k)}" aria-label="Añadir ${esc(e.title)}">Añadir</button>` : '<span class="mut small">Próximamente</span>');
+      : e.it ? `<button class="sm" data-act="sagaopen" data-v="${esc(e.it.id)}">Abrir</button>` : ro ? '' : (released(e) ? `<button class="sm ghost" data-act="sagaadd" data-v="${esc(e.k)}" aria-label="Añadir ${esc(e.title)}">Añadir</button>` : '<span class="mut small">Próximamente</span>');
     return `<li class="${e.it ? '' : 'off'}${next && e === next ? ' nx' : ''}">${e.poster ? `<img src="${esc(e.poster.startsWith('http') ? e.poster : img(e.poster, 'w92'))}" alt="" loading="lazy" referrerpolicy="no-referrer">` : '<span class="ph"></span>'}<span class="st"><b>${esc(e.title)}</b><span>${esc((e.date || '').slice(0, 4))}${e.kind === 'serie' || e.type === 'tv' ? ' · Serie' : e.kind === 'libro' ? ' · Libro' : ''}${n ? ' · ' + starsTxt(n) : ''}</span>${st}</span>${act}</li>`;
   };
   openSheet(`<h2 style="padding-right:40px">${esc(info.name)}</h2>
-  <p class="mut">${seen} de ${all.length} vistas · ${inList} en ${where}</p>
-  ${next ? `<p class="snext">Siguiente: <b>${esc(next.title)}</b></p>` : seen && seen === all.filter(released).length ? '<p class="snext">¡Saga al día! 🎉</p>' : ''}
+  <p class="mut">${ro ? esc(who(S.otherId)) + ' ha visto ' + seen + ' de ' + all.length : seen + ' de ' + all.length + ' vistas'} · ${inList} en ${where}</p>
+  ${ro ? '' : next ? `<p class="snext">Siguiente: <b>${esc(next.title)}</b></p>` : seen && seen === all.filter(released).length ? '<p class="snext">¡Saga al día! 🎉</p>' : ''}
   ${info.orders.length < 2 ? '' : `<div class="seg" role="group" aria-label="Orden">${info.orders.map(([v, t]) => `<button data-act="sagaorder" data-v="${v}" aria-pressed="${order === v}">${t}</button>`).join('')}</div>`}
-  ${S.saga.edit ? sagaEditTop(info) : `<label class="toggle sml"><input type="checkbox" data-act="sagafalta" ${falta ? 'checked' : ''}> Solo lo que me falta por ver</label>`}
+  ${ro ? '' : S.saga.edit ? sagaEditTop(info) : `<label class="toggle sml"><input type="checkbox" data-act="sagafalta" ${falta ? 'checked' : ''}> Solo lo que me falta por ver</label>`}
   ${order === 'machete' ? '<p class="mut small">Solo los episodios: IV, V, II, III, VI, VII, VIII y IX.</p>' : ''}
   <ol class="slist">${es.map(row).join('') || '<li class="mut">Nada por ver. 👏</li>'}</ol>
-  ${S.saga.edit ? '' : info.own ? '<div class="acts"><button class="sm" data-act="sgedit">✏️ Editar la saga</button></div>' : '<div class="acts"><button class="sm ghost" data-act="sgcustom">✏️ Personalizar esta saga</button></div>'}
-  ${!S.saga.edit && missing.length ? `<button class="pri wide" data-act="sagaaddall">${missing.length === 1 ? 'Añadir la que falta' : `Añadir las ${missing.length} que faltan`} a ${where}</button>` : ''}
+  ${S.saga.edit || ro ? '' : info.own ? '<div class="acts"><button class="sm" data-act="sgedit">✏️ Editar la saga</button></div>' : '<div class="acts"><button class="sm ghost" data-act="sgcustom">✏️ Personalizar esta saga</button></div>'}
+  ${!S.saga.edit && !ro && missing.length ? `<button class="pri wide" data-act="sagaaddall">${missing.length === 1 ? 'Añadir la que falta' : `Añadir las ${missing.length} que faltan`} a ${where}</button>` : ''}
   <p class="mut small">${esc(info.note)}</p>`, 'saga', !fresh);
   if (S.saga.edit && S.saga.q) runSagaSearch();
 }
@@ -500,7 +500,7 @@ async function mergeDups(ctx) {
 const dupBar = (list, ctx) => { const g = dupGroups(list); if (!g.length) return ''; const n = g.reduce((t, x) => t + x.length - 1, 0); return `<div class="dupbar"><span>Hay ${n} título${n === 1 ? '' : 's'} repetido${n === 1 ? '' : 's'}: ${g.slice(0, 3).map(x => esc(x[0].title)).join(', ')}${g.length > 3 ? '…' : ''}</span><button class="sm" data-act="mergedups" data-v="${ctx}">Quitar repetidos</button></div>` };
 function grid(arr, ctx) {
   const f = filt(arr, ctx); if (!f.length) return empty(ctx, arr.length);
-  if (!S.agrupar || (ctx !== 'mine' && ctx !== 'fam')) return `<div class="grid">${f.map(it => card(it, ctx)).join('')}</div>`;
+  if (!S.agrupar || (ctx !== 'mine' && ctx !== 'fam' && ctx !== 'other')) return `<div class="grid">${f.map(it => card(it, ctx)).join('')}</div>`;
   const by = new Map(); for (const it of f) { const k = sagaKeyOf(it); if (k) { if (!by.has(k)) by.set(k, []); by.get(k).push(it) } }
   const done = new Set(), out = [];
   for (const it of f) {
@@ -527,12 +527,12 @@ function famView() {
   if (!pub.some(([id]) => id === S.otherId)) watchOther(pub[0][0]);
   const chips = `<div class="chips" style="margin-bottom:14px" role="group" aria-label="Persona">${pub.map(([id, m]) => `<button data-act="otherpick" data-v="${esc(id)}" aria-pressed="${id === S.otherId}">${esc(m.alias)}</button>`).join('')}</div>`;
   const list = filt(S.other, 'other');
-  return gbar + seg + chips + (S.otherLoading ? '<p class="mut">Cargando…</p>' : list.length ? `<div class="grid">${list.map(it => card(it, 'other')).join('')}</div>` : `<div class="empty"><p>${S.other.length ? 'Nada con estos filtros.' : 'Su lista está vacía.'}</p></div>`);
+  return gbar + seg + chips + (S.otherLoading ? '<p class="mut">Cargando…</p>' : list.length ? grid(S.other, 'other') : `<div class="empty"><p>${S.other.length ? 'Nada con estos filtros.' : 'Su lista está vacía.'}</p></div>`);
 }
 function watchOther(id) {
   if (S.otherId === id && S.otherUnsub) return;
   S.otherUnsub?.(); S.otherId = id; S.other = []; S.otherLoading = true;
-  S.otherUnsub = F.onSnapshot(F.collection(db, 'usuarios', id, 'items'), s => { S.other = s.docs.map(d => ({ id: d.id, ...d.data() })); S.otherLoading = false; render(); refreshDetail() },
+  S.otherUnsub = F.onSnapshot(F.collection(db, 'usuarios', id, 'items'), s => { S.other = s.docs.map(d => ({ id: d.id, ...d.data() })); S.otherLoading = false; render(); refreshDetail(); loadCols() },
     e => { S.otherLoading = false; S.other = []; render() });
 }
 function inboxView() {
