@@ -591,8 +591,13 @@ async function mergeDups(ctx) {
 const dupBar = (list, ctx) => { const g = dupGroups(list); if (!g.length) return ''; const n = g.reduce((t, x) => t + x.length - 1, 0); return `<div class="dupbar"><span>Hay ${n} título${n === 1 ? '' : 's'} repetido${n === 1 ? '' : 's'}: ${g.slice(0, 3).map(x => esc(x[0].title)).join(', ')}${g.length > 3 ? '…' : ''}</span><button class="sm" data-act="mergedups" data-v="${ctx}">Quitar repetidos</button></div>` };
 // Sagas compartidas en el grupo actual (con la clave con la que las veo yo)
 function sharedSagaKeys() {
-  const mine = new Set((S.mySagas || []).map(x => x.id)), ks = [];
-  for (const x of S.gSagas || []) { const k = mine.has(x.id) ? 's-' + x.id : (MYBASE.get('gs-' + x.id) || 'gs-' + x.id); if (!ks.includes(k)) ks.push(k) }
+  const mine = new Set((S.mySagas || []).map(x => x.id)), ks = [], sigs = new Set();
+  // Si dos sagas compartidas son iguales (mismo nombre y títulos, p. ej. una copia), sale solo una: primero la mía
+  const list = [...(S.gSagas || [])].sort((a, b) => mine.has(b.id) - mine.has(a.id));
+  for (const x of list) {
+    const k = mine.has(x.id) ? 's-' + x.id : (MYBASE.get('gs-' + x.id) || 'gs-' + x.id), sig = norm(x.nombre) + '|' + (x.items || []).map(e => e.k).sort().join(',');
+    if (ks.includes(k) || sigs.has(sig)) continue; ks.push(k); sigs.add(sig);
+  }
   return ks;
 }
 function grid(arr, ctx) {
