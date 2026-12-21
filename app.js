@@ -851,7 +851,15 @@ async function discover() {
       if (b && (!bases.has(k) || bases.get(k).w < b.w)) bases.set(k, b);
     }
     let base = [...bases.values()];
-    if (!base.length) base = pool.slice(0, 12).map(it => ({ it, w: 0.5, mine: null, r: 0 }));
+    // Si hay pocas notas, también sirven los títulos de tu lista y de la del grupo aunque no estén puntuados
+    if (base.length < 6) {
+      const low = new Set(disliked.map(fkey)), used0 = new Set(base.map(b => fkey(b.it)));
+      const extra = [...S.mine.filter(it => !myRating(it)).map(it => ({ it, src: 'mia' })), ...S.fam.filter(it => !myRating(it) && !(+(avgK(fkey(it))?.a || 0))).map(it => ({ it, src: 'grupo' }))]
+        .filter(x => x.it.kind !== 'libro' && !low.has(fkey(x.it)) && !used0.has(fkey(x.it)) && used0.add(fkey(x.it)))
+        .sort((a, b) => (b.it.created || 0) - (a.it.created || 0)).slice(0, 12 - base.length);
+      for (const x of extra) if (!fichaOf(x.it)?.recs) await enrich(x.it, false);
+      base = base.concat(extra.map(x => ({ it: x.it, w: x.src === 'mia' ? 0.5 : 0.4, mine: null, src: x.src, r: 0 })));
+    }
     const score = new Map();
     for (const b of base) for (const r of fichaOf(b.it)?.recs || []) {
       if (skip(r)) continue;
@@ -862,7 +870,7 @@ async function discover() {
     const ranked = [...score.values()].filter(e => e.n > 0).sort((a, b) => b.n - a.n || b.from.length - a.from.length);
     const out = [], used = new Set(), usedT = new Set();
     const add = (e, sec, secT, why, showWhy) => { const k = fkey(e), ct = e.kind + ':' + core(e.title); if (used.has(k) || usedT.has(ct)) return; used.add(k); usedT.add(ct); out.push({ kind: e.kind, ref: e.ref, title: e.title, year: e.year || '', creator: e.creator || '', poster: e.poster || '', by: '', note: '', sec, secT, why, showWhy, key: k }) };
-    const label = b => b.mine === true ? 'te gustó' : b.mine === false ? 'gustó en el grupo' : 'tienes en tus listas';
+    const label = b => b.mine === true ? 'te gustó' : b.mine === false ? 'gustó en el grupo' : b.src === 'grupo' ? 'está en la lista del grupo' : 'tienes en tu lista';
     // 1) Lo que encaja con varios favoritos a la vez
     for (const e of ranked.filter(e => e.from.length >= 2).slice(0, 10))
       add(e, 'multi', 'Encajan con varios de tus favoritos', 'Por ' + listY(e.from.slice(0, 3).map(b => b.it.title)), true);
@@ -872,7 +880,7 @@ async function discover() {
       if (nsec >= 5) break;
       const items = ranked.filter(e => e.from.includes(b) && !used.has(fkey(e))).slice(0, 8);
       if (items.length < 2) continue; nsec++;
-      const t = b.mine === null ? `Parecidas a «${b.it.title}»` : `Porque ${label(b)} «${b.it.title}»`;
+      const t = b.mine === null ? `Parecidas a «${b.it.title}»${b.src === 'grupo' ? ', de la lista del grupo' : ''}` : `Porque ${label(b)} «${b.it.title}»`;
       for (const e of items) add(e, 'p:' + fkey(b.it), t, `Porque ${label(b)} ${b.it.title}`, false);
     }
     // 3) Directores, creadores, actores y géneros (TMDB) y temas de libros
@@ -894,8 +902,11 @@ async function discover() {
     }
     // 4) El resto
     for (const e of ranked.filter(e => !used.has(fkey(e))).slice(0, 8)) add(e, 'mas', 'Más sugerencias', 'Por ' + listY(e.from.slice(0, 2).map(b => b.it.title)), true);
-    const PRI = { sagas: 1, noche: 2, pronto: 3 }, pri = x => PRI[x.sec] || 9;
-    S.sugg = [...S.sugg.filter(x => x.sec === 'juntos'), ...out.map((x, i) => [x, i]).sort((a, b) => pri(a[0]) - pri(b[0]) || a[1] - b[1]).map(x => x[0])];
+    // Orden de secciones: esta noche, lo que encaja con varios, dos secciones «porque te gustó», y después tus sagas
+    const secOrder = []; for (const x of out) if (!secOrder.includes(x.sec)) secOrder.push(x.sec);
+    const rest = secOrder.filter(k => !['noche', 'multi', 'sagas', 'pronto', 'mas'].includes(k));
+    const order = [...secOrder.filter(k => k === 'noche'), ...secOrder.filter(k => k === 'multi'), ...rest.slice(0, 2), ...secOrder.filter(k => k === 'sagas'), ...rest.slice(2), ...secOrder.filter(k => k === 'pronto'), ...secOrder.filter(k => k === 'mas')];
+    S.sugg = [...S.sugg.filter(x => x.sec === 'juntos'), ...order.flatMap(k => out.filter(x => x.sec === k))];
     markAvail(S.sugg);
     if (!S.sugg.length) S.derr = pool.length ? 'Todavía no hay suficientes datos. Puntúa algunos títulos y vuelve a probar.' : '';
   } catch (e) { console.warn(e); S.derr = 'No se pudieron calcular sugerencias.' }
@@ -910,7 +921,8 @@ const tmdbRec = (r, type) => ({ kind: type === 'tv' ? 'serie' : 'peli', ref: { s
 const GEN_ES = { 'action & adventure': 'acción y aventura', 'sci-fi & fantasy': 'ciencia ficción y fantasía', 'war & politics': 'bélico y política', 'kids': 'infantil', 'news': 'noticias', 'reality': 'telerrealidad', 'soap': 'telenovela', 'talk': 'tertulias' };
 const SUBJ = { 'science fiction': 'ciencia ficción', 'fantasy': 'fantasía', 'thrillers': 'thriller', 'thriller': 'thriller', 'suspense': 'suspense', 'mystery': 'misterio', 'mystery & detective': 'misterio', 'historical': 'novela histórica', 'historical fiction': 'novela histórica', 'romance': 'romántica', 'horror': 'terror', 'crime': 'novela negra', 'biography & autobiography': 'biografías', 'classics': 'clásicos', 'action & adventure': 'aventuras', 'adventure stories': 'aventuras', 'humor': 'humor', 'literary': 'narrativa', 'dystopian': 'distopías', 'space opera': 'ciencia ficción', 'hard science fiction': 'ciencia ficción' };
 async function moreVariety(base, skip, add, free, soon = []) {
-  const fav = [...base].filter(b => b.mine !== null).sort((a, c) => c.w - a.w || c.r - a.r);
+  let fav = [...base].filter(b => b.mine !== null).sort((a, c) => c.w - a.w || c.r - a.r);
+  if (fav.length < 3) fav = fav.concat(base.filter(b => b.src === 'mia').slice(0, 4));
   const tm = fav.filter(b => b.it.ref?.src === 'tmdb' && /^\d+$/.test(String(b.it.ref.id))).slice(0, 6);
   // Fichas de TMDB con reparto, dirección y géneros
   const det = (await Promise.all(tm.map(b => vcache('d:' + b.it.ref.type + b.it.ref.id, () => tmdb(`/${b.it.ref.type}/${b.it.ref.id}`, { append_to_response: 'credits' })).then(j => ({ b, j })).catch(() => null)))).filter(Boolean);
