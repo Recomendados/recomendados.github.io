@@ -330,11 +330,15 @@ button:disabled{opacity:.55;cursor:default}
 .lmenu a{display:flex;align-items:center;gap:10px;min-height:44px;padding:0 10px;border-radius:10px;color:var(--ink);text-decoration:none;font-weight:600}
 .lmenu a:hover,.lmenu a:focus-visible{background:var(--bg)}
 .lmenu i{width:12px;height:12px;border-radius:50%;flex:none}
-.sico{width:20px;height:20px;border-radius:5px;background:#fff;padding:2px;box-sizing:border-box;flex:none}
+.sico{width:20px;height:20px;border-radius:4px;flex:none;object-fit:contain}
 .lsplit{display:flex;gap:6px;align-items:flex-start;flex-wrap:wrap}
 .lsplit .listen{position:relative}
 .spot.more{background:var(--card);color:var(--ink)}
 .lmenu .lck{margin-left:auto;color:var(--ok)}
 .lmenu a[aria-current]{background:var(--bg)}
-.lsplit>a.spot{background:var(--red)}
+.lsplit>a.spot{background:var(--card);color:var(--ink);border:1px solid var(--line)}
+.lsplit .spot.more{border:1px solid var(--line)}
+/* En modo oscuro, los iconos oscuros (Tidal, Apple…) necesitan un fondo claro */
+:root[data-theme=dark] .sico{background:#fff;border-radius:50%;padding:2px;box-sizing:border-box}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .sico{background:#fff;border-radius:50%;padding:2px;box-sizing:border-box}}
 .lsplit .listen[open]{flex-basis:100%}
