@@ -240,3 +240,25 @@ body.zooming{overflow:hidden}
 .adm{font-style:normal;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;background:var(--acc);color:#1b1a2e;border-radius:6px;padding:2px 6px;margin-left:4px}
 .dupbar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;background:#fff4d6;color:#5b4300;border-radius:12px;padding:10px 12px;margin:0 0 12px;font-size:14px}
 .dupbar .sm{flex:none}
+.sagac .sstack{position:relative;display:block}
+.sagac .sstack::before,.sagac .sstack::after{content:'';position:absolute;inset:0;border-radius:12px;background:var(--line);transform:translate(6px,-6px);z-index:-1}
+.sagac .sstack::after{transform:translate(12px,-12px);opacity:.5;z-index:-2}
+.sagac{isolation:isolate;padding-top:12px}
+.sagac .sn{position:absolute;right:8px;top:8px;background:var(--red);color:#fff;border-radius:999px;min-width:28px;height:28px;display:grid;place-items:center;font-size:14px;padding:0 8px}
+.pbar{display:block;height:6px;border-radius:6px;background:var(--line);overflow:hidden;margin-top:6px}
+.pbar i{display:block;height:100%;background:var(--acc)}
+#agr{flex:none;min-height:40px}
+#agr[aria-pressed=false]{opacity:.55}
+.slist{list-style:none;padding:0;margin:10px 0 16px;display:grid;gap:0}
+.slist li{display:grid;grid-template-columns:46px 1fr auto;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
+.slist li.off img,.slist li.off .ph{opacity:.45;filter:grayscale(.7)}
+.slist li.off b{color:var(--mut)}
+.slist li.nx{background:linear-gradient(90deg,rgba(255,200,0,.18),transparent);border-radius:8px}
+.slist img,.slist .ph{width:46px;height:69px;object-fit:cover;border-radius:6px;background:var(--line);display:block}
+.slist .st{display:grid;gap:2px;min-width:0}
+.slist .st b{font-size:15px;line-height:1.25}
+.slist .st span{font-size:13px;color:var(--mut)}
+.slist .st em{font-style:normal;font-size:12px;font-weight:700;color:var(--mut)}
+.slist .st em.ok{color:#1d8a4e}
+.snext{margin:6px 0 10px;font-size:15px}
+.toggle.sml{display:flex;align-items:center;gap:8px;margin:10px 0 4px;font-size:15px}
