@@ -262,3 +262,5 @@ body.zooming{overflow:hidden}
 .slist .st em.ok{color:#1d8a4e}
 .snext{margin:6px 0 10px;font-size:15px}
 .toggle.sml{display:flex;align-items:center;gap:8px;margin:10px 0 4px;font-size:15px}
+.sagalink{all:unset;cursor:pointer;display:inline-block;margin-top:8px;font-size:14px;font-weight:700;color:var(--red);padding:6px 10px;border-radius:999px;background:var(--card)}
+.sagalink:focus-visible{outline:3px solid var(--acc)}
