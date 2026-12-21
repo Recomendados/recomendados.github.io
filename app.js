@@ -783,7 +783,8 @@ async function discover() {
     const pool = [...S.mine, ...S.fam];
     const seenT = new Set([...pool, ...S.inbox].flatMap(x => [norm(x.title), core(x.title)]));
     const hidT = new Set(Object.values(S.hidden).flatMap(h => [norm(h.title || ''), core(h.title || '')]));
-    const skip = r => !r.title || seenT.has(norm(r.title)) || seenT.has(core(r.title)) || S.hidden[fkey(r)] || hidT.has(core(r.title));
+    const seenKeys = new Set([...pool, ...S.inbox].filter(x => x.ref).map(fkey));
+    const skip = r => !r.title || (r.ref && seenKeys.has(fkey(r))) || seenT.has(norm(r.title)) || seenT.has(core(r.title)) || S.hidden[fkey(r)] || hidT.has(core(r.title));
     for (const it of pool.filter(x => !fichaOf(x)?.act).slice(0, 8)) await enrich(it, false);
     // Qué te gustó (pesa más un 5 que un 4), qué gustó en el grupo y qué no te gustó.
     const bases = new Map(), disliked = [];
