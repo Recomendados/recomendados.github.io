@@ -157,6 +157,31 @@ await yes('miguel crea una saga', setDoc(doc(db('miguel'), 'usuarios', 'miguel',
 await no('nadie lee las sagas de otro', getDocs(collection(db('ana'), 'usuarios', 'miguel', 'sagas')));
 await no('nadie escribe sagas de otro', setDoc(doc(db('ana'), 'usuarios', 'miguel', 'sagas', 's2'), { nombre: 'X', items: [], creado: 1 }));
 
+console.log('Sagas compartidas');
+await yes('ana crea «Cine»', (async () => { const b = writeBatch(db('ana')); b.set(doc(db('ana'), 'grupos', 'g-cine'), { nombre: 'Cine', admin: 'ana', codigo: 'cine12345', creado: 7 }); b.set(doc(db('ana'), 'grupos', 'g-cine', 'miembros', 'ana'), { alias: 'Ana', publico: false, unido: 7 }); await b.commit() })());
+await yes('miguel entra en «Cine»', setDoc(doc(db('miguel'), 'grupos', 'g-cine', 'miembros', 'miguel'), { alias: 'Miguel', publico: false, unido: 8, codigo: 'cine12345' }));
+const gsaga = { nombre: 'Warren', items: [{ k: 'tmdb-movie-1', title: 'X' }, { k: 'tmdb-movie-2', title: 'Y' }], autor: 'miguel', autorAlias: 'Miguel', act: 1 };
+await yes('miguel marca su saga como compartida', setDoc(doc(db('miguel'), 'usuarios', 'miguel', 'sagas', 's1'), { nombre: 'Warren', base: '', items: gsaga.items, creado: 1, comp: ['g-cine'] }));
+await yes('miguel comparte su saga con «Cine»', setDoc(doc(db('miguel'), 'grupos', 'g-cine', 'sagas', 's1'), gsaga));
+await yes('ana ve las sagas de «Cine»', getDocs(collection(db('ana'), 'grupos', 'g-cine', 'sagas')));
+await no('quien no es de «Cine» no las ve', getDocs(collection(db('pepe'), 'grupos', 'g-cine', 'sagas')));
+await no('ana no cambia la saga de miguel', setDoc(doc(db('ana'), 'grupos', 'g-cine', 'sagas', 's1'), { ...gsaga, nombre: 'Otra' }));
+await no('ana no se queda con la saga de miguel', setDoc(doc(db('ana'), 'grupos', 'g-cine', 'sagas', 's1'), { ...gsaga, autor: 'ana' }));
+await no('nadie comparte en nombre de otro', setDoc(doc(db('ana'), 'grupos', 'g-cine', 'sagas', 's9'), gsaga));
+await no('quien no es del grupo no comparte sagas', setDoc(doc(db('pepe'), 'grupos', 'g-cine', 'sagas', 's8'), { ...gsaga, autor: 'pepe' }));
+await no('no se aceptan campos de más', setDoc(doc(db('miguel'), 'grupos', 'g-cine', 'sagas', 's1'), { ...gsaga, extra: 1 }));
+await yes('miguel la actualiza', setDoc(doc(db('miguel'), 'grupos', 'g-cine', 'sagas', 's1'), { ...gsaga, nombre: 'Universo Warren' }));
+await yes('ana (admin) puede quitarla del grupo', deleteDoc(doc(db('ana'), 'grupos', 'g-cine', 'sagas', 's1')));
+await yes('miguel la vuelve a compartir', setDoc(doc(db('miguel'), 'grupos', 'g-cine', 'sagas', 's1'), gsaga));
+await yes('miguel deja de compartirla', deleteDoc(doc(db('miguel'), 'grupos', 'g-cine', 'sagas', 's1')));
+console.log('Enviar una saga');
+await yes('miguel envía la saga a ana', setDoc(doc(db('miguel'), 'envios', 'sg1'), { kind: 'saga', title: 'Warren', items: gsaga.items, poster: '', creator: '', year: '', ref: null, note: 'Por orden', from: 'miguel', to: 'ana', g: 'g-cine', fromAlias: 'Miguel', toAlias: 'Ana', state: 'nueva', created: 1 }));
+await yes('miguel envía la saga a pepe (fuera del grupo)', setDoc(doc(db('miguel'), 'envios', 'sg2'), { kind: 'saga', title: 'Warren', items: gsaga.items, from: 'miguel', to: 'pepe', via: 'directo', state: 'nueva', created: 1 }));
+await no('una saga vacía no se envía', setDoc(doc(db('miguel'), 'envios', 'sg3'), { kind: 'saga', title: 'Warren', items: [], from: 'miguel', to: 'ana', g: 'g-cine', state: 'nueva', created: 1 }));
+await no('un título no lleva lista de títulos', setDoc(doc(db('miguel'), 'envios', 'sg4'), { kind: 'peli', title: 'X', items: gsaga.items, from: 'miguel', to: 'ana', g: 'g-cine', state: 'nueva', created: 1 }));
+await no('otro tipo raro no se envía', setDoc(doc(db('miguel'), 'envios', 'sg5'), { kind: 'disco', title: 'X', items: gsaga.items, from: 'miguel', to: 'ana', g: 'g-cine', state: 'nueva', created: 1 }));
+await yes('ana guarda la saga recibida', updateDoc(doc(db('ana'), 'envios', 'sg1'), { state: 'guardada' }));
+
 console.log('Datos personales');
 await yes('cualquier usuario guarda en su propia lista', setDoc(doc(db('nuevo'), 'usuarios', 'nuevo', 'items', 'n1'), item));
 await yes('cualquier usuario descarta sugerencias', setDoc(doc(db('nuevo'), 'usuarios', 'nuevo', 'ocultas', 'tmdb-movie-1'), { title: 'X', kind: 'peli', motivo: 'descartada', at: 1 }));

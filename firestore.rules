@@ -43,6 +43,12 @@ service cloud.firestore {
         && validTitle(d())
         && d().seenBy is list && d().seenBy.size() <= 100;
     }
+    function validGroupSaga() {
+      return d().keys().hasOnly(['nombre', 'items', 'autor', 'autorAlias', 'act'])
+        && str(d().nombre, 1, 80) && optStr(d(), 'autorAlias', 40)
+        && d().items is list && d().items.size() <= 300
+        && optNum(d(), 'act', 0, 9999999999999);
+    }
     function validStats() {
       return d().keys().hasOnly(['items', 'libros', 'series', 'pelis', 'vistos', 'puntuados', 'enviados', 'dia', 'ultima'])
         && d().items is int && d().items >= 0 && d().items < 100000
@@ -123,6 +129,16 @@ service cloud.firestore {
           && d().keys().hasOnly(['notas']) && d().notas is map && d().notas.size() <= 5000;
       }
 
+      // Sagas compartidas con el grupo: las ve todo el grupo; solo las cambia quien las creó
+      // (o las quita quien administra el grupo).
+      match /sagas/{id} {
+        allow read: if inGroup(g);
+        allow create: if inGroup(g) && id.size() <= 60 && d().autor == me() && validGroupSaga();
+        allow update: if inGroup(g) && resource.data.autor == me() && d().autor == me() && validGroupSaga();
+        allow delete: if signedIn() && (resource.data.autor == me()
+          || get(/databases/$(database)/documents/grupos/$(g)).data.admin == me());
+      }
+
       // Estadísticas de cada miembro en este grupo
       match /estad/{uid} {
         allow read: if inGroup(g);
@@ -189,9 +205,10 @@ service cloud.firestore {
     match /usuarios/{uid}/sagas/{id} {
       allow read, delete: if signedIn() && me() == uid;
       allow create, update: if signedIn() && me() == uid && id.size() <= 60
-        && d().keys().hasOnly(['nombre', 'base', 'items', 'creado'])
+        && d().keys().hasOnly(['nombre', 'base', 'items', 'creado', 'comp'])
         && str(d().nombre, 1, 80) && optStr(d(), 'base', 60)
         && d().items is list && d().items.size() <= 300
+        && (!('comp' in d()) || (d().comp is list && d().comp.size() <= 5))
         && optNum(d(), 'creado', 0, 9999999999999);
     }
 
@@ -246,10 +263,14 @@ service cloud.firestore {
     match /envios/{id} {
       allow read: if signedIn() && (resource.data.from == me() || resource.data.to == me());
       allow create: if signedIn()
-        && d().keys().hasOnly(['kind', 'title', 'creator', 'year', 'note', 'ref', 'poster', 'from', 'to', 'state', 'created', 'g', 'via', 'fromAlias', 'toAlias'])
+        && d().keys().hasOnly(['kind', 'title', 'creator', 'year', 'note', 'ref', 'poster', 'from', 'to', 'state', 'created', 'g', 'via', 'fromAlias', 'toAlias', 'items'])
         && optStr(d(), 'fromAlias', 40) && optStr(d(), 'toAlias', 60)
         && d().from == me() && d().to is string && d().to != me()
-        && d().state == 'nueva' && validTitle(d())
+        && d().state == 'nueva'
+        // Un título, o una saga entera (con sus títulos en orden)
+        && ((validTitle(d()) && !('items' in d()))
+          || (d().kind == 'saga' && str(d().title, 1, 200) && optStr(d(), 'note', 1000) && optStr(d(), 'poster', 500)
+            && d().items is list && d().items.size() >= 1 && d().items.size() <= 300))
         && (
           ('g' in d() && d().g is string && inGroup(d().g)
             && exists(/databases/$(database)/documents/grupos/$(d().g)/miembros/$(d().to)))

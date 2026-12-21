@@ -237,14 +237,21 @@ function empty(ctx, total) {
 const CU = new Map();
 for (const u of UNIVERSOS) u.items.forEach((x, i) => { x.chrono = i; x.k = `tmdb-${x.type}-${x.id}`; x.kind = x.type === 'tv' ? 'serie' : 'peli'; x.ref = { src: 'tmdb', type: x.type, id: x.id }; CU.set(x.type + ':' + x.id, u) });
 // Sagas creadas por cada persona (usuarios/{uid}/sagas): mandan sobre las de TMDB y las preparadas
-let MYS = new Map(), MYBASE = new Map();
-function indexMySagas() { MYS = new Map(); MYBASE = new Map(); for (const sg of S.mySagas || []) { (sg.items || []).forEach(e => MYS.set(e.k, 's-' + sg.id)); if (sg.base) MYBASE.set(sg.base, 's-' + sg.id) } }
+let MYS = new Map(), MYBASE = new Map(), GS = new Map();
+function indexMySagas() {
+  MYS = new Map(); MYBASE = new Map(); GS = new Map();
+  for (const sg of S.mySagas || []) { (sg.items || []).forEach(e => MYS.set(e.k, 's-' + sg.id)); if (sg.base) MYBASE.set(sg.base, 's-' + sg.id) }
+  // Sagas que otras personas han compartido en el grupo actual (las mías ya están arriba)
+  const mineIds = new Set((S.mySagas || []).map(x => x.id));
+  for (const sg of S.gSagas || []) if (!mineIds.has(sg.id)) (sg.items || []).forEach(e => { if (!GS.has(e.k)) GS.set(e.k, 'gs-' + sg.id) });
+}
 const COLS = (() => { try { return JSON.parse(localStorage.getItem('rec.cols') || '{}') } catch (e) { return {} } })();
 let colsT = null;
 function setCol(id, c) { const v = c?.id ? { id: c.id, name: c.name || '' } : 0; if (JSON.stringify(COLS[id]) === JSON.stringify(v)) return; COLS[id] = v; clearTimeout(colsT); colsT = setTimeout(() => { try { localStorage.setItem('rec.cols', JSON.stringify(COLS)) } catch (e) { } render() }, 300) }
 const tmdbType = it => it.ref?.src === 'tmdb' && /^\d+$/.test(String(it.ref.id)) ? (it.ref.type === 'tv' ? 'tv' : 'movie') : null;
 function sagaKeyOf(it) {
   const own = MYS.get(fkey(it)); if (own) return own;
+  const gk = GS.get(fkey(it)); if (gk) return MYBASE.get(gk) || gk;
   const t = tmdbType(it); if (!t) return null;
   const u = CU.get(t + ':' + (+it.ref.id)); if (u) return MYBASE.get(u.key) || u.key;
   if (t === 'movie') { const c = COLS[it.ref.id]; if (c) return MYBASE.get('c-' + c.id) || 'c-' + c.id }
@@ -279,7 +286,18 @@ function sagaInfo(key) {
   if (key.startsWith('s-')) {
     const sg = (S.mySagas || []).find(x => 's-' + x.id === key);
     if (!sg) return { name: 'Saga', note: '', entries: [], orders: [['estreno', 'Estreno']] };
-    return { name: sg.nombre, own: sg, note: 'Saga creada por ti. Solo la ves tú; se aplica a tu lista y a las de tus grupos.', entries: (sg.items || []).map((e, i) => ({ ...e, chrono: i })), orders: [['crono', 'Mi orden'], ['estreno', 'Estreno']] };
+    const enG = (sg.comp || []).includes(S.g);
+    return { name: sg.nombre, own: sg, note: enG ? `Saga creada por ti y compartida en «${gName(S.g)}»: el grupo la ve con tu orden y le llegan tus cambios.` : 'Saga creada por ti. Solo la ves tú; se aplica a tu lista y a las de tus grupos.', entries: (sg.items || []).map((e, i) => ({ ...e, chrono: i })), orders: [['crono', 'Mi orden'], ['estreno', 'Estreno']] };
+  }
+  if (key.startsWith('gs-')) {
+    const sg = (S.gSagas || []).find(x => 'gs-' + x.id === key), a = sg?.autorAlias || who(sg?.autor) || 'su autor';
+    if (!sg) return { name: 'Saga', note: 'Esta saga ya no está compartida en el grupo.', entries: [], orders: [['estreno', 'Estreno']] };
+    return { name: sg.nombre, shared: sg, note: `Saga de ${a}, compartida en «${gName(S.g)}». Si la cambia, la verás actualizada.`, entries: (sg.items || []).map((e, i) => ({ ...e, chrono: i })), orders: [['crono', 'Orden de ' + a], ['estreno', 'Estreno']] };
+  }
+  if (key.startsWith('e-')) {
+    const x = [...S.inbox, ...S.sent].find(y => 'e-' + y.id === key), inc = x && x.to === S.uid, a = x ? whoEnv(x, x.from) : '';
+    if (!x) return { name: 'Saga', note: '', entries: [], orders: [['estreno', 'Estreno']] };
+    return { name: x.title, env: x, inc, note: (inc ? `Te la envió ${a}` : `Se la enviaste a ${whoEnv(x, x.to)}`) + (x.note ? `: «${x.note}»` : '.'), entries: (x.items || []).map((e, i) => ({ ...e, chrono: i })), orders: [['crono', inc ? 'Orden de ' + a : 'Tu orden'], ['estreno', 'Estreno']] };
   }
   const u = UNIVERSOS.find(x => x.key === key);
   if (u) return { name: u.name, note: u.note, entries: u.items, orders: [['estreno', 'Estreno'], ['crono', 'Cronológico'], ...(u.machete ? [['machete', 'Orden Machete']] : [])], machete: u.machete };
@@ -304,13 +322,42 @@ function sagaLinkOrAdd(it, ctx) {
 }
 async function openSaga(key, ctx) {
   if (ctx !== 'fam' && ctx !== 'other') ctx = 'mine';
-  const u = UNIVERSOS.find(x => x.key === key) || key.startsWith('s-');
+  const u = UNIVERSOS.find(x => x.key === key) || /^(s|gs|e)-/.test(key);
   S.saga = { edit: false, q: '', key, ctx, order: S.saga?.key === key ? S.saga.order : (u ? 'crono' : 'estreno'), falta: S.saga?.key === key && ctx !== 'other' ? S.saga.falta : false };
   if (!u && key.startsWith('c-')) {
     const cid = +key.slice(2);
     if (!COLP[cid]) { openSheet('<h2 style="padding-right:40px">Cargando la saga…</h2>', 'saga'); try { await colParts(cid) } catch (e) { toast('No se pudo cargar la saga'); return } }
   }
   renderSaga(true);
+}
+function sagaActs(info) {
+  const send = info.entries?.length ? '<button class="sm" data-act="sgsend">📤 Enviar a…</button>' : '';
+  if (info.own) { const enG = (info.own.comp || []).includes(S.g); return `<div class="acts"><button class="sm" data-act="sgedit">✏️ Editar</button>${S.g ? `<button class="sm" data-act="sgshare" data-v="${enG ? 'off' : 'on'}">${enG ? '🚫 Dejar de compartir en «' + esc(gName(S.g)) + '»' : '👥 Compartir con «' + esc(gName(S.g)) + '»'}</button>` : ''}${send}</div>` }
+  if (info.env) return `<div class="acts">${info.inc && info.env.state !== 'guardada' ? `<button class="pri sm" data-act="keepsaga" data-id="${esc(info.env.id)}">Guardar en mis sagas</button>` : info.inc ? '<em class="mut small">Ya la guardaste en tus sagas.</em>' : ''}</div>`;
+  return `<div class="acts">${send}<button class="sm ghost" data-act="sgcustom">✏️ ${info.shared ? 'Copiar a mis sagas' : 'Personalizar'}</button></div>`;
+}
+// Entregas en el orden propio de la saga (historia o, si no tiene, estreno)
+const sagaOrdered = info => info.orders.some(o => o[0] === 'crono') ? [...info.entries].sort((a, b) => a.chrono - b.chrono) : [...info.entries].sort((a, b) => (a.date || '9').localeCompare(b.date || '9'));
+function sendSaga() {
+  const info = sagaInfo(S.saga.key); if (!info.entries?.length) return;
+  const items = sagaOrdered(info).map(cleanEntry);
+  openSend({ kind: 'saga', title: info.name, items, poster: items.find(e => e.poster)?.poster || '', creator: '', year: '' });
+}
+async function shareSaga(on) {
+  const sg = sagaInfo(S.saga.key).own, g = S.g; if (!sg || !g) return;
+  const comp = new Set(sg.comp || []); if (on) comp.add(g); else comp.delete(g);
+  if (on && comp.size > 5) { toast('Puedes compartir una saga en 5 grupos como máximo.'); return }
+  const ok = await run(async () => {
+    if (!on) await del(['grupos', g, 'sagas'], sg.id);
+    await saveSaga(sg, sg.items || [], { comp: [...comp] });
+  }, on ? `Saga compartida con «${gName(g)}»` : 'Ya no se comparte en este grupo');
+  if (ok) renderSaga();
+}
+async function keepSaga(id) {
+  const x = S.inbox.find(y => y.id === id); if (!x) return;
+  const sg = { id: nid(), nombre: String(x.title || 'Saga').slice(0, 80), base: '', creado: Date.now() };
+  const ok = await run(async () => { await saveSaga(sg, x.items || []); await patch('envios', id, { state: 'guardada' }) }, 'Guardada en tus sagas');
+  if (ok) { S.mySagas = [...(S.mySagas || []), sg]; indexMySagas(); S.saga = null; await openSaga('s-' + sg.id, 'mine'); render() }
 }
 function sagaRows() {
   const { key, ctx, order, falta } = S.saga, info = sagaInfo(key), list = ctx === 'fam' ? S.fam : ctx === 'other' ? S.other : S.mine, today = new Date().toISOString().slice(0, 10);
@@ -344,7 +391,7 @@ function renderSaga(fresh) {
   ${ro ? '' : S.saga.edit ? sagaEditTop(info) : `<label class="toggle sml"><input type="checkbox" data-act="sagafalta" ${falta ? 'checked' : ''}> Solo lo que me falta por ver</label>`}
   ${order === 'machete' ? '<p class="mut small">Solo los episodios: IV, V, II, III, VI, VII, VIII y IX.</p>' : ''}
   <ol class="slist">${es.map(row).join('') || '<li class="mut">Nada por ver. 👏</li>'}</ol>
-  ${S.saga.edit || ro ? '' : info.own ? '<div class="acts"><button class="sm" data-act="sgedit">✏️ Editar la saga</button></div>' : '<div class="acts"><button class="sm ghost" data-act="sgcustom">✏️ Personalizar esta saga</button></div>'}
+  ${S.saga.edit || ro ? '' : sagaActs(info)}
   ${!S.saga.edit && !ro && missing.length ? `<button class="pri wide" data-act="sagaaddall">${missing.length === 1 ? 'Añadir la que falta' : `Añadir las ${missing.length} que faltan`} a ${where}</button>` : ''}
   <p class="mut small">${esc(info.note)}</p>`, 'saga', !fresh);
   if (S.saga.edit && S.saga.q) runSagaSearch();
@@ -354,8 +401,11 @@ const SGP = () => ['usuarios', S.uid, 'sagas'];
 const entryOf = it => ({ k: fkey(it), kind: it.kind, title: it.title, date: String(it.year || fichaOf(it)?.year || ''), poster: posterOf(it) || it.poster || '', ref: it.ref || null, creator: it.creator || '' });
 const cleanEntry = e => ({ k: e.k, kind: e.kind || (e.type === 'tv' ? 'serie' : 'peli'), title: String(e.title || '').slice(0, 200), date: String(e.date || '').slice(0, 10), poster: e.poster ? (e.poster.startsWith('http') ? e.poster : img(e.poster)) : '', ref: e.ref || null, creator: String(e.creator || '').slice(0, 200) });
 async function saveSaga(sg, items, extra = {}) {
-  await F.setDoc(D(...SGP(), sg.id), { nombre: sg.nombre, base: sg.base || '', items: items.map(cleanEntry), creado: sg.creado || Date.now(), ...extra });
-  sg.items = items.map(cleanEntry); Object.assign(sg, extra); indexMySagas();
+  const data = { nombre: sg.nombre, base: sg.base || '', items: items.map(cleanEntry), creado: sg.creado || Date.now(), ...(sg.comp?.length ? { comp: sg.comp } : {}), ...extra };
+  if (!data.comp?.length) delete data.comp;
+  await F.setDoc(D(...SGP(), sg.id), data);
+  sg.items = data.items; Object.assign(sg, extra); indexMySagas();
+  await Promise.all((data.comp || []).map(g => F.setDoc(D('grupos', g, 'sagas', sg.id), { nombre: data.nombre, items: data.items, autor: S.uid, autorAlias: S.perfil?.alias || '', act: Date.now() }).catch(e => console.warn(e))));
 }
 function sagaEditTop(info) {
   return `<form data-form="sgname" class="sgname"><label>Nombre<input name="nombre" maxlength="80" required value="${esc(info.name)}"></label><button class="sm" type="submit">Guardar nombre</button></form>
@@ -398,12 +448,12 @@ async function dropEntry(i) {
 async function deleteSaga() {
   const sg = sagaInfo(S.saga.key).own; if (!sg) return;
   if (!confirm(`¿Borrar la saga «${sg.nombre}»? Los títulos siguen en tus listas.`)) return;
-  if (await run(() => del(SGP(), sg.id), 'Saga borrada')) { S.mySagas = S.mySagas.filter(x => x.id !== sg.id); indexMySagas(); closeSheet(); render() }
+  if (await run(async () => { await Promise.all((sg.comp || []).map(g => del(['grupos', g, 'sagas'], sg.id).catch(e => console.warn(e)))); await del(SGP(), sg.id) }, 'Saga borrada')) { S.mySagas = S.mySagas.filter(x => x.id !== sg.id); indexMySagas(); closeSheet(); render() }
 }
 async function customizeSaga() {
   const key = S.saga.key, info = sagaInfo(key); if (!info.entries) return;
-  const order = info.orders.some(o => o[0] === 'crono') ? [...info.entries].sort((a, b) => a.chrono - b.chrono) : [...info.entries].sort((a, b) => (a.date || '9').localeCompare(b.date || '9'));
-  const sg = { id: nid(), nombre: info.name, base: key, creado: Date.now() };
+  const order = sagaOrdered(info);
+  const sg = { id: nid(), nombre: info.name, base: key.startsWith('e-') ? '' : key, creado: Date.now() };
   if (await run(() => saveSaga(sg, order), 'Ahora puedes cambiar esta saga a tu gusto')) {
     S.mySagas = [...(S.mySagas || []), sg]; indexMySagas();
     S.saga = { ...S.saga, key: 's-' + sg.id, order: 'crono', edit: true, q: '' }; renderSaga(); render();
@@ -515,11 +565,19 @@ function grid(arr, ctx) {
   return `<div class="grid">${out.join('')}</div>`;
 }
 function row(it) {
+  if (it.kind === 'saga') return sagaRow(it);
   const inc = S.box === 'in', st = { nueva: inc ? 'Nueva' : 'Pendiente de abrir', guardada: 'Guardada', descartada: 'Descartada' }[it.state] || '';
   return `<article class="row${inc && it.state === 'nueva' ? ' new' : ''}">
   <button class="rc" data-act="open" data-ctx="${inc ? 'inbox' : 'sent'}" data-id="${esc(it.id)}" aria-label="Ver ${esc(it.title)}">${coverHTML(it)}</button>
   <div class="rb"><span class="from">${esc(inc ? 'De ' + whoEnv(it, it.from) : 'Para ' + whoEnv(it, it.to))} · ${esc(ago(it.created))}</span><h3>${esc(it.title)}</h3><span class="m">${esc(meta(it))}</span>${it.note ? `<p class="msg">${esc(it.note)}</p>` : ''}
   ${inc && it.state === 'nueva' ? `<div class="acts"><button class="pri sm" data-act="keep" data-id="${esc(it.id)}">A mi lista</button><button class="sm" data-act="tofam" data-id="${esc(it.id)}">Al grupo</button><button class="sm ghost" data-act="discard" data-id="${esc(it.id)}">Descartar</button></div>` : `<em class="tag">${st}</em>`}</div></article>`;
+}
+function sagaRow(it) {
+  const inc = S.box === 'in', st = { nueva: inc ? 'Nueva' : 'Pendiente de abrir', guardada: 'Guardada', descartada: 'Descartada' }[it.state] || '', n = (it.items || []).length;
+  return `<article class="row${inc && it.state === 'nueva' ? ' new' : ''}">
+  <button class="rc" data-act="envsaga" data-id="${esc(it.id)}" aria-label="Ver la saga ${esc(it.title)}">${coverHTML(it)}</button>
+  <div class="rb"><span class="from">${esc(inc ? 'De ' + whoEnv(it, it.from) : 'Para ' + whoEnv(it, it.to))} · ${esc(ago(it.created))}</span><h3>📚 ${esc(it.title)}</h3><span class="m">Saga · ${n} ${n === 1 ? 'título' : 'títulos'}</span>${it.note ? `<p class="msg">${esc(it.note)}</p>` : ''}
+  ${inc && it.state === 'nueva' ? `<div class="acts"><button class="pri sm" data-act="keepsaga" data-id="${esc(it.id)}">Guardar en mis sagas</button><button class="sm" data-act="envsaga" data-id="${esc(it.id)}">Ver</button><button class="sm ghost" data-act="discard" data-id="${esc(it.id)}">Descartar</button></div>` : `<div class="acts"><button class="sm" data-act="envsaga" data-id="${esc(it.id)}">Ver la saga</button><em class="tag">${st}</em></div>`}</div></article>`;
 }
 function famView() {
   const seg = `<div class="seg" style="margin-bottom:14px"><button data-act="famview" data-v="comun" aria-pressed="${S.famView === 'comun'}">Lista común</button><button data-act="famview" data-v="cada" aria-pressed="${S.famView === 'cada'}">Listas de cada uno</button></div>`;
@@ -959,12 +1017,12 @@ async function findUser(f) {
     $('.ppl').hidden = false; $('#sendbtn').hidden = false; out.innerHTML = '';
   } catch (e) { console.warn(e); out.innerHTML = '<p class="err">No se pudo buscar.</p>' }
 }
-function openSend() {
-  const it = S.cur.it, seen = new Map(), gs = [S.g, ...(S.perfil?.grupos || []).filter(g => g !== S.g)];
+function openSend(obj) {
+  const it = obj?.kind === 'saga' ? obj : S.cur.it; S.sendObj = it; const seen = new Map(), gs = [S.g, ...(S.perfil?.grupos || []).filter(g => g !== S.g)];
   for (const g of gs) for (const [id, m] of Object.entries(S.groups[g]?.mem || {})) if (id !== S.uid && m?.alias && !seen.has(id)) seen.set(id, { alias: m.alias, g });
   const multi = gs.length > 1, ppl = [...seen.entries()].map(([id, m]) => [id + '|' + m.g, { alias: m.alias + (multi ? ` · ${gName(m.g)}` : '') }]).sort((a, b) => a[1].alias.localeCompare(b[1].alias));
   for (const [id, alias] of contacts()) if (!seen.has(id)) ppl.push([id + '|', { alias: alias + ' · fuera de tus grupos', raw: alias }]);
-  openSheet(`<h2 style="padding-right:40px">Enviar «${esc(it.title)}»</h2><form data-form="send"><div class="ppl" role="group" aria-label="Para" ${ppl.length ? '' : 'hidden'}>${ppl.map(([id, m]) => `<label class="pp"><input type="checkbox" name="to" value="${esc(id)}" data-alias="${esc(m.raw || '')}"><span>${esc(m.alias)}</span></label>`).join('')}</div>
+  openSheet(`<h2 style="padding-right:40px">Enviar ${it.kind === 'saga' ? 'la saga ' : ''}«${esc(it.title)}»</h2>${it.kind === 'saga' ? `<p class="mut small">Le llegan los ${it.items.length} títulos con tu orden; el de estreno lo verá también. Si la guarda, se queda una copia suya.</p>` : ''}<form data-form="send"><div class="ppl" role="group" aria-label="Para" ${ppl.length ? '' : 'hidden'}>${ppl.map(([id, m]) => `<label class="pp"><input type="checkbox" name="to" value="${esc(id)}" data-alias="${esc(m.raw || '')}"><span>${esc(m.alias)}</span></label>`).join('')}</div>
   ${ppl.length ? '' : '<p class="mut">Todavía no hay nadie más en tus grupos. Busca a alguien de la app por su correo:</p>'}
   <label>Mensaje (opcional)<textarea name="msg" rows="3" maxlength="300" placeholder="Te va a gustar porque…"></textarea></label><button class="pri wide" type="submit" id="sendbtn" ${ppl.length ? '' : 'hidden'}>Enviar</button></form>
   <details class="fu" ${ppl.length ? '' : 'open'}><summary>Enviar a otra persona de la app</summary><form data-form="finduser" class="furow"><input name="email" type="email" placeholder="Su correo" autocomplete="off" required><button class="sm" type="submit">Buscar</button></form><div id="fuout"></div><p class="mut small">Solo encuentras a quien ya usa la app y no ha desactivado que le encuentren por correo.</p></details>`, 'send');
@@ -972,8 +1030,8 @@ function openSend() {
 const pick = it => ({ kind: it.kind, title: it.title, creator: it.creator || '', year: it.year || '', note: it.note || '', ref: it.ref || null, poster: it.poster || '' });
 async function sendItem(f) {
   const d = new FormData(f), boxes = [...f.querySelectorAll('input[name=to]:checked')], tos = boxes.map(b => [...String(b.value).split('|'), b.dataset.alias || '']); if (!tos.length) { toast('Elige al menos una persona'); return }
-  const it = S.cur.it, msg = String(d.get('msg') || '').trim(), btn = f.querySelector('[type=submit]'); btn.disabled = true; btn.textContent = 'Enviando…';
-  let ok = true; for (const [to, g, alias] of tos) ok = await run(() => put('envios', nid(), { ...pick(it), from: S.uid, to, ...(g ? { g } : { via: 'directo' }), fromAlias: S.perfil?.alias || '', toAlias: alias || who(to), note: msg, state: 'nueva', created: Date.now() })) && ok;
+  const it = S.sendObj || S.cur.it, msg = String(d.get('msg') || '').trim(), btn = f.querySelector('[type=submit]'); btn.disabled = true; btn.textContent = 'Enviando…';
+  let ok = true; for (const [to, g, alias] of tos) ok = await run(() => put('envios', nid(), { ...pick(it), ...(it.kind === 'saga' ? { items: it.items } : {}), from: S.uid, to, ...(g ? { g } : { via: 'directo' }), fromAlias: S.perfil?.alias || '', toAlias: alias || who(to), note: msg, state: 'nueva', created: Date.now() })) && ok;
   if (ok) toast(tos.length > 1 ? `Enviado a ${tos.length} personas` : 'Enviado a ' + (tos[0][2] || who(tos[0][0]))); closeSheet();
 }
 const linkFor = code => location.origin + location.pathname + '?c=' + enc(code || '');
@@ -1183,7 +1241,11 @@ const A = {
   rate: async b => { const { id, it } = S.cur, n = +b.dataset.v, r = myNota(it) === n ? 0 : n; if (await run(() => patch(P.mine(), id, { nota: r, rating: Math.round(r / 2) }))) { await vote(it, r); openItem('mine', id, true) } },
   vote: async b => { const { id, it } = S.cur, n = +b.dataset.v, cur = myVote(fkey(it)); await vote(it, cur === n ? 0 : n); openItem('fam', id, true) },
   seen: async () => { const { id, it } = S.cur, s = it.seenBy || [], nx = s.includes(S.uid) ? s.filter(x => x !== S.uid) : [...s, S.uid]; if (await run(() => patch(FAM(), id, { seenBy: nx }))) openItem('fam', id, true) },
-  send: openSend,
+  send: () => openSend(),
+  sgsend: () => sendSaga(),
+  sgshare: b => shareSaga(b.dataset.v === 'on'),
+  keepsaga: b => keepSaga(b.dataset.id),
+  envsaga: b => openSaga('e-' + b.dataset.id, 'mine'),
   copyfam: async () => { const it = S.cur.it; if (await addNew(FAM(), { ...pick(it), by: it.by || '', addedBy: S.uid, seenBy: it.status === 'terminado' ? [S.uid] : [], created: Date.now() }, 'Añadido al grupo')) closeSheet() },
   copymine: async () => { const it = S.cur.it; if (await addNew(P.mine(), { ...pick(it), by: it.by || '', status: (it.seenBy || []).includes(S.uid) ? 'terminado' : 'pendiente', rating: 0, created: Date.now() }, 'Guardado en tu lista')) closeSheet() },
   famview: b => { S.famView = b.dataset.v; render() },
@@ -1258,7 +1320,7 @@ addEventListener('hashchange', route);
 
 /* ---------- arranque ---------- */
 let unsubs = [];
-function stopSubs() { unsubs.forEach(u => u()); unsubs = []; S.otherUnsub?.(); S.otherUnsub = null; S.otherId = null; S.statsSent = ''; refreshed = false; curSubs.forEach(u => u()); curSubs = []; Object.keys(gsubs).forEach(g => { gsubs[g].forEach(u => u()); delete gsubs[g] }); S.mySagas = []; indexMySagas(); Object.assign(S, { perfil: null, g: null, groups: {}, gv: {}, legacyMem: {}, mineOk: false, fichasOk: false, mineAny: false, fichasAny: false, hidden: {}, mine: [], fam: [], inbox: [], sent: [], mem: {}, fichas: {}, sugg: [], loaded: false, discovered: false }) }
+function stopSubs() { unsubs.forEach(u => u()); unsubs = []; S.otherUnsub?.(); S.otherUnsub = null; S.otherId = null; S.statsSent = ''; refreshed = false; curSubs.forEach(u => u()); curSubs = []; Object.keys(gsubs).forEach(g => { gsubs[g].forEach(u => u()); delete gsubs[g] }); S.mySagas = []; S.gSagas = []; indexMySagas(); Object.assign(S, { perfil: null, g: null, groups: {}, gv: {}, legacyMem: {}, mineOk: false, fichasOk: false, mineAny: false, fichasAny: false, hidden: {}, mine: [], fam: [], inbox: [], sent: [], mem: {}, fichas: {}, sugg: [], loaded: false, discovered: false }) }
 function startApp() {
   $('#gate').hidden = true; $('#app').hidden = false; route();
   const list = s => s.docs.map(d => ({ id: d.id, ...d.data() }));
@@ -1303,12 +1365,13 @@ function syncGroups() {
 }
 function setGroup(g, quiet) {
   curSubs.forEach(u => u()); curSubs = [];
-  S.g = g || null; S.fam = []; S.gv = {}; S.mem = S.groups[g]?.mem || {}; S.otherUnsub?.(); S.otherUnsub = null; S.otherId = null; S.other = [];
+  S.g = g || null; S.fam = []; S.gv = {}; S.gSagas = []; indexMySagas(); S.mem = S.groups[g]?.mem || {}; S.otherUnsub?.(); S.otherUnsub = null; S.otherId = null; S.other = [];
   S.discovered = false; S.sugg = [];
   if (!g) { render(); return }
   const list = s => s.docs.map(d => ({ id: d.id, ...d.data() }));
   curSubs.push(
     F.onSnapshot(F.collection(db, ...FAM()), s => { if (S.g === g) { S.fam = list(s); render(); loadCols() } }, e => console.warn(e)),
+    F.onSnapshot(F.collection(db, 'grupos', g, 'sagas'), s => { if (S.g === g) { S.gSagas = s.docs.map(d => ({ id: d.id, ...d.data() })); indexMySagas(); render(); if (S.sheet === 'saga' && S.saga?.key.startsWith('gs-') && !S.saga.edit) renderSaga() } }, e => console.warn(e)),
     F.onSnapshot(F.collection(db, 'grupos', g, 'votos'), s => { if (S.g === g) { S.gv = Object.fromEntries(s.docs.map(d => [d.id, d.data()])); render(); refreshDetail() } }, e => console.warn(e))
   );
   if (!quiet || S.perfil?.actual !== g) F.setDoc(D('perfiles', S.uid), { actual: g }, { merge: true }).catch(() => { });
