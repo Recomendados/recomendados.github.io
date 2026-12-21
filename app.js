@@ -1149,7 +1149,12 @@ async function personWorks(name, it) {
 }
 async function authorBooks(name) {
   let res = [];
-  if (!S.gbDown) { try { const j = await gbooks('/volumes', { q: `inauthor:"${name}"`, maxResults: '40', printType: 'books', orderBy: 'relevance' }); res = (j.items || []).map(v => { const i = v.volumeInfo || {}; return { kind: 'libro', ref: { src: 'gb', id: v.id }, title: i.title || '', creator: (i.authors || []).slice(0, 2).join(', '), year: (i.publishedDate || '').slice(0, 4), poster: gbImg(i.imageLinks), authors: i.authors || [] } }) } catch (e) { } }
+  const gbMap = j => (j.items || []).map(v => { const i = v.volumeInfo || {}; return { kind: 'libro', ref: { src: 'gb', id: v.id }, title: i.title || '', creator: (i.authors || []).slice(0, 2).join(', '), year: (i.publishedDate || '').slice(0, 4), poster: gbImg(i.imageLinks) } });
+  if (!S.gbDown) {
+    // Primero en español; si hay pocos, también en otros idiomas
+    try { res = gbMap(await gbooks('/volumes', { q: `inauthor:"${name}"`, maxResults: '40', printType: 'books', orderBy: 'relevance', langRestrict: 'es' })) } catch (e) { }
+    if (res.length < 8) { try { res = res.concat(gbMap(await gbooks('/volumes', { q: `inauthor:"${name}"`, maxResults: '40', printType: 'books', orderBy: 'relevance' }))) } catch (e) { } }
+  }
   if (res.length < 5) { try { res = res.concat(await olSearch('', name, 40)) } catch (e) { } }
   const n = norm(name).split(' ').pop(), seen = new Set();
   return res.filter(r => r.title && norm(r.creator).includes(n)).filter(r => { const k = core(r.title); if (seen.has(k)) return false; seen.add(k); return true });
