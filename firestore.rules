@@ -61,7 +61,8 @@ service cloud.firestore {
     match /perfiles/{uid} {
       allow read: if signedIn() && me() == uid;
       allow create, update: if signedIn() && me() == uid
-        && d().keys().hasOnly(['alias', 'grupos', 'actual', 'visibleEn', 'notas', 'creado'])
+        && d().keys().hasOnly(['alias', 'grupos', 'actual', 'visibleEn', 'notas', 'creado', 'buscable'])
+        && (!('buscable' in d()) || d().buscable is bool)
         && str(d().alias, 1, 40)
         && d().grupos is list && d().grupos.size() <= 20
         && (!('visibleEn' in d()) || (d().visibleEn is list && d().visibleEn.size() <= 5))
@@ -184,6 +185,27 @@ service cloud.firestore {
         && optNum(d(), 'rating', 0, 5) && optNum(d(), 'nota', 0, 10);
     }
 
+    // Sagas creadas por cada persona: privadas.
+    match /usuarios/{uid}/sagas/{id} {
+      allow read, delete: if signedIn() && me() == uid;
+      allow create, update: if signedIn() && me() == uid && id.size() <= 60
+        && d().keys().hasOnly(['nombre', 'base', 'items', 'creado'])
+        && str(d().nombre, 1, 80) && optStr(d(), 'base', 60)
+        && d().items is list && d().items.size() <= 300
+        && optNum(d(), 'creado', 0, 9999999999999);
+    }
+
+    // Directorio para encontrar a alguien por su correo. El ID es el SHA-256 del correo en minúsculas:
+    // quien no sabe el correo no puede listar ni adivinar a nadie. Cada uno solo escribe el suyo.
+    match /directorio/{h} {
+      allow get: if registered();
+      allow list: if false;
+      allow create, update: if registered() && request.auth.token.email is string
+        && h == hashing.sha256(request.auth.token.email.lower()).toHexString().lower()
+        && d().keys().hasOnly(['uid', 'alias']) && d().uid == me() && str(d().alias, 1, 40);
+      allow delete: if signedIn() && resource.data.uid == me();
+    }
+
     // Sugerencias descartadas: privadas de cada persona.
     match /usuarios/{uid}/ocultas/{id} {
       allow read, delete: if signedIn() && me() == uid;
@@ -224,13 +246,17 @@ service cloud.firestore {
     match /envios/{id} {
       allow read: if signedIn() && (resource.data.from == me() || resource.data.to == me());
       allow create: if signedIn()
-        && d().keys().hasOnly(['kind', 'title', 'creator', 'year', 'note', 'ref', 'poster', 'from', 'to', 'state', 'created', 'g'])
+        && d().keys().hasOnly(['kind', 'title', 'creator', 'year', 'note', 'ref', 'poster', 'from', 'to', 'state', 'created', 'g', 'via', 'fromAlias', 'toAlias'])
+        && optStr(d(), 'fromAlias', 40) && optStr(d(), 'toAlias', 60)
         && d().from == me() && d().to is string && d().to != me()
         && d().state == 'nueva' && validTitle(d())
         && (
           ('g' in d() && d().g is string && inGroup(d().g)
             && exists(/databases/$(database)/documents/grupos/$(d().g)/miembros/$(d().to)))
-          || (!('g' in d()) && isMember() && exists(/databases/$(database)/documents/miembros/$(d().to)))
+          || (!('g' in d()) && !('via' in d()) && isMember() && exists(/databases/$(database)/documents/miembros/$(d().to)))
+          // A cualquier persona de la app (con la versión nueva)
+          || (!('g' in d()) && d().get('via', '') == 'directo' && registered()
+            && exists(/databases/$(database)/documents/perfiles/$(d().to)))
         );
       allow update: if signedIn() && resource.data.to == me()
         && d().diff(resource.data).affectedKeys().hasOnly(['state'])

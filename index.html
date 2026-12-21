@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://www.gstatic.com https://apis.google.com https://accounts.google.com; connect-src 'self' https://*.googleapis.com https://api.themoviedb.org https://www.omdbapi.com https://openlibrary.org https://*.firebaseio.com wss://*.firebaseio.com; img-src 'self' data: blob: https://image.tmdb.org https://books.google.com https://*.googleusercontent.com https://covers.openlibrary.org https://*.archive.org; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; frame-src https://recomendados-94067.firebaseapp.com https://accounts.google.com https://apis.google.com; base-uri 'self'; form-action 'self'; object-src 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Recomendados GDM</title>
+<title>Recomendados</title>
 <meta name="description" content="Libros, series y películas que nos recomendamos en familia y con amigos.">
 <meta name="theme-color" content="#d7263d">
 <link rel="manifest" href="manifest.webmanifest">
@@ -12,13 +12,13 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=DM+Sans:opsz,wght@9..40,400;9..40,600;9..40,700&display=swap">
-<link rel="stylesheet" href="styles.css?v=20261221b">
+<link rel="stylesheet" href="styles.css?v=20261221c">
 </head>
 <body>
 <header>
   <div class="hw">
     <div>
-      <h1>Recomendados <span>GDM</span></h1>
+      <h1>Recomendados <button id="hg" class="hg" data-act="groups" hidden></button></h1>
       <p>Libros, series y películas que no queremos olvidar.</p>
     </div>
     <div class="hb">
@@ -53,6 +53,15 @@
       <option value="pendiente">Pendientes</option>
       <option value="visto">Vistos / leídos</option>
     </select>
+    <select id="orden" aria-label="Ordenar">
+      <option value="recientes">Más recientes</option>
+      <option value="az">Alfabético</option>
+      <option value="tmdb">Nota TMDB</option>
+      <option value="app">Nota de la app</option>
+      <option value="mia">Mi nota</option>
+      <option value="anio">Año (más nuevo)</option>
+      <option value="anioasc">Año (más antiguo)</option>
+    </select>
     <input id="q" type="search" placeholder="Buscar" aria-label="Buscar">
     <button id="agr" class="sm ghost" data-act="agrupar" aria-pressed="true" title="Agrupar sagas">📚 Sagas</button>
   </div>
@@ -70,6 +79,6 @@
 </div>
 <div id="zoom" data-act="unzoom" role="dialog" aria-modal="true" aria-label="Portada a pantalla completa" hidden><img alt="" referrerpolicy="no-referrer"><button class="zx" data-act="unzoom" aria-label="Cerrar">×</button></div>
 <div id="toast" role="status" aria-live="polite"></div>
-<script type="module" src="app.js?v=20261221b"></script>
+<script type="module" src="app.js?v=20261221c"></script>
 </body>
 </html>

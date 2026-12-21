@@ -264,3 +264,22 @@ body.zooming{overflow:hidden}
 .toggle.sml{display:flex;align-items:center;gap:8px;margin:10px 0 4px;font-size:15px}
 .sagalink{all:unset;cursor:pointer;display:inline-block;margin-top:8px;font-size:14px;font-weight:700;color:var(--red);padding:6px 10px;border-radius:999px;background:var(--card)}
 .sagalink:focus-visible{outline:3px solid var(--acc)}
+.hg{all:unset;cursor:pointer;color:var(--acc);display:inline-block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:bottom}
+.hg::after{content:' ▾';font-size:.45em;vertical-align:middle}
+.hg:focus-visible{outline:3px solid var(--acc);outline-offset:2px;border-radius:6px}
+.hg[hidden]{display:none}
+#orden{flex:1 1 140px}
+.ghostl{background:none;color:var(--mut);border:1px dashed var(--line)}
+.eda{display:flex;gap:4px}
+.eda button{min-width:36px;padding:0 8px}
+.sgname{display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap}
+.sgname label{flex:1 1 200px}
+.sgres{display:grid;gap:6px;margin:6px 0 12px}
+.sgr{display:grid;grid-template-columns:40px 1fr auto;gap:10px;align-items:center;text-align:left;border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:10px;padding:6px 10px;min-height:0;cursor:pointer}
+.sgr img,.sgr .ph{width:40px;height:60px;object-fit:cover;border-radius:5px;background:var(--line);display:block}
+.sgr span{display:grid;gap:2px}
+.sgr i{font-style:normal;font-size:20px;color:var(--red)}
+.fu{margin-top:14px}
+.fu summary{cursor:pointer;font-weight:700;padding:8px 0}
+.furow{display:flex;gap:8px}
+.furow input{flex:1}

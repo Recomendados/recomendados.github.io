@@ -135,6 +135,28 @@ await no('koldo no puede volver a entrar por la puerta del grupo antiguo', setDo
 await no('jokin (sin actualizar) sigue sin poder entrar en «Trabajo»', getDocs(collection(db('jokin'), 'grupos', 'g-trabajo', 'lista')));
 await yes('jokin (sin actualizar) sigue leyendo la lista común antigua', getDocs(collection(db('jokin'), 'familia')));
 
+console.log('Enviar a cualquier usuario de la app');
+const { createHash } = await import('node:crypto');
+const hash = e => createHash('sha256').update(e.toLowerCase()).digest('hex');
+const dbe = (uid, email) => env.authenticatedContext(uid, { email, email_verified: true }).firestore();
+await yes('pepe se apunta al directorio con su correo', setDoc(doc(dbe('pepe', 'Pepe@Mail.com'), 'directorio', hash('pepe@mail.com')), { uid: 'pepe', alias: 'Pepe' }));
+await no('nadie se apunta con un correo que no es el suyo', setDoc(doc(dbe('pepe', 'pepe@mail.com'), 'directorio', hash('miguel@mail.com')), { uid: 'pepe', alias: 'Pepe' }));
+await no('nadie apunta a otro en el directorio', setDoc(doc(dbe('ana', 'ana@mail.com'), 'directorio', hash('ana@mail.com')), { uid: 'pepe', alias: 'Pepe' }));
+await yes('miguel encuentra a pepe sabiendo su correo', getDoc(doc(db('miguel'), 'directorio', hash('pepe@mail.com'))));
+await no('nadie puede listar el directorio', getDocs(collection(db('miguel'), 'directorio')));
+await no('sin perfil no se consulta el directorio', getDoc(doc(db('extra'), 'directorio', hash('pepe@mail.com'))));
+await yes('miguel envía a pepe (no comparten grupo)', setDoc(doc(db('miguel'), 'envios', 'd1'), { kind: 'peli', title: 'X', from: 'miguel', to: 'pepe', state: 'nueva', created: 1, via: 'directo', fromAlias: 'Miguel', toAlias: 'Pepe' }));
+await no('no se envía a quien no usa la app', setDoc(doc(db('miguel'), 'envios', 'd2'), { kind: 'peli', title: 'X', from: 'miguel', to: 'nadie', state: 'nueva', created: 1, via: 'directo' }));
+await no('quien no tiene perfil no envía a cualquiera', setDoc(doc(db('jokin'), 'envios', 'd3'), { kind: 'peli', title: 'X', from: 'jokin', to: 'pepe', state: 'nueva', created: 1, via: 'directo' }));
+await yes('pepe lee lo que le ha enviado miguel', getDocs(query(collection(db('pepe'), 'envios'), where('to', '==', 'pepe'))));
+await yes('pepe se borra del directorio', deleteDoc(doc(db('pepe'), 'directorio', hash('pepe@mail.com'))));
+await yes('pepe puede marcar que no quiere que le encuentren', setDoc(doc(db('pepe'), 'perfiles', 'pepe'), { buscable: false }, { merge: true }));
+
+console.log('Sagas propias');
+await yes('miguel crea una saga', setDoc(doc(db('miguel'), 'usuarios', 'miguel', 'sagas', 's1'), { nombre: 'Nolan', base: '', items: [{ k: 'tmdb-movie-1', title: 'X' }], creado: 1 }));
+await no('nadie lee las sagas de otro', getDocs(collection(db('ana'), 'usuarios', 'miguel', 'sagas')));
+await no('nadie escribe sagas de otro', setDoc(doc(db('ana'), 'usuarios', 'miguel', 'sagas', 's2'), { nombre: 'X', items: [], creado: 1 }));
+
 console.log('Datos personales');
 await yes('cualquier usuario guarda en su propia lista', setDoc(doc(db('nuevo'), 'usuarios', 'nuevo', 'items', 'n1'), item));
 await yes('cualquier usuario descarta sugerencias', setDoc(doc(db('nuevo'), 'usuarios', 'nuevo', 'ocultas', 'tmdb-movie-1'), { title: 'X', kind: 'peli', motivo: 'descartada', at: 1 }));

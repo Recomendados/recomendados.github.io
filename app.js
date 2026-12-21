@@ -13,9 +13,9 @@ const TABS = ['mi-lista', 'familia', 'recibidas', 'descubrir'];
 const WEEK = 7 * 864e5;
 
 const S = { famView: 'comun', otherId: null, other: [], otherUnsub: null, statsSent: '', tab: 'mi-lista', kind: 'todo', status: 'todos', q: '', box: 'in', mine: [], fam: [], inbox: [], sent: [], mem: {}, fichas: {}, sugg: [], hidden: {}, uid: null, perfil: null, g: null, groups: {}, gv: {}, busyK: new Set(), lerr: {}, sheet: '', cur: null, form: null, loaded: false };
-S.agrupar = true;
-try { const p = JSON.parse(localStorage.getItem('rec.prefs2') || '{}'); if (p.kind) S.kind = p.kind; if (p.status) S.status = p.status; if (p.agrupar === false) S.agrupar = false } catch (e) { }
-const savePrefs = () => { try { localStorage.setItem('rec.prefs2', JSON.stringify({ kind: S.kind, status: S.status, agrupar: S.agrupar })) } catch (e) { } };
+S.agrupar = true; S.orden = 'recientes';
+try { const p = JSON.parse(localStorage.getItem('rec.prefs2') || '{}'); if (p.kind) S.kind = p.kind; if (p.status) S.status = p.status; if (p.agrupar === false) S.agrupar = false; if (p.orden) S.orden = p.orden } catch (e) { }
+const savePrefs = () => { try { localStorage.setItem('rec.prefs2', JSON.stringify({ kind: S.kind, status: S.status, agrupar: S.agrupar, orden: S.orden })) } catch (e) { } };
 
 /* ---------- utilidades ---------- */
 const hash = s => { let h = 7; for (const c of String(s)) h = (h * 31 + c.charCodeAt(0)) | 0; return Math.abs(h) };
@@ -47,6 +47,7 @@ const starsTxt = n => '★'.repeat(Math.floor(n / 2)) + (n % 2 ? '½' : '');
 const halfStars = (act, cur) => `<div class="rate" role="group" aria-label="Tu nota">${[1, 2, 3, 4, 5].map(k => `<span class="st ${cur >= 2 * k ? 'f' : cur === 2 * k - 1 ? 'h' : ''}"><button data-act="${act}" data-v="${2 * k - 1}" aria-label="${k - 1} estrella${k - 1 === 1 ? '' : 's'} y media (${2 * k - 1} de 10)"></button><button data-act="${act}" data-v="${2 * k}" aria-label="${k} estrella${k > 1 ? 's' : ''} (${2 * k} de 10)"></button></span>`).join('')}<span class="rn">${cur ? cur + '/10' : ''}</span></div>`;
 const meta = it => [K[it.kind]?.n, it.creator || fichaOf(it)?.creator, it.year || fichaOf(it)?.year].filter(Boolean).join(' · ');
 const who = id => id === S.uid ? 'ti' : (S.mem[id]?.alias || Object.values(S.groups).map(x => x.mem?.[id]?.alias).find(Boolean) || S.legacyMem?.[id]?.alias || 'alguien');
+const whoEnv = (x, id) => { const w = who(id); return w !== 'alguien' ? w : (id === x.from ? x.fromAlias : x.toAlias) || 'alguien' };
 const gName = g => S.groups[g]?.doc?.nombre || (isLegacy(g) ? 'Familia' : 'Grupo');
 const match = it => !S.q || norm([it.title, it.creator, it.by, it.note].join(' ')).includes(norm(S.q));
 const clean = o => JSON.parse(JSON.stringify(o, (k, v) => v === undefined ? null : v));
@@ -192,7 +193,26 @@ function showSetup() {
   gate(`<h2>Falta configurar la app</h2><p class="mut">Rellena <code>config.js</code> con los datos de Firebase siguiendo el README del repositorio.</p>`);
 }
 /* ---------- vistas ---------- */
-function filt(arr, ctx) { return arr.filter(it => (S.kind === 'todo' || it.kind === S.kind) && match(it) && (S.status === 'todos' || ((S.status === 'visto') === (ctx === 'fam' ? (it.seenBy || []).includes(S.uid) : it.status === 'terminado')))).sort((a, b) => isDone(a, ctx) - isDone(b, ctx) || (b.created || 0) - (a.created || 0)) }
+// Notas para ordenar: TMDB (libros: Google Books u Open Library, pasadas a 10), media de la app y la mía
+const webNota = it => { const f = fichaOf(it); if (!f) return 0; if (f.tmdb) return +f.tmdb || 0; if (f.gb) return 2 * (+f.gb || 0); if (f.ol) return 2 * (+f.ol || 0); return 0 };
+const appNota = it => +(avgK(fkey(it))?.a || 0);
+const miNota = (it, ctx) => ctx === 'mine' || ctx === 'other' ? myNota(it) : myVote(fkey(it));
+const yearOf = it => +(String(it.year || fichaOf(it)?.year || '').slice(0, 4)) || 0;
+const ORDENES = { recientes: 'Más recientes', az: 'Alfabético', tmdb: 'Nota TMDB', app: 'Nota de la app', mia: 'Mi nota', anio: 'Año (más nuevo)', anioasc: 'Año (más antiguo)' };
+function sorter(ctx) {
+  const by = (f, desc = true) => (a, b) => { const x = f(a), y = f(b); if (!x && !y) return 0; if (!x) return 1; if (!y) return -1; return desc ? y - x : x - y };
+  const name = (a, b) => norm(a.title).localeCompare(norm(b.title), 'es');
+  switch (S.orden) {
+    case 'az': return name;
+    case 'tmdb': return (a, b) => by(webNota)(a, b) || name(a, b);
+    case 'app': return (a, b) => by(appNota)(a, b) || by(webNota)(a, b) || name(a, b);
+    case 'mia': return (a, b) => by(x => miNota(x, ctx))(a, b) || name(a, b);
+    case 'anio': return (a, b) => by(yearOf)(a, b) || name(a, b);
+    case 'anioasc': return (a, b) => by(yearOf, false)(a, b) || name(a, b);
+    default: return (a, b) => isDone(a, ctx) - isDone(b, ctx) || (b.created || 0) - (a.created || 0);
+  }
+}
+function filt(arr, ctx) { return arr.filter(it => (S.kind === 'todo' || it.kind === S.kind) && match(it) && (S.status === 'todos' || ((S.status === 'visto') === (ctx === 'fam' ? (it.seenBy || []).includes(S.uid) : it.status === 'terminado')))).sort(sorter(ctx)) }
 const isDone = (it, ctx) => ctx === 'fam' ? (it.seenBy || []).includes(S.uid) : it.status === 'terminado';
 function rtLine(it) {
   const f = fichaOf(it), a = avgK(fkey(it)), p = [];
@@ -215,15 +235,19 @@ function empty(ctx, total) {
 /* ---------- sagas ---------- */
 // Universos preparados a mano (sagas.js) y colecciones de TMDB (Regreso al futuro, Harry Potter…)
 const CU = new Map();
-for (const u of UNIVERSOS) u.items.forEach((x, i) => { x.chrono = i; CU.set(x.type + ':' + x.id, u) });
+for (const u of UNIVERSOS) u.items.forEach((x, i) => { x.chrono = i; x.k = `tmdb-${x.type}-${x.id}`; x.kind = x.type === 'tv' ? 'serie' : 'peli'; x.ref = { src: 'tmdb', type: x.type, id: x.id }; CU.set(x.type + ':' + x.id, u) });
+// Sagas creadas por cada persona (usuarios/{uid}/sagas): mandan sobre las de TMDB y las preparadas
+let MYS = new Map(), MYBASE = new Map();
+function indexMySagas() { MYS = new Map(); MYBASE = new Map(); for (const sg of S.mySagas || []) { (sg.items || []).forEach(e => MYS.set(e.k, 's-' + sg.id)); if (sg.base) MYBASE.set(sg.base, 's-' + sg.id) } }
 const COLS = (() => { try { return JSON.parse(localStorage.getItem('rec.cols') || '{}') } catch (e) { return {} } })();
 let colsT = null;
 function setCol(id, c) { const v = c?.id ? { id: c.id, name: c.name || '' } : 0; if (JSON.stringify(COLS[id]) === JSON.stringify(v)) return; COLS[id] = v; clearTimeout(colsT); colsT = setTimeout(() => { try { localStorage.setItem('rec.cols', JSON.stringify(COLS)) } catch (e) { } render() }, 300) }
 const tmdbType = it => it.ref?.src === 'tmdb' && /^\d+$/.test(String(it.ref.id)) ? (it.ref.type === 'tv' ? 'tv' : 'movie') : null;
 function sagaKeyOf(it) {
+  const own = MYS.get(fkey(it)); if (own) return own;
   const t = tmdbType(it); if (!t) return null;
-  const u = CU.get(t + ':' + (+it.ref.id)); if (u) return u.key;
-  if (t === 'movie') { const c = COLS[it.ref.id]; if (c) return 'c-' + c.id }
+  const u = CU.get(t + ':' + (+it.ref.id)); if (u) return MYBASE.get(u.key) || u.key;
+  if (t === 'movie') { const c = COLS[it.ref.id]; if (c) return MYBASE.get('c-' + c.id) || 'c-' + c.id }
   return null;
 }
 // Averigua en segundo plano a qué colección pertenece cada película de las listas
@@ -239,13 +263,20 @@ const colName = n => String(n || '').replace(/\s*[-–:]\s*Colecci[oó]n\s*$/i, 
 const COLP = {};
 async function colParts(cid) {
   if (COLP[cid]) return COLP[cid];
-  try { const c = JSON.parse(localStorage.getItem('rec.col.' + cid) || 'null'); if (c && Date.now() - c.at < 7 * 864e5) return (COLP[cid] = c) } catch (e) { }
+  try { const c = JSON.parse(localStorage.getItem('rec.col.' + cid) || 'null'); if (c && Date.now() - c.at < 7 * 864e5) { c.parts.forEach((x, i) => { x.k = `tmdb-movie-${x.id}`; x.kind = 'peli'; x.ref = { src: 'tmdb', type: 'movie', id: x.id }; x.chrono = i }); return (COLP[cid] = c) } } catch (e) { }
   const j = await tmdb(`/collection/${cid}`);
   const c = { at: Date.now(), name: colName(j.name), parts: (j.parts || []).map(p => ({ type: 'movie', id: p.id, title: p.title || p.original_title || '', date: p.release_date || '', poster: p.poster_path || '' })) };
+  c.parts.forEach((x, i) => { x.k = `tmdb-movie-${x.id}`; x.kind = 'peli'; x.ref = { src: 'tmdb', type: 'movie', id: x.id }; x.chrono = i });
   try { localStorage.setItem('rec.col.' + cid, JSON.stringify(c)) } catch (e) { }
   return (COLP[cid] = c);
 }
+const posterPath = u => { const m = String(u || '').match(/image\.tmdb\.org\/t\/p\/\w+(\/[^?#]+)/); return m ? m[1] : '' };
 function sagaInfo(key) {
+  if (key.startsWith('s-')) {
+    const sg = (S.mySagas || []).find(x => 's-' + x.id === key);
+    if (!sg) return { name: 'Saga', note: '', entries: [], orders: [['estreno', 'Estreno']] };
+    return { name: sg.nombre, own: sg, note: 'Saga creada por ti. Solo la ves tú; se aplica a tu lista y a las de tus grupos.', entries: (sg.items || []).map((e, i) => ({ ...e, chrono: i })), orders: [['crono', 'Mi orden'], ['estreno', 'Estreno']] };
+  }
   const u = UNIVERSOS.find(x => x.key === key);
   if (u) return { name: u.name, note: u.note, entries: u.items, orders: [['estreno', 'Estreno'], ['crono', 'Cronológico'], ...(u.machete ? [['machete', 'Orden Machete']] : [])], machete: u.machete };
   const cid = +key.slice(2), c = COLP[cid], nm = c?.name || colName(Object.values(COLS).find(x => x && x.id === cid)?.name) || 'Saga';
@@ -263,11 +294,15 @@ function sagaLink(it, ctx) {
   const info = sagaInfo(key), n = info.entries?.length;
   return `<button class="sagalink" data-act="saga" data-ctx="${ctx === 'fam' ? 'fam' : 'mine'}" data-v="${esc(key)}">📚 Saga: ${esc(info.name)}${n ? ` · ${n} entregas` : ''} ›</button>`;
 }
+function sagaLinkOrAdd(it, ctx) {
+  const l = sagaLink(it, ctx); if (l) return l;
+  return ctx === 'mine' || ctx === 'fam' ? `<button class="sagalink ghostl" data-act="tosaga">＋ Añadir a una saga</button>` : '';
+}
 async function openSaga(key, ctx) {
   if (ctx !== 'fam') ctx = 'mine';
-  const u = UNIVERSOS.find(x => x.key === key);
-  S.saga = { key, ctx, order: S.saga?.key === key ? S.saga.order : (u ? 'crono' : 'estreno'), falta: S.saga?.key === key ? S.saga.falta : false };
-  if (!u) {
+  const u = UNIVERSOS.find(x => x.key === key) || key.startsWith('s-');
+  S.saga = { edit: false, q: '', key, ctx, order: S.saga?.key === key ? S.saga.order : (u ? 'crono' : 'estreno'), falta: S.saga?.key === key ? S.saga.falta : false };
+  if (!u && key.startsWith('c-')) {
     const cid = +key.slice(2);
     if (!COLP[cid]) { openSheet('<h2 style="padding-right:40px">Cargando la saga…</h2>', 'saga'); try { await colParts(cid) } catch (e) { toast('No se pudo cargar la saga'); return } }
   }
@@ -275,42 +310,130 @@ async function openSaga(key, ctx) {
 }
 function sagaRows() {
   const { key, ctx, order, falta } = S.saga, info = sagaInfo(key), list = ctx === 'fam' ? S.fam : S.mine, today = new Date().toISOString().slice(0, 10);
-  const find = e => list.find(x => tmdbType(x) === e.type && +x.ref.id === e.id);
+  const find = e => list.find(x => fkey(x) === e.k);
   let es = (info.entries || []).map(e => ({ ...e, it: find(e) }));
   if (order === 'estreno') es.sort((a, b) => (a.date || '9999').localeCompare(b.date || '9999'));
   else if (order === 'crono') es.sort((a, b) => a.chrono - b.chrono);
   else if (order === 'machete') es = info.machete.map(id => es.find(e => e.id === id && e.type === 'movie')).filter(Boolean);
+  if (S.saga.edit) es = (info.entries || []).map(e => ({ ...e, it: find(e) }));
   const all = es; if (falta) es = es.filter(e => !isSeen(e.it, ctx));
   return { info, all, es, today };
 }
 function renderSaga(fresh) {
   const { key, ctx, order, falta } = S.saga, { info, all, es, today } = sagaRows();
   const seen = all.filter(e => isSeen(e.it, ctx)).length, inList = all.filter(e => e.it).length;
-  const next = all.find(e => !isSeen(e.it, ctx) && e.date && e.date <= today);
-  const missing = all.filter(e => !e.it && e.date && e.date <= today);
+  const next = all.find(e => !isSeen(e.it, ctx) && released(e));
+  const missing = all.filter(e => !e.it && released(e));
   const where = ctx === 'fam' ? 'la lista del grupo' : 'tu lista';
   const row = e => {
     const st = e.it ? (isSeen(e.it, ctx) ? '<em class="ok">✓ Vista</em>' : ctx === 'mine' && e.it.status === 'empezado' ? '<em>Viendo</em>' : '<em>Pendiente</em>') : '';
     const n = ctx === 'mine' && e.it ? myNota(e.it) : 0;
-    const act = e.it ? `<button class="sm" data-act="sagaopen" data-v="${esc(e.it.id)}">Abrir</button>` : (e.date && e.date <= today ? `<button class="sm ghost" data-act="sagaadd" data-v="${e.id}" aria-label="Añadir ${esc(e.title)}">Añadir</button>` : '<span class="mut small">Próximamente</span>');
-    return `<li class="${e.it ? '' : 'off'}${next && e === next ? ' nx' : ''}">${e.poster ? `<img src="${esc(img(e.poster, 'w92'))}" alt="" loading="lazy" referrerpolicy="no-referrer">` : '<span class="ph"></span>'}<span class="st"><b>${esc(e.title)}</b><span>${esc((e.date || '').slice(0, 4))}${e.type === 'tv' ? ' · Serie' : ''}${n ? ' · ' + starsTxt(n) : ''}</span>${st}</span>${act}</li>`;
+    const i = (info.entries || []).findIndex(x => x.k === e.k), last = (info.entries || []).length - 1;
+    const act = S.saga.edit ? `<span class="eda"><button class="sm ghost" data-act="sgmove" data-v="${i}" data-d="-1" ${i === 0 ? 'disabled' : ''} aria-label="Subir ${esc(e.title)}">↑</button><button class="sm ghost" data-act="sgmove" data-v="${i}" data-d="1" ${i === last ? 'disabled' : ''} aria-label="Bajar ${esc(e.title)}">↓</button><button class="sm ghost" data-act="sgdrop" data-v="${i}" aria-label="Quitar ${esc(e.title)} de la saga">✕</button></span>`
+      : e.it ? `<button class="sm" data-act="sagaopen" data-v="${esc(e.it.id)}">Abrir</button>` : (released(e) ? `<button class="sm ghost" data-act="sagaadd" data-v="${esc(e.k)}" aria-label="Añadir ${esc(e.title)}">Añadir</button>` : '<span class="mut small">Próximamente</span>');
+    return `<li class="${e.it ? '' : 'off'}${next && e === next ? ' nx' : ''}">${e.poster ? `<img src="${esc(e.poster.startsWith('http') ? e.poster : img(e.poster, 'w92'))}" alt="" loading="lazy" referrerpolicy="no-referrer">` : '<span class="ph"></span>'}<span class="st"><b>${esc(e.title)}</b><span>${esc((e.date || '').slice(0, 4))}${e.kind === 'serie' || e.type === 'tv' ? ' · Serie' : e.kind === 'libro' ? ' · Libro' : ''}${n ? ' · ' + starsTxt(n) : ''}</span>${st}</span>${act}</li>`;
   };
   openSheet(`<h2 style="padding-right:40px">${esc(info.name)}</h2>
   <p class="mut">${seen} de ${all.length} vistas · ${inList} en ${where}</p>
-  ${next ? `<p class="snext">Siguiente: <b>${esc(next.title)}</b></p>` : seen && seen === all.filter(e => e.date && e.date <= today).length ? '<p class="snext">¡Saga al día! 🎉</p>' : ''}
+  ${next ? `<p class="snext">Siguiente: <b>${esc(next.title)}</b></p>` : seen && seen === all.filter(released).length ? '<p class="snext">¡Saga al día! 🎉</p>' : ''}
   ${info.orders.length < 2 ? '' : `<div class="seg" role="group" aria-label="Orden">${info.orders.map(([v, t]) => `<button data-act="sagaorder" data-v="${v}" aria-pressed="${order === v}">${t}</button>`).join('')}</div>`}
-  <label class="toggle sml"><input type="checkbox" data-act="sagafalta" ${falta ? 'checked' : ''}> Solo lo que me falta por ver</label>
+  ${S.saga.edit ? sagaEditTop(info) : `<label class="toggle sml"><input type="checkbox" data-act="sagafalta" ${falta ? 'checked' : ''}> Solo lo que me falta por ver</label>`}
   ${order === 'machete' ? '<p class="mut small">Solo los episodios: IV, V, II, III, VI, VII, VIII y IX.</p>' : ''}
   <ol class="slist">${es.map(row).join('') || '<li class="mut">Nada por ver. 👏</li>'}</ol>
-  ${missing.length ? `<button class="pri wide" data-act="sagaaddall">${missing.length === 1 ? 'Añadir la que falta' : `Añadir las ${missing.length} que faltan`} a ${where}</button>` : ''}
+  ${S.saga.edit ? '' : info.own ? '<div class="acts"><button class="sm" data-act="sgedit">✏️ Editar la saga</button></div>' : '<div class="acts"><button class="sm ghost" data-act="sgcustom">✏️ Personalizar esta saga</button></div>'}
+  ${!S.saga.edit && missing.length ? `<button class="pri wide" data-act="sagaaddall">${missing.length === 1 ? 'Añadir la que falta' : `Añadir las ${missing.length} que faltan`} a ${where}</button>` : ''}
   <p class="mut small">${esc(info.note)}</p>`, 'saga', !fresh);
+  if (S.saga.edit && S.saga.q) runSagaSearch();
+}
+const released = e => { const d = e.date || ''; if (!d) return true; return d.slice(0, 10) <= new Date().toISOString().slice(0, 10) };
+const SGP = () => ['usuarios', S.uid, 'sagas'];
+const entryOf = it => ({ k: fkey(it), kind: it.kind, title: it.title, date: String(it.year || fichaOf(it)?.year || ''), poster: posterOf(it) || it.poster || '', ref: it.ref || null, creator: it.creator || '' });
+const cleanEntry = e => ({ k: e.k, kind: e.kind || (e.type === 'tv' ? 'serie' : 'peli'), title: String(e.title || '').slice(0, 200), date: String(e.date || '').slice(0, 10), poster: e.poster ? (e.poster.startsWith('http') ? e.poster : img(e.poster)) : '', ref: e.ref || null, creator: String(e.creator || '').slice(0, 200) });
+async function saveSaga(sg, items, extra = {}) {
+  await F.setDoc(D(...SGP(), sg.id), { nombre: sg.nombre, base: sg.base || '', items: items.map(cleanEntry), creado: sg.creado || Date.now(), ...extra });
+  sg.items = items.map(cleanEntry); Object.assign(sg, extra); indexMySagas();
+}
+function sagaEditTop(info) {
+  return `<form data-form="sgname" class="sgname"><label>Nombre<input name="nombre" maxlength="80" required value="${esc(info.name)}"></label><button class="sm" type="submit">Guardar nombre</button></form>
+  <p class="mut small">Ordena con ↑ ↓ en el orden de la historia (el orden de estreno sale solo de las fechas). Con ✕ quitas un título de la saga.</p>
+  <label>Añadir títulos<input id="sgq" type="search" placeholder="Busca una película, serie o libro" value="${esc(S.saga.q || '')}" autocomplete="off"></label>
+  <div id="sgres" class="sgres"></div>
+  <div class="acts"><button class="pri sm" data-act="sgdone">Hecho</button><button class="sm danger" data-act="sgdel">Borrar la saga</button></div>`;
+}
+let sgT = null;
+function onSagaQuery(v) { S.saga.q = v; clearTimeout(sgT); sgT = setTimeout(runSagaSearch, 350) }
+async function runSagaSearch() {
+  const q = (S.saga?.q || '').trim(), box = $('#sgres'); if (!box) return;
+  if (q.length < 2) { box.innerHTML = ''; S.sgRes = []; return }
+  const info = sagaInfo(S.saga.key), have = new Set((info.entries || []).map(e => e.k));
+  const local = [...S.mine, ...S.fam].filter(it => norm(it.title).includes(norm(q))).map(entryOf);
+  let web = [];
+  try { const j = await tmdb('/search/multi', { query: q }); web = (j.results || []).filter(r => (r.media_type === 'movie' || r.media_type === 'tv') && (r.title || r.name)).slice(0, 8).map(r => ({ k: `tmdb-${r.media_type}-${r.id}`, kind: r.media_type === 'tv' ? 'serie' : 'peli', title: r.title || r.name, date: r.release_date || r.first_air_date || '', poster: r.poster_path ? img(r.poster_path) : '', ref: { src: 'tmdb', type: r.media_type, id: r.id }, creator: '' })) } catch (e) { }
+  const seen = new Set(), res = [...local, ...web].filter(e => e.k && !have.has(e.k) && !seen.has(e.k) && seen.add(e.k)).slice(0, 10);
+  if ((S.saga?.q || '').trim() !== q || !$('#sgres')) return;
+  S.sgRes = res;
+  $('#sgres').innerHTML = res.length ? res.map((e, i) => `<button class="sgr" data-act="sgpick" data-v="${i}">${e.poster ? `<img src="${esc(e.poster)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : '<span class="ph"></span>'}<span><b>${esc(e.title)}</b><span class="mut small">${esc(String(e.date).slice(0, 4))} · ${esc((K[e.kind] || K.peli).n)}</span></span><i>＋</i></button>`).join('') : '<p class="mut small">Sin resultados.</p>';
+}
+async function addEntry(e) {
+  if (!e) return; const sg = sagaInfo(S.saga.key).own; if (!sg) return;
+  const items = [...(sg.items || [])]; if (items.some(x => x.k === e.k)) return;
+  // Se coloca por fecha entre los que ya hay; luego se puede mover
+  let at = items.findIndex(x => x.date && e.date && x.date > e.date); if (at < 0) at = items.length;
+  items.splice(at, 0, e);
+  if (await run(() => saveSaga(sg, items), 'Añadido a la saga')) { S.saga.q = ''; renderSaga() }
+}
+async function moveEntry(i, d) {
+  const sg = sagaInfo(S.saga.key).own; if (!sg) return; const items = [...sg.items], j = i + d;
+  if (j < 0 || j >= items.length) return; [items[i], items[j]] = [items[j], items[i]];
+  if (await run(() => saveSaga(sg, items))) renderSaga();
+}
+async function dropEntry(i) {
+  const sg = sagaInfo(S.saga.key).own; if (!sg) return; const items = sg.items.filter((_, x) => x !== i);
+  if (await run(() => saveSaga(sg, items), 'Quitado de la saga')) renderSaga();
+}
+async function deleteSaga() {
+  const sg = sagaInfo(S.saga.key).own; if (!sg) return;
+  if (!confirm(`¿Borrar la saga «${sg.nombre}»? Los títulos siguen en tus listas.`)) return;
+  if (await run(() => del(SGP(), sg.id), 'Saga borrada')) { S.mySagas = S.mySagas.filter(x => x.id !== sg.id); indexMySagas(); closeSheet(); render() }
+}
+async function customizeSaga() {
+  const key = S.saga.key, info = sagaInfo(key); if (!info.entries) return;
+  const order = info.orders.some(o => o[0] === 'crono') ? [...info.entries].sort((a, b) => a.chrono - b.chrono) : [...info.entries].sort((a, b) => (a.date || '9').localeCompare(b.date || '9'));
+  const sg = { id: nid(), nombre: info.name, base: key, creado: Date.now() };
+  if (await run(() => saveSaga(sg, order), 'Ahora puedes cambiar esta saga a tu gusto')) {
+    S.mySagas = [...(S.mySagas || []), sg]; indexMySagas();
+    S.saga = { ...S.saga, key: 's-' + sg.id, order: 'crono', edit: true, q: '' }; renderSaga(); render();
+  }
+}
+async function renameSaga(f) {
+  const nombre = String(new FormData(f).get('nombre') || '').trim(), sg = sagaInfo(S.saga.key).own; if (!nombre || !sg) return;
+  if (await run(() => saveSaga(sg, sg.items, { nombre }), 'Nombre guardado')) { sg.nombre = nombre; renderSaga(); render() }
+}
+// Desde la ficha de un título: meterlo en una saga propia
+function openToSaga() {
+  const it = S.cur?.it; if (!it) return; S.toSagaIt = it;
+  const mine = (S.mySagas || []).filter(sg => !(sg.items || []).some(e => e.k === fkey(it)));
+  openSheet(`<h2 style="padding-right:40px">Añadir «${esc(it.title)}» a una saga</h2>
+  ${mine.length ? `<div class="glist">${mine.map(sg => `<button class="gitem" data-act="tosagapick" data-v="${esc(sg.id)}"><b>${esc(sg.nombre)}</b><span>${(sg.items || []).length} títulos</span></button>`).join('')}</div>` : '<p class="mut">Aún no tienes sagas propias.</p>'}
+  <h3 class="sth">Nueva saga</h3>
+  <form data-form="newsaga"><label>Nombre<input name="nombre" maxlength="80" required placeholder="Pelis de Nolan, Navidad, Indiana Jones…" value="${esc(sagaKeyOf(it) && !sagaKeyOf(it).startsWith('s-') ? sagaInfo(sagaKeyOf(it)).name : '')}"></label><button class="pri" type="submit">Crear saga con este título</button></form>`, 'tosaga', true);
+}
+async function putInSaga(id) {
+  const sg = (S.mySagas || []).find(x => x.id === id), it = S.toSagaIt; if (!sg || !it) return;
+  const e = entryOf(it), items = [...(sg.items || [])]; let at = items.findIndex(x => x.date && e.date && x.date > e.date); if (at < 0) at = items.length; items.splice(at, 0, e);
+  if (await run(() => saveSaga(sg, items), 'Añadido a «' + sg.nombre + '»')) openSaga('s-' + sg.id, S.cur?.ctx);
+}
+async function newSaga(f) {
+  const nombre = String(new FormData(f).get('nombre') || '').trim(), it = S.toSagaIt; if (!nombre || !it) return;
+  const sg = { id: nid(), nombre, base: '', creado: Date.now() };
+  if (await run(() => saveSaga(sg, [entryOf(it)]), 'Saga creada')) { S.mySagas = [...(S.mySagas || []), sg]; indexMySagas(); S.saga = null; await openSaga('s-' + sg.id, S.cur?.ctx); S.saga.edit = true; renderSaga(); render() }
 }
 async function sagaAdd(ids) {
   const { ctx } = S.saga, { all, today } = sagaRows(), path = ctx === 'fam' ? FAM() : P.mine();
-  const pick = all.filter(e => !e.it && e.date && e.date <= today && (!ids || ids.includes(e.id)));
+  const pick = all.filter(e => !e.it && released(e) && (!ids || ids.includes(e.k)));
   let n = 0;
   for (const e of pick) {
-    const base = { kind: e.type === 'tv' ? 'serie' : 'peli', title: e.title, creator: '', year: (e.date || '').slice(0, 4), note: '', ref: { src: 'tmdb', type: e.type, id: e.id }, poster: img(e.poster), by: '' };
+    const base = { kind: e.kind || (e.type === 'tv' ? 'serie' : 'peli'), title: e.title, creator: e.creator || '', year: (e.date || '').slice(0, 4), note: '', ref: e.ref || null, poster: e.poster ? (e.poster.startsWith('http') ? e.poster : img(e.poster)) : '', by: '' };
     const data = ctx === 'fam' ? { ...base, addedBy: S.uid, seenBy: [], created: Date.now() } : { ...base, status: 'pendiente', rating: 0, created: Date.now() };
     if (await addNew(path, data, ids ? (ctx === 'fam' ? 'Añadido al grupo' : 'Añadido a tu lista') : undefined) === true) { n++; enrich(base, false) }
   }
@@ -391,7 +514,7 @@ function row(it) {
   const inc = S.box === 'in', st = { nueva: inc ? 'Nueva' : 'Pendiente de abrir', guardada: 'Guardada', descartada: 'Descartada' }[it.state] || '';
   return `<article class="row${inc && it.state === 'nueva' ? ' new' : ''}">
   <button class="rc" data-act="open" data-ctx="${inc ? 'inbox' : 'sent'}" data-id="${esc(it.id)}" aria-label="Ver ${esc(it.title)}">${coverHTML(it)}</button>
-  <div class="rb"><span class="from">${esc(inc ? 'De ' + who(it.from) : 'Para ' + who(it.to))} · ${esc(ago(it.created))}</span><h3>${esc(it.title)}</h3><span class="m">${esc(meta(it))}</span>${it.note ? `<p class="msg">${esc(it.note)}</p>` : ''}
+  <div class="rb"><span class="from">${esc(inc ? 'De ' + whoEnv(it, it.from) : 'Para ' + whoEnv(it, it.to))} · ${esc(ago(it.created))}</span><h3>${esc(it.title)}</h3><span class="m">${esc(meta(it))}</span>${it.note ? `<p class="msg">${esc(it.note)}</p>` : ''}
   ${inc && it.state === 'nueva' ? `<div class="acts"><button class="pri sm" data-act="keep" data-id="${esc(it.id)}">A mi lista</button><button class="sm" data-act="tofam" data-id="${esc(it.id)}">Al grupo</button><button class="sm ghost" data-act="discard" data-id="${esc(it.id)}">Descartar</button></div>` : `<em class="tag">${st}</em>`}</div></article>`;
 }
 function famView() {
@@ -435,9 +558,10 @@ function render() {
   if ($('#app').hidden) return;
   $$('.tabs a').forEach(a => a.setAttribute('aria-current', a.getAttribute('href').slice(1) === S.tab ? 'page' : 'false'));
   const n = S.inbox.filter(x => x.state === 'nueva').length; $('#badge').textContent = n || ''; $('#badge').hidden = !n;
+  { const hg = $('#hg'), gn = S.g ? gName(S.g) : ''; hg.textContent = gn; hg.hidden = !gn; hg.title = gn ? 'Cambiar de grupo (ahora: ' + gn + ')' : ''; document.title = gn ? 'Recomendados · ' + gn : 'Recomendados' }
   $('#agr').setAttribute('aria-pressed', S.agrupar); $('#agr').hidden = S.tab !== 'mi-lista' && S.tab !== 'familia'; $('#hello').textContent = S.perfil?.alias ? 'Hola, ' + S.perfil.alias : 'Perfil'; $('#tabg').textContent = S.g ? gName(S.g) : 'Grupo'; { const sb = $('#shareapp'), on = !!S.mem[S.uid]?.publico; sb.hidden = !S.mem[S.uid]; sb.classList.toggle('on', on); sb.querySelector('span').textContent = on ? 'Lista compartida' : 'Compartir mi lista'; sb.setAttribute('aria-pressed', on) }
   $$('.chips button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === S.kind)));
-  $('#status').value = S.status;
+  $('#status').value = S.status; $('#orden').value = S.orden; $('#orden').hidden = S.tab === 'recibidas' || S.tab === 'descubrir';
   $('#status').hidden = S.tab === 'recibidas' || S.tab === 'descubrir'; $('#q').hidden = S.tab === 'descubrir';
   $('#fab').hidden = S.tab === 'recibidas' || S.tab === 'descubrir';
   const v = $('#view');
@@ -525,7 +649,7 @@ function openItem(ctx, id, keep) {
   const it = srcOf(ctx).find(x => x.id === id); if (!it) { closeSheet(); return }
   if (!keep) S.synOpen = false;
   S.cur = { ctx, id, it }; const k = K[it.kind] || K.peli, lib = it.kind === 'libro', f = fichaOf(it);
-  const line = [it.by && ctx !== 'inbox' && ctx !== 'sent' ? 'Recomendado por ' + it.by : '', ctx === 'fam' && it.addedBy ? 'Añadido por ' + who(it.addedBy) : '', ctx === 'other' ? 'En la lista de ' + who(S.otherId) + ' · ' + ((K[it.kind] || K.peli).s[ST.indexOf(it.status || 'pendiente')] || '') + (myNota(it) ? ' · ' + starsTxt(myNota(it)) + ' (' + myNota(it) + '/10)' : '') : '', ctx === 'inbox' ? 'Te lo envió ' + who(it.from) : '', ctx === 'sent' ? 'Enviado a ' + who(it.to) : '', ctx === 'sugg' && it.why ? it.why : ''].filter(Boolean).join(' · ');
+  const line = [it.by && ctx !== 'inbox' && ctx !== 'sent' ? 'Recomendado por ' + it.by : '', ctx === 'fam' && it.addedBy ? 'Añadido por ' + who(it.addedBy) : '', ctx === 'other' ? 'En la lista de ' + who(S.otherId) + ' · ' + ((K[it.kind] || K.peli).s[ST.indexOf(it.status || 'pendiente')] || '') + (myNota(it) ? ' · ' + starsTxt(myNota(it)) + ' (' + myNota(it) + '/10)' : '') : '', ctx === 'inbox' ? 'Te lo envió ' + whoEnv(it, it.from) : '', ctx === 'sent' ? 'Enviado a ' + whoEnv(it, it.to) : '', ctx === 'sugg' && it.why ? it.why : ''].filter(Boolean).join(' · ');
   const stars = halfStars;
   let c = '', top = '';
   if (ctx === 'mine') top = `<div class="seg">${ST.map((s, i) => `<button data-act="status" data-v="${s}" aria-pressed="${(it.status || 'pendiente') === s}">${k.s[i]}</button>`).join('')}</div>${stars('rate', myNota(it))}`, c = `
@@ -538,7 +662,7 @@ function openItem(ctx, id, keep) {
   if (ctx === 'inbox') c = it.state === 'nueva' ? `<div class="acts"><button class="pri" data-act="keep" data-id="${esc(id)}">Guardar en mi lista</button><button data-act="tofam" data-id="${esc(id)}">Añadir al grupo</button><button class="ghost" data-act="discard" data-id="${esc(id)}">Descartar</button></div>` : `<p class="mut">${it.state === 'guardada' ? 'Ya la guardaste.' : 'La descartaste.'}</p>`;
   if (ctx === 'other') c = `<div class="acts"><button class="pri" data-act="othermine">Guardar en mi lista</button><button data-act="otherfam">Añadir al grupo</button></div>`;
   if (ctx === 'sugg') c = `<div class="acts"><button class="pri" data-act="savesugg">Guardar en mi lista</button><button data-act="suggfam">Añadir al grupo</button><button data-act="sgseen" data-id="${esc(id)}">✓ ${lib ? 'Ya lo leí' : 'Ya la vi'}</button><button class="ghost" data-act="sgno" data-id="${esc(id)}">✕ Descartar</button></div>`;
-  openSheet(`<div class="det">${posterOf(it) ? `<button class="cvbtn" data-act="zoom" aria-label="Ver la portada a pantalla completa">${coverHTML(it)}</button>` : coverHTML(it)}<div><span class="kind">${k.n}${(it.year || f?.year) ? ' · ' + esc(it.year || f.year) : ''}</span><h2>${esc(it.title)}</h2>${(it.creator || f?.creator) ? `<p class="m">${esc(it.creator || f.creator)}</p>` : ''}${line ? `<p class="by">${esc(line)}</p>` : ''}${sagaLink(it, ctx)}</div></div>
+  openSheet(`<div class="det">${posterOf(it) ? `<button class="cvbtn" data-act="zoom" aria-label="Ver la portada a pantalla completa">${coverHTML(it)}</button>` : coverHTML(it)}<div><span class="kind">${k.n}${(it.year || f?.year) ? ' · ' + esc(it.year || f.year) : ''}</span><h2>${esc(it.title)}</h2>${(it.creator || f?.creator) ? `<p class="m">${esc(it.creator || f.creator)}</p>` : ''}${line ? `<p class="by">${esc(line)}</p>` : ''}${sagaLinkOrAdd(it, ctx)}</div></div>
    ${it.note ? `<p class="note">${esc(it.note)}</p>` : ''}${top ? `<div class="mine">${top}</div>` : ''}${infoHTML(it)}${c}
    <p class="mut small">Ver en: ${links(it).map(([n, u]) => `<a href="${esc(safeUrl(u))}" target="_blank" rel="noopener">${esc(n)}</a>`).join(' · ')}</p>`, 'item', keep);
   if (!keep) enrich(it, false);
@@ -801,20 +925,52 @@ async function saveItem(f) {
   }
   closeSheet(); if (ok) enrich(base, false);
 }
+// Directorio para encontrar a alguien por su correo: solo se guarda un resumen (hash) del correo, nunca el correo.
+async function emailHash(e) { const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(e || '').trim().toLowerCase())); return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('') }
+async function syncDirectory() {
+  const em = auth.currentUser?.email; if (!em || !S.perfil) return;
+  try {
+    const h = await emailHash(em), ref = D('directorio', h);
+    if (S.perfil.buscable === false) { await F.deleteDoc(ref).catch(() => { }); return }
+    const cur = await F.getDoc(ref).catch(() => null);
+    if (!cur?.exists() || cur.data().alias !== S.perfil.alias || cur.data().uid !== S.uid) await F.setDoc(ref, { uid: S.uid, alias: S.perfil.alias });
+  } catch (e) { console.warn(e) }
+}
+// Personas con las que ya me he cruzado fuera de mis grupos (me enviaron o les envié)
+function contacts() {
+  const m = new Map();
+  for (const x of S.inbox) if (x.from && x.from !== S.uid) m.set(x.from, x.fromAlias || who(x.from));
+  for (const x of S.sent) if (x.to && x.to !== S.uid) m.set(x.to, x.toAlias || who(x.to));
+  return m;
+}
+async function findUser(f) {
+  const em = String(new FormData(f).get('email') || '').trim(), out = $('#fuout'); if (!em.includes('@')) { out.innerHTML = '<p class="err">Escribe un correo.</p>'; return }
+  out.innerHTML = '<p class="mut small">Buscando…</p>';
+  try {
+    const s = await F.getDoc(D('directorio', await emailHash(em)));
+    if (!s.exists() || s.data().uid === S.uid) { out.innerHTML = `<p class="mut small">${s.exists() ? 'Ese correo es el tuyo.' : 'No hay nadie en la app con ese correo (o prefiere que no le encuentren). Puedes invitarle a uno de tus grupos.'}</p>`; return }
+    const { uid, alias } = s.data();
+    if ($(`.ppl input[value^="${uid}|"]`)) { $(`.ppl input[value^="${uid}|"]`).checked = true; out.innerHTML = `<p class="mut small">${esc(alias)} ya estaba en la lista: marcado.</p>`; return }
+    $('.ppl').insertAdjacentHTML('beforeend', `<label class="pp"><input type="checkbox" name="to" value="${esc(uid)}|" data-alias="${esc(alias)}" checked><span>${esc(alias)} · por correo</span></label>`);
+    $('.ppl').hidden = false; $('#sendbtn').hidden = false; out.innerHTML = '';
+  } catch (e) { console.warn(e); out.innerHTML = '<p class="err">No se pudo buscar.</p>' }
+}
 function openSend() {
   const it = S.cur.it, seen = new Map(), gs = [S.g, ...(S.perfil?.grupos || []).filter(g => g !== S.g)];
   for (const g of gs) for (const [id, m] of Object.entries(S.groups[g]?.mem || {})) if (id !== S.uid && m?.alias && !seen.has(id)) seen.set(id, { alias: m.alias, g });
   const multi = gs.length > 1, ppl = [...seen.entries()].map(([id, m]) => [id + '|' + m.g, { alias: m.alias + (multi ? ` · ${gName(m.g)}` : '') }]).sort((a, b) => a[1].alias.localeCompare(b[1].alias));
-  openSheet(`<h2 style="padding-right:40px">Enviar «${esc(it.title)}»</h2>${ppl.length ? `<form data-form="send"><div class="ppl" role="group" aria-label="Para">${ppl.map(([id, m]) => `<label class="pp"><input type="checkbox" name="to" value="${esc(id)}"><span>${esc(m.alias)}</span></label>`).join('')}</div>
-  <label>Mensaje (opcional)<textarea name="msg" rows="3" maxlength="300" placeholder="Te va a gustar porque…"></textarea></label><button class="pri wide" type="submit">Enviar</button></form>`
-    : `<p>Todavía no hay nadie más en tus grupos.</p><button class="pri" data-act="managegroup">Invitar a alguien</button>`}`, 'send');
+  for (const [id, alias] of contacts()) if (!seen.has(id)) ppl.push([id + '|', { alias: alias + ' · fuera de tus grupos', raw: alias }]);
+  openSheet(`<h2 style="padding-right:40px">Enviar «${esc(it.title)}»</h2><form data-form="send"><div class="ppl" role="group" aria-label="Para" ${ppl.length ? '' : 'hidden'}>${ppl.map(([id, m]) => `<label class="pp"><input type="checkbox" name="to" value="${esc(id)}" data-alias="${esc(m.raw || '')}"><span>${esc(m.alias)}</span></label>`).join('')}</div>
+  ${ppl.length ? '' : '<p class="mut">Todavía no hay nadie más en tus grupos. Busca a alguien de la app por su correo:</p>'}
+  <label>Mensaje (opcional)<textarea name="msg" rows="3" maxlength="300" placeholder="Te va a gustar porque…"></textarea></label><button class="pri wide" type="submit" id="sendbtn" ${ppl.length ? '' : 'hidden'}>Enviar</button></form>
+  <details class="fu" ${ppl.length ? '' : 'open'}><summary>Enviar a otra persona de la app</summary><form data-form="finduser" class="furow"><input name="email" type="email" placeholder="Su correo" autocomplete="off" required><button class="sm" type="submit">Buscar</button></form><div id="fuout"></div><p class="mut small">Solo encuentras a quien ya usa la app y no ha desactivado que le encuentren por correo.</p></details>`, 'send');
 }
 const pick = it => ({ kind: it.kind, title: it.title, creator: it.creator || '', year: it.year || '', note: it.note || '', ref: it.ref || null, poster: it.poster || '' });
 async function sendItem(f) {
-  const d = new FormData(f), tos = d.getAll('to').map(String).map(v => v.split('|')); if (!tos.length) { toast('Elige al menos una persona'); return }
+  const d = new FormData(f), boxes = [...f.querySelectorAll('input[name=to]:checked')], tos = boxes.map(b => [...String(b.value).split('|'), b.dataset.alias || '']); if (!tos.length) { toast('Elige al menos una persona'); return }
   const it = S.cur.it, msg = String(d.get('msg') || '').trim(), btn = f.querySelector('[type=submit]'); btn.disabled = true; btn.textContent = 'Enviando…';
-  let ok = true; for (const [to, g] of tos) ok = await run(() => put('envios', nid(), { ...pick(it), from: S.uid, to, g, note: msg, state: 'nueva', created: Date.now() })) && ok;
-  if (ok) toast(tos.length > 1 ? `Enviado a ${tos.length} personas` : 'Enviado a ' + who(tos[0][0])); closeSheet();
+  let ok = true; for (const [to, g, alias] of tos) ok = await run(() => put('envios', nid(), { ...pick(it), from: S.uid, to, ...(g ? { g } : { via: 'directo' }), fromAlias: S.perfil?.alias || '', toAlias: alias || who(to), note: msg, state: 'nueva', created: Date.now() })) && ok;
+  if (ok) toast(tos.length > 1 ? `Enviado a ${tos.length} personas` : 'Enviado a ' + (tos[0][2] || who(tos[0][0]))); closeSheet();
 }
 const linkFor = code => location.origin + location.pathname + '?c=' + enc(code || '');
 function openShareList() {
@@ -838,6 +994,7 @@ async function setShare(on) {
 function openMe() {
   openSheet(`<h2 style="padding-right:40px">Tu perfil</h2>
   <form data-form="name"><label>Tu nombre (lo ven tus grupos)<input name="alias" maxlength="40" required value="${esc(S.perfil?.alias || '')}"></label><button class="pri" type="submit">Guardar nombre</button></form>
+  <label class="toggle sml"><input type="checkbox" data-act="buscable" ${S.perfil?.buscable === false ? '' : 'checked'}> Que otras personas de la app puedan encontrarme por mi correo para enviarme recomendaciones</label>
   <div class="acts"><button data-act="groups">Tus grupos</button><button data-act="stats">Estadísticas de «${esc(gName(S.g))}»</button></div>
   <p class="mut small">Has entrado como ${esc(auth.currentUser?.email || '')}</p><button class="ghost sm" data-act="logout">Cerrar sesión</button>`, 'me');
 }
@@ -851,7 +1008,7 @@ async function saveName(f) {
   if (ok) { S.perfil.alias = a; closeSheet() }
 }
 async function keepEnv(id, dest) {
-  const it = S.inbox.find(x => x.id === id); if (!it) return; const now = Date.now(), by = who(it.from);
+  const it = S.inbox.find(x => x.id === id); if (!it) return; const now = Date.now(), by = whoEnv(it, it.from);
   const ok = dest === 'fam' ? await addNew(FAM(), { ...pick(it), note: it.note || '', by, addedBy: S.uid, seenBy: [], created: now }, 'Añadido al grupo')
     : await addNew(P.mine(), { ...pick(it), by, status: 'pendiente', rating: 0, created: now }, 'Guardado en tu lista');
   if (ok) await run(() => patch('envios', id, { state: 'guardada' }));
@@ -1031,12 +1188,22 @@ const A = {
   otherfam: async () => { const it = S.cur.it; if (await addNew(FAM(), { ...pick(it), note: '', by: who(S.otherId), addedBy: S.uid, seenBy: [], created: Date.now() }, 'Añadido al grupo')) closeSheet() },
   stats: () => openStats(),
   groups: () => openGroups(),
+  buscable: async b => { const on = b.checked; if (await run(() => F.setDoc(D('perfiles', S.uid), { buscable: on }, { merge: true }), on ? 'Te pueden encontrar por tu correo' : 'Ya no te encontrarán por tu correo')) { S.perfil.buscable = on; syncDirectory() } },
   agrupar: () => { S.agrupar = !S.agrupar; savePrefs(); render(); toast(S.agrupar ? 'Sagas agrupadas' : 'Sagas sin agrupar') },
   saga: b => openSaga(b.dataset.v, b.dataset.ctx),
   sagaorder: b => { S.saga.order = b.dataset.v; renderSaga() },
   sagafalta: () => { S.saga.falta = !S.saga.falta; renderSaga() },
   sagaopen: b => openItem(S.saga.ctx, b.dataset.v),
-  sagaadd: b => sagaAdd([+b.dataset.v]),
+  sagaadd: b => sagaAdd([b.dataset.v]),
+  sgedit: () => { S.saga.edit = true; S.saga.q = ''; renderSaga() },
+  sgdone: () => { S.saga.edit = false; S.saga.q = ''; renderSaga() },
+  sgcustom: () => customizeSaga(),
+  sgmove: b => moveEntry(+b.dataset.v, +b.dataset.d),
+  sgdrop: b => dropEntry(+b.dataset.v),
+  sgpick: b => addEntry(S.sgRes[+b.dataset.v]),
+  sgdel: () => deleteSaga(),
+  tosaga: () => openToSaga(),
+  tosagapick: b => putInSaga(b.dataset.v),
   sagaaddall: () => sagaAdd(null),
   mergedups: b => mergeDups(b.dataset.v),
   managegroup: () => openManage(),
@@ -1064,10 +1231,11 @@ const A = {
   }
 };
 document.addEventListener('click', e => { if (e.target.id === 'sheet') { requestClose(); return } const b = e.target.closest('[data-act]'); if (b && A[b.dataset.act]) { if (b.tagName !== 'INPUT') e.preventDefault(); A[b.dataset.act](b) } });
-document.addEventListener('submit', e => { const f = e.target.closest('form[data-form]'); if (!f) return; e.preventDefault(); ({ item: saveItem, send: sendItem, name: saveName, welcome: x => welcome(x, e.submitter?.value), newgroup: newGroup, joincode: joinCodeForm, renamegroup: renameGroup, email: emailAuth, import: analyzeImport, doimport: doImport })[f.dataset.form]?.(f) });
+document.addEventListener('submit', e => { const f = e.target.closest('form[data-form]'); if (!f) return; e.preventDefault(); ({ item: saveItem, send: sendItem, name: saveName, welcome: x => welcome(x, e.submitter?.value), sgname: renameSaga, newsaga: newSaga, finduser: findUser, newgroup: newGroup, joincode: joinCodeForm, renamegroup: renameGroup, email: emailAuth, import: analyzeImport, doimport: doImport })[f.dataset.form]?.(f) });
 document.addEventListener('change', e => {
   const t = e.target;
   if (t.id === 'status') { S.status = t.value; savePrefs(); render() }
+  if (t.id === 'orden') { S.orden = ORDENES[t.value] ? t.value : 'recientes'; savePrefs(); render() }
   if (t.dataset?.imp === 'inc') { S.imp.rows[+t.dataset.i].inc = t.checked; renderImport() }
   if (t.dataset?.imp === 'kind') { impKind(+t.dataset.i, t.value) }
   if (S.sheet === 'import' && t.name === 'file' && t.files?.[0]) { const fr = new FileReader(); fr.onload = () => { const ta = $('form[data-form=import] textarea'); if (ta) ta.value = String(fr.result || '') }; fr.readAsText(t.files[0]) }
@@ -1077,6 +1245,7 @@ document.addEventListener('input', e => {
   const t = e.target;
   if (t.closest?.('#shb form')) S.dirty = true;
   if (t.id === 'q') { S.q = t.value; render() }
+  else if (t.id === 'sgq') { onSagaQuery(t.value) }
   else if (S.form && t.name === 'title') { if (S.form.ref && t.value !== S.form.picked) { S.form.ref = null; S.form.poster = ''; $('#linked').textContent = '' } liveSearch() }
 });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#sheet').hidden) requestClose() });
@@ -1085,7 +1254,7 @@ addEventListener('hashchange', route);
 
 /* ---------- arranque ---------- */
 let unsubs = [];
-function stopSubs() { unsubs.forEach(u => u()); unsubs = []; S.otherUnsub?.(); S.otherUnsub = null; S.otherId = null; S.statsSent = ''; refreshed = false; curSubs.forEach(u => u()); curSubs = []; Object.keys(gsubs).forEach(g => { gsubs[g].forEach(u => u()); delete gsubs[g] }); Object.assign(S, { perfil: null, g: null, groups: {}, gv: {}, legacyMem: {}, mineOk: false, fichasOk: false, mineAny: false, fichasAny: false, hidden: {}, mine: [], fam: [], inbox: [], sent: [], mem: {}, fichas: {}, sugg: [], loaded: false, discovered: false }) }
+function stopSubs() { unsubs.forEach(u => u()); unsubs = []; S.otherUnsub?.(); S.otherUnsub = null; S.otherId = null; S.statsSent = ''; refreshed = false; curSubs.forEach(u => u()); curSubs = []; Object.keys(gsubs).forEach(g => { gsubs[g].forEach(u => u()); delete gsubs[g] }); S.mySagas = []; indexMySagas(); Object.assign(S, { perfil: null, g: null, groups: {}, gv: {}, legacyMem: {}, mineOk: false, fichasOk: false, mineAny: false, fichasAny: false, hidden: {}, mine: [], fam: [], inbox: [], sent: [], mem: {}, fichas: {}, sugg: [], loaded: false, discovered: false }) }
 function startApp() {
   $('#gate').hidden = true; $('#app').hidden = false; route();
   const list = s => s.docs.map(d => ({ id: d.id, ...d.data() }));
@@ -1097,10 +1266,12 @@ function startApp() {
     F.onSnapshot(C('fichas'), s => { S.fichas = Object.fromEntries(s.docs.map(d => [d.id, d.data()])); S.fichasAny = true; autoDiscover(); if (!s.metadata.fromCache) { S.fichasOk = true; if (S.mineOk) refreshStale() } render(); refreshDetail() }, err),
     F.onSnapshot(F.query(C('envios'), F.where('to', '==', S.uid)), s => { S.inbox = list(s); render() }, err),
     F.onSnapshot(F.query(C('envios'), F.where('from', '==', S.uid)), s => { S.sent = list(s); render(); queueStats() }, err),
+    F.onSnapshot(C(...SGP()), s => { S.mySagas = s.docs.map(d => ({ id: d.id, ...d.data() })); indexMySagas(); render(); if (S.sheet === 'saga' && !S.saga?.edit) renderSaga() }, err),
     F.onSnapshot(C(...HID()), s => { S.hidden = Object.fromEntries(s.docs.map(d => [d.id, d.data()])); if (S.tab === 'descubrir') render() }, err)
   );
   syncGroups();
   checkInviteLink();
+  setTimeout(syncDirectory, 3000);
 }
 /* ---------- grupos ---------- */
 const gsubs = {}; let curSubs = [];

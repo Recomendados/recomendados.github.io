@@ -1,6 +1,6 @@
 {
-  "name": "Recomendados GDM",
-  "short_name": "Recomendados GDM",
+  "name": "Recomendados",
+  "short_name": "Recomendados",
   "description": "Libros, series y películas que nos recomendamos.",
   "lang": "es",
   "start_url": "./",
