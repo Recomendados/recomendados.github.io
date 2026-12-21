@@ -630,7 +630,7 @@ function sagaRow(it) {
   return `<article class="row${inc && it.state === 'nueva' ? ' new' : ''}">
   <button class="rc" data-act="envsaga" data-id="${esc(it.id)}" aria-label="Ver la saga ${esc(it.title)}">${coverHTML(it)}</button>
   <div class="rb"><span class="from">${esc(inc ? 'De ' + whoEnv(it, it.from) : 'Para ' + whoEnv(it, it.to))} · ${esc(ago(it.created))}</span><h3>📚 ${esc(it.title)}</h3><span class="m">Saga · ${n} ${n === 1 ? 'título' : 'títulos'}</span>${it.note ? `<p class="msg">${esc(it.note)}</p>` : ''}
-  ${inc && it.state === 'nueva' ? `<div class="acts"><button class="pri sm" data-act="keepsaga" data-id="${esc(it.id)}">Guardar en mis sagas</button><button class="sm" data-act="envsaga" data-id="${esc(it.id)}">Ver</button><button class="sm ghost" data-act="discard" data-id="${esc(it.id)}">Descartar</button></div>` : `<div class="acts"><button class="sm" data-act="envsaga" data-id="${esc(it.id)}">Ver la saga</button><em class="tag">${st}</em></div>`}</div></article>`;
+  ${inc && it.state === 'nueva' ? `<div class="acts"><button class="pri sm" data-act="keepsaga" data-id="${esc(it.id)}">Guardar en mis sagas</button><button class="sm" data-act="envsaga" data-id="${esc(it.id)}">Ver</button><button class="sm ghost" data-act="discard" data-id="${esc(it.id)}">Descartar</button></div>` : `<em class="tag">${st}</em><div class="acts"><button class="sm" data-act="envsaga" data-id="${esc(it.id)}">Ver la saga</button></div>`}</div></article>`;
 }
 function famView() {
   const seg = `<div class="seg" style="margin-bottom:14px"><button data-act="famview" data-v="comun" aria-pressed="${S.famView === 'comun'}">Lista común</button><button data-act="famview" data-v="cada" aria-pressed="${S.famView === 'cada'}">Listas de cada uno</button></div>`;
