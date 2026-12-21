@@ -1126,6 +1126,8 @@ async function together(f) {
 /* ---------- bienvenida para quien tiene la lista vacía ---------- */
 const onbKey = () => 'rec.onb.' + S.uid;
 function maybeOnboard() {
+  // ?bienvenida en el enlace la abre siempre (para probarla)
+  if (S.uid && !S.onbShown && new URLSearchParams(location.search).has('bienvenida')) { if ($('#app').hidden || S.sheet) { setTimeout(maybeOnboard, 1500); return } S.onbShown = true; openOnboard(false); return }
   if (!S.uid || S.onbShown || S.mine.length) return;
   // Se ofrece hasta 3 veces (una por visita) mientras la lista siga vacía
   try { const v = localStorage.getItem(onbKey()); if (v === 'done' || +v >= 3) return } catch (e) { }
@@ -1471,7 +1473,7 @@ function openMe() {
   <form data-form="name"><label>Tu nombre (lo ven tus grupos)<input name="alias" maxlength="40" required value="${esc(S.perfil?.alias || '')}"></label><button class="pri" type="submit">Guardar nombre</button></form>
   <label class="toggle sml"><input type="checkbox" data-act="buscable" ${S.perfil?.buscable === false ? '' : 'checked'}> Que otras personas de la app puedan encontrarme por mi correo para enviarme recomendaciones</label>
   <div class="acts"><button data-act="groups">Tus grupos</button><button data-act="plats">▶ Mis plataformas</button><button data-act="sagalist">📚 Tus sagas</button><button data-act="stats">Estadísticas de «${esc(gName(S.g))}»</button></div>
-  <p class="mut small">Has entrado como ${esc(auth.currentUser?.email || '')}</p><button class="ghost sm" data-act="logout">Cerrar sesión</button>`, 'me');
+  <p class="mut small">Has entrado como ${esc(auth.currentUser?.email || '')}</p><button class="ghost sm" data-act="onbopen">Ver la bienvenida de los nuevos usuarios</button><button class="ghost sm" data-act="logout">Cerrar sesión</button>`, 'me');
 }
 async function saveName(f) {
   const a = String(new FormData(f).get('alias') || '').trim(); if (!a) return;
