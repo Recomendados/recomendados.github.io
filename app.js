@@ -330,9 +330,10 @@ function sagaInfo(key) {
 const isSeen = (it, ctx) => !!it && (ctx === 'fam' ? (it.seenBy || []).includes(S.uid) : it.status === 'terminado');
 function sagaCard(key, items, ctx) {
   const info = sagaInfo(key), total = info.entries?.length || 0, seen = items.filter(x => isSeen(x, ctx)).length;
-  const first = [...items].sort((a, b) => String(a.year || '').localeCompare(String(b.year || '')))[0];
-  const pct = Math.round(100 * seen / (total || items.length));
-  return `<button class="card sagac" data-act="saga" data-ctx="${ctx}" data-v="${esc(key)}"><span class="sstack">${coverHTML(first)}<b class="sn">${items.length}</b></span><span class="t">${esc(info.name)}</span><span class="m">${items.length}${total ? ' de ' + total : ''} en la lista · ${seen} ${seen === 1 ? 'vista' : 'vistas'}</span><span class="pbar" aria-hidden="true"><i style="width:${pct}%"></i></span></button>`;
+  const e0 = sagaOrdered(info.entries?.length ? info : { ...info, entries: [] })[0];
+  const first = [...items].sort((a, b) => String(a.year || '').localeCompare(String(b.year || '')))[0] || { title: info.name, kind: e0?.kind || 'peli', poster: e0?.poster ? (String(e0.poster).startsWith('http') ? e0.poster : img(e0.poster)) : '' };
+  const pct = Math.round(100 * seen / (total || items.length || 1));
+  return `<button class="card sagac" data-act="saga" data-ctx="${ctx}" data-v="${esc(key)}"><span class="sstack">${coverHTML(first)}<b class="sn">${items.length || total}</b></span><span class="t">${esc(info.name)}</span><span class="m">${items.length}${total ? ' de ' + total : ''} en la lista · ${seen} ${seen === 1 ? 'vista' : 'vistas'}</span><span class="pbar" aria-hidden="true"><i style="width:${pct}%"></i></span></button>`;
 }
 function sagaLink(it, ctx) {
   const key = sagaKeyOf(it); if (!key) return '';
@@ -588,14 +589,25 @@ async function mergeDups(ctx) {
   toast(`Quitados ${n} repetido${n === 1 ? '' : 's'}`);
 }
 const dupBar = (list, ctx) => { const g = dupGroups(list); if (!g.length) return ''; const n = g.reduce((t, x) => t + x.length - 1, 0); return `<div class="dupbar"><span>Hay ${n} título${n === 1 ? '' : 's'} repetido${n === 1 ? '' : 's'}: ${g.slice(0, 3).map(x => esc(x[0].title)).join(', ')}${g.length > 3 ? '…' : ''}</span><button class="sm" data-act="mergedups" data-v="${ctx}">Quitar repetidos</button></div>` };
+// Sagas compartidas en el grupo actual (con la clave con la que las veo yo)
+function sharedSagaKeys() {
+  const mine = new Set((S.mySagas || []).map(x => x.id)), ks = [];
+  for (const x of S.gSagas || []) { const k = mine.has(x.id) ? 's-' + x.id : (MYBASE.get('gs-' + x.id) || 'gs-' + x.id); if (!ks.includes(k)) ks.push(k) }
+  return ks;
+}
 function grid(arr, ctx) {
-  const f = filt(arr, ctx); if (!f.length) return empty(ctx, arr.length);
-  if (!S.agrupar || (ctx !== 'mine' && ctx !== 'fam' && ctx !== 'other')) return `<div class="grid">${f.map(it => card(it, ctx)).join('')}</div>`;
+  const f = filt(arr, ctx);
+  const grp = S.agrupar && (ctx === 'mine' || ctx === 'fam' || ctx === 'other');
+  // En la lista del grupo, las sagas compartidas salen siempre, aunque falten títulos
+  const shared = grp && ctx === 'fam' && S.status === 'todos' ? sharedSagaKeys().filter(k => { const inf = sagaInfo(k); return (S.kind === 'todo' || (inf.entries || []).some(e => (e.kind || 'peli') === S.kind)) && (!S.q || norm(inf.name).includes(norm(S.q)) || f.some(it => sagaKeyOf(it) === k)) }) : [];
+  if (!f.length && !shared.length) return empty(ctx, arr.length);
+  if (!grp) return `<div class="grid">${f.map(it => card(it, ctx)).join('')}</div>`;
   const by = new Map(); for (const it of f) { const k = sagaKeyOf(it); if (k) { if (!by.has(k)) by.set(k, []); by.get(k).push(it) } }
   const done = new Set(), out = [];
+  for (const k of shared) if (!by.has(k)) { done.add(k); out.push(sagaCard(k, [], ctx)) }
   for (const it of f) {
     const k = sagaKeyOf(it);
-    if (k && by.get(k).length > 1) { if (!done.has(k)) { done.add(k); out.push(sagaCard(k, by.get(k), ctx)) } }
+    if (k && (by.get(k).length > 1 || shared.includes(k))) { if (!done.has(k)) { done.add(k); out.push(sagaCard(k, by.get(k), ctx)) } }
     else out.push(card(it, ctx));
   }
   return `<div class="grid">${out.join('')}</div>`;
