@@ -1229,6 +1229,8 @@ async function loadCreatorPhotos(it, names) {
   } catch (e) { for (const n of names) if (PH[norm(n)] === null) PH[norm(n)] = '' }
   if (S.sheet === 'item' && S.cur?.it && fkey(S.cur.it) === fkey(it)) refreshDetail();
 }
+// El servicio elegido queda como predeterminado para las próximas fichas
+document.addEventListener('click', e => { const a = e.target.closest?.('.lmenu a[data-svc]'); if (!a) return; try { localStorage.setItem('rec.music', a.dataset.svc) } catch (x) { } S.listenOpen = false; setTimeout(refreshDetail, 150) });
 // El menú «Escuchar en…» sigue abierto aunque la ficha se vuelva a pintar
 document.addEventListener('toggle', e => { if (e.target?.classList?.contains('listen')) S.listenOpen = e.target.open }, true);
 // Fotos que no existen (Open Library devuelve 404): se quitan sin dejar hueco
@@ -1258,9 +1260,16 @@ async function loadCast(r) {
 // Banda sonora: quién la compuso y enlace a Spotify (búsqueda por el título original)
 function musicHTML(it, music) {
   const f = fichaOf(it), t = f?.origTitle || it.title, q = encodeURIComponent(`${t} soundtrack`);
-  const SV = [['Spotify', '#1db954', `https://open.spotify.com/search/${q}`], ['YouTube Music', '#ff0033', `https://music.youtube.com/search?q=${q}`], ['YouTube', '#ff0033', `https://www.youtube.com/results?search_query=${q}`], ['Apple Music', '#fa243c', `https://music.apple.com/es/search?term=${q}`], ['Amazon Music', '#25d1da', `https://music.amazon.es/search/${q}`], ['Deezer', '#a238ff', `https://www.deezer.com/es/search/${q}`], ['Tidal', '#888', `https://listen.tidal.com/search?q=${q}`]];
-  return `<div class="bso"><h4>Banda sonora</h4><p>${music.length ? music.map(m => `<button class="plink" data-act="composer" data-id="${m.id}" data-v="${esc(m.name)}">${esc(m.name)}</button>`).join(', ') : '<span class="mut">No consta quién compuso la música.</span>'}</p>
-  <details class="listen" ${S.listenOpen ? 'open' : ''}><summary class="spot">🎧 Escuchar en…</summary><div class="lmenu">${SV.map(([n, c, u]) => `<a href="${esc(u)}" target="_blank" rel="noopener"><i style="background:${c}"></i>${esc(n)}</a>`).join('')}</div></details></div>`;
+  const SV = [['Spotify', 'spotify.com', `https://open.spotify.com/search/${q}`], ['YouTube Music', 'music.youtube.com', `https://music.youtube.com/search?q=${q}`], ['YouTube', 'youtube.com', `https://www.youtube.com/results?search_query=${q}`], ['Apple Music', 'music.apple.com', `https://music.apple.com/es/search?term=${q}`], ['Amazon Music', 'music.amazon.com', `https://music.amazon.es/search/${q}`], ['Deezer', 'deezer.com', `https://www.deezer.com/es/search/${q}`], ['Tidal', 'tidal.com', `https://listen.tidal.com/search?q=${q}`]];
+  // El icono de cada servicio se carga de su propia web (como hace el navegador con las pestañas)
+  const ico = d => `<img class="sico" src="https://www.google.com/s2/favicons?domain=${d}&sz=64" alt="" referrerpolicy="no-referrer" loading="lazy">`;
+  let pref = ''; try { pref = localStorage.getItem('rec.music') || '' } catch (e) { }
+  const cur = SV.find(x => x[0] === pref);
+  const menu = `<div class="lmenu">${SV.map(([n, d, u]) => `<a href="${esc(u)}" target="_blank" rel="noopener" data-svc="${esc(n)}"${n === pref ? ' aria-current="true"' : ''}>${ico(d)}${esc(n)}${n === pref ? '<b class="lck">✓</b>' : ''}</a>`).join('')}</div>`;
+  const head = cur
+    ? `<div class="lsplit"><a class="spot" href="${esc(cur[2])}" target="_blank" rel="noopener">${ico(cur[1])}Escuchar en ${esc(cur[0])}</a><details class="listen" ${S.listenOpen ? 'open' : ''}><summary class="spot more" aria-label="Elegir otro servicio">Cambiar</summary>${menu}</details></div>`
+    : `<details class="listen" ${S.listenOpen ? 'open' : ''}><summary class="spot">🎧 Escuchar en…</summary>${menu}</details>`;
+  return `<div class="bso"><h4>Banda sonora</h4><p>${music.length ? music.map(m => `<button class="plink" data-act="composer" data-id="${m.id}" data-v="${esc(m.name)}">${esc(m.name)}</button>`).join(', ') : '<span class="mut">No consta quién compuso la música.</span>'}</p>${head}</div>`;
 }
 async function musicWorks(pid) {
   const cr = await vcache('p:' + pid, () => tmdb(`/person/${pid}/combined_credits`)), m = new Map(), J = ['Original Music Composer', 'Music', 'Main Title Theme Composer', 'Songs'];
