@@ -67,8 +67,9 @@ service cloud.firestore {
     match /perfiles/{uid} {
       allow read: if signedIn() && me() == uid;
       allow create, update: if signedIn() && me() == uid
-        && d().keys().hasOnly(['alias', 'grupos', 'actual', 'visibleEn', 'notas', 'creado', 'buscable'])
+        && d().keys().hasOnly(['alias', 'grupos', 'actual', 'visibleEn', 'notas', 'creado', 'buscable', 'plataformas'])
         && (!('buscable' in d()) || d().buscable is bool)
+        && (!('plataformas' in d()) || (d().plataformas is list && d().plataformas.size() <= 20))
         && str(d().alias, 1, 40)
         && d().grupos is list && d().grupos.size() <= 20
         && (!('visibleEn' in d()) || (d().visibleEn is list && d().visibleEn.size() <= 5))

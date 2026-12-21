@@ -283,3 +283,5 @@ body.zooming{overflow:hidden}
 .fu summary{cursor:pointer;font-weight:700;padding:8px 0}
 .furow{display:flex;gap:8px}
 .furow input{flex:1}
+.pl.mia{color:var(--ok)}
+.disc .acts{flex-wrap:wrap}

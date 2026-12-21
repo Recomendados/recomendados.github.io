@@ -182,6 +182,11 @@ await no('un título no lleva lista de títulos', setDoc(doc(db('miguel'), 'envi
 await no('otro tipo raro no se envía', setDoc(doc(db('miguel'), 'envios', 'sg5'), { kind: 'disco', title: 'X', items: gsaga.items, from: 'miguel', to: 'ana', g: 'g-cine', state: 'nueva', created: 1 }));
 await yes('ana guarda la saga recibida', updateDoc(doc(db('ana'), 'envios', 'sg1'), { state: 'guardada' }));
 
+console.log('Plataformas');
+await yes('miguel guarda sus plataformas', setDoc(doc(db('miguel'), 'perfiles', 'miguel'), { plataformas: ['Netflix', 'Prime Video'] }, { merge: true }));
+await no('no caben más de 20', setDoc(doc(db('miguel'), 'perfiles', 'miguel'), { plataformas: Array.from({ length: 21 }, (_, i) => 'P' + i) }, { merge: true }));
+await no('nadie toca las plataformas de otro', setDoc(doc(db('ana'), 'perfiles', 'miguel'), { plataformas: [] }, { merge: true }));
+
 console.log('Datos personales');
 await yes('cualquier usuario guarda en su propia lista', setDoc(doc(db('nuevo'), 'usuarios', 'nuevo', 'items', 'n1'), item));
 await yes('cualquier usuario descarta sugerencias', setDoc(doc(db('nuevo'), 'usuarios', 'nuevo', 'ocultas', 'tmdb-movie-1'), { title: 'X', kind: 'peli', motivo: 'descartada', at: 1 }));
