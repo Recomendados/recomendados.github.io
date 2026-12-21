@@ -245,9 +245,9 @@ service cloud.firestore {
       allow delete: if false;
       function validFicha() {
         return d().keys().hasOnly(['kind', 'title', 'act', 'ref', 'poster', 'year', 'creator', 'imdbId', 'imdb', 'imdbVotes', 'tmdb', 'jw',
-            'plataformas', 'sinopsis', 'origTitle', 'recs', 'gb', 'gbCount', 'gbUrl', 'ol', 'olCount', 'olUrl', 'votos', 'notas'])
+            'plataformas', 'sinopsis', 'origTitle', 'recs', 'gb', 'gbCount', 'gbUrl', 'ol', 'olCount', 'olUrl', 'votos', 'notas', 'edad'])
           && validKind(d().kind) && str(d().title, 1, 200) && validRef(d())
-          && optStr(d(), 'sinopsis', 1500) && optStr(d(), 'poster', 500)
+          && optStr(d(), 'sinopsis', 1500) && optStr(d(), 'poster', 500) && optStr(d(), 'edad', 6)
           && (!('plataformas' in d()) || d().plataformas == null || (d().plataformas is list && d().plataformas.size() <= 40))
           && (!('recs' in d()) || d().recs == null || (d().recs is list && d().recs.size() <= 20));
       }

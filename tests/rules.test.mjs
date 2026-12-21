@@ -187,6 +187,11 @@ await yes('miguel guarda sus plataformas', setDoc(doc(db('miguel'), 'perfiles', 
 await no('no caben más de 20', setDoc(doc(db('miguel'), 'perfiles', 'miguel'), { plataformas: Array.from({ length: 21 }, (_, i) => 'P' + i) }, { merge: true }));
 await no('nadie toca las plataformas de otro', setDoc(doc(db('ana'), 'perfiles', 'miguel'), { plataformas: [] }, { merge: true }));
 
+console.log('Edad en las fichas');
+await yes('se guarda la edad de una ficha', setDoc(doc(db('miguel'), 'fichas', 'tmdb-movie-77'), { kind: 'peli', title: 'X', edad: '12' }, { merge: true }));
+await yes('se completa la edad de una ficha que ya existía', setDoc(doc(db('ana'), 'fichas', 'tmdb-movie-77'), { edad: '16' }, { merge: true }));
+await no('la edad no puede ser un texto largo', setDoc(doc(db('miguel'), 'fichas', 'tmdb-movie-77'), { edad: 'no recomendada' }, { merge: true }));
+
 console.log('Datos personales');
 await yes('cualquier usuario guarda en su propia lista', setDoc(doc(db('nuevo'), 'usuarios', 'nuevo', 'items', 'n1'), item));
 await yes('cualquier usuario descarta sugerencias', setDoc(doc(db('nuevo'), 'usuarios', 'nuevo', 'ocultas', 'tmdb-movie-1'), { title: 'X', kind: 'peli', motivo: 'descartada', at: 1 }));

@@ -102,7 +102,7 @@ async function searchTitles(kind, q, year) {
   return (j.results || []).slice(0, 8).map(r => ({ kind, ref: { src: 'tmdb', type, id: r.id }, title: r.title || r.name, creator: '', year: (r.release_date || r.first_air_date || '').slice(0, 4), poster: img(r.poster_path), orig: r.original_title || r.original_name || '' }));
 }
 async function tmdbData(ref) {
-  const j = await tmdb(`/${ref.type}/${ref.id}`, { append_to_response: 'external_ids,watch/providers,recommendations' + (ref.type === 'movie' ? ',credits' : '') });
+  const j = await tmdb(`/${ref.type}/${ref.id}`, { append_to_response: 'external_ids,watch/providers,recommendations' + (ref.type === 'movie' ? ',credits,release_dates' : ',content_ratings') });
   if (ref.type === 'movie') setCol(ref.id, j.belongs_to_collection);
   const es = j['watch/providers']?.results?.ES || {}, seen = new Set(), plataformas = [];
   for (const [arr, t] of [[es.flatrate, 'suscripción'], [es.free, 'gratis'], [es.ads, 'gratis'], [es.rent, 'alquiler'], [es.buy, 'compra']])
@@ -113,9 +113,31 @@ async function tmdbData(ref) {
   if (imdbId && CONFIG.omdbKey) { try { const o = await (await fetch(`https://www.omdbapi.com/?i=${enc(imdbId)}&apikey=${enc(CONFIG.omdbKey)}`)).json(); if (o.imdbRating && o.imdbRating !== 'N/A') { imdb = o.imdbRating; imdbVotes = o.imdbVotes || null } } catch (e) { } }
   return {
     ref, poster: img(j.poster_path) || null, year: (j.release_date || j.first_air_date || '').slice(0, 4), creator, imdbId, imdb, imdbVotes,
-    tmdb: j.vote_average ? j.vote_average.toFixed(1) : null, jw: safeUrl(es.link) || null, plataformas, sinopsis: (j.overview || '').slice(0, 700), origTitle: j.original_title || j.original_name || '',
+    edad: edadES(j, ref.type), tmdb: j.vote_average ? j.vote_average.toFixed(1) : null, jw: safeUrl(es.link) || null, plataformas, sinopsis: (j.overview || '').slice(0, 700), origTitle: j.original_title || j.original_name || '',
     recs: (j.recommendations?.results || []).slice(0, 12).map(r => ({ ref: { src: 'tmdb', type: ref.type, id: r.id }, kind: ref.type === 'tv' ? 'serie' : 'peli', title: r.title || r.name || '', year: (r.release_date || r.first_air_date || '').slice(0, 4), poster: img(r.poster_path) }))
   };
+}
+// Calificación por edades en España (TP, 7, 12, 16, 18)
+const normEdad = c => { c = String(c || '').trim().toUpperCase(); if (!c) return ''; if (/^(TP|A|AI|APTA|ALL|0)$/.test(c)) return 'TP'; const n = parseInt(c, 10); if (n >= 18) return '18'; if (n >= 16) return '16'; if (n >= 12) return '12'; if (n >= 7) return '7'; if (n >= 0) return 'TP'; if (/^X/.test(c)) return '18'; return '' };
+function edadES(j, type) {
+  if (type === 'tv') return normEdad((j.content_ratings?.results || []).find(x => x.iso_3166_1 === 'ES')?.rating);
+  const ds = ((j.release_dates?.results || []).find(x => x.iso_3166_1 === 'ES')?.release_dates || []).filter(x => x.certification);
+  return normEdad((ds.find(x => x.type === 3) || ds.find(x => x.type === 4) || ds[0])?.certification);
+}
+const edadOf = it => { const f = fichaOf(it); return f && 'edad' in f ? f.edad : (it.edad ?? null) };
+const EDAD_T = { TP: 'Todos los públicos', 7: 'No recomendada para menores de 7 años', 12: 'No recomendada para menores de 12 años', 16: 'No recomendada para menores de 16 años', 18: 'No recomendada para menores de 18 años' };
+const edadHTML = it => { const e = it.kind === 'libro' ? '' : edadOf(it); return e ? `<i class="edad e${e}" title="${EDAD_T[e] || ''}" aria-label="${EDAD_T[e] || 'Edad ' + e}">${e}</i>` : '' };
+// Completa la edad de las fichas que se crearon antes de guardarla
+let edadBusy = false;
+async function backfillEdad() {
+  if (edadBusy) return; edadBusy = true;
+  try {
+    const seen = new Set(), todo = [...S.mine, ...S.fam, ...S.other].filter(it => { const f = fichaOf(it), k = fkey(it); if (!f || 'edad' in f || seen.has(k)) return false; const r = f.ref || it.ref; if (r?.src !== 'tmdb' || !/^\d+$/.test(String(r.id))) return false; seen.add(k); return true }).slice(0, 150);
+    let i = 0;
+    const worker = async () => { while (i < todo.length) { const it = todo[i++], f = fichaOf(it), r = f.ref || it.ref, type = r.type === 'tv' ? 'tv' : 'movie';
+      try { const j = await tmdb(`/${type}/${r.id}/${type === 'tv' ? 'content_ratings' : 'release_dates'}`); const e = edadES(type === 'tv' ? { content_ratings: j } : { release_dates: j }, type); await mergeFicha(fkey(it), { edad: e }) } catch (e) { } } };
+    await Promise.all([1, 2, 3, 4].map(worker));
+  } finally { edadBusy = false }
 }
 async function olRating(title, author) {
   try {
@@ -225,7 +247,7 @@ function card(it, ctx) {
   const k = K[it.kind] || K.peli, done = ctx === 'fam' ? (it.seenBy || []).includes(S.uid) : it.status === 'terminado';
   const tag = ctx === 'mine' && it.status === 'empezado' ? `<em class="tag">${k.s[1]}</em>` : done && ctx !== 'sugg' ? `<em class="tag ok">${ctx === 'fam' ? (it.kind === 'libro' ? 'Leído por ti' : 'Visto por ti') : k.s[2]}</em>` : '';
   const by = ctx === 'sugg' ? (it.showWhy ? it.why : '') : it.by ? `Recomendado por ${it.by}` : (ctx === 'fam' && it.addedBy ? `Añadido por ${who(it.addedBy)}` : '');
-  return `<button class="card" data-act="open" data-ctx="${ctx}" data-id="${esc(it.id)}">${coverHTML(it)}${tag}<span class="t">${esc(it.title)}</span><span class="m">${esc(meta(it))}</span>${by ? `<span class="by">${esc(by)}</span>` : ''}${rtLine(it)}</button>`;
+  return `<button class="card" data-act="open" data-ctx="${ctx}" data-id="${esc(it.id)}">${coverHTML(it)}${tag}<span class="t">${esc(it.title)}</span><span class="m">${edadHTML(it)}${esc(meta(it))}</span>${by ? `<span class="by">${esc(by)}</span>` : ''}${rtLine(it)}</button>`;
 }
 const stack = `<div class="stack" aria-hidden="true">${coverHTML({ title: 'Un libro', kind: 'libro' })}${coverHTML({ title: 'Esa serie', kind: 'serie' })}${coverHTML({ title: 'La peli', kind: 'peli' })}</div>`;
 function empty(ctx, total) {
@@ -595,7 +617,7 @@ function famView() {
 function watchOther(id) {
   if (S.otherId === id && S.otherUnsub) return;
   S.otherUnsub?.(); S.otherId = id; S.other = []; S.otherLoading = true;
-  S.otherUnsub = F.onSnapshot(F.collection(db, 'usuarios', id, 'items'), s => { S.other = s.docs.map(d => ({ id: d.id, ...d.data() })); S.otherLoading = false; render(); refreshDetail(); loadCols() },
+  S.otherUnsub = F.onSnapshot(F.collection(db, 'usuarios', id, 'items'), s => { S.other = s.docs.map(d => ({ id: d.id, ...d.data() })); S.otherLoading = false; render(); refreshDetail(); loadCols(); setTimeout(backfillEdad, 1500) },
     e => { S.otherLoading = false; S.other = []; render() });
 }
 function inboxView() {
@@ -727,7 +749,7 @@ function openItem(ctx, id, keep) {
   if (ctx === 'inbox') c = it.state === 'nueva' ? `<div class="acts"><button class="pri" data-act="keep" data-id="${esc(id)}">Guardar en mi lista</button><button data-act="tofam" data-id="${esc(id)}">Añadir al grupo</button><button class="ghost" data-act="discard" data-id="${esc(id)}">Descartar</button></div>` : `<p class="mut">${it.state === 'guardada' ? 'Ya la guardaste.' : 'La descartaste.'}</p>`;
   if (ctx === 'other') c = `<div class="acts"><button class="pri" data-act="othermine">Guardar en mi lista</button><button data-act="otherfam">Añadir al grupo</button></div>`;
   if (ctx === 'sugg') c = `<div class="acts"><button class="pri" data-act="savesugg">Guardar en mi lista</button><button data-act="suggfam">Añadir al grupo</button><button data-act="sgseen" data-id="${esc(id)}">✓ ${lib ? 'Ya lo leí' : 'Ya la vi'}</button><button class="ghost" data-act="sgno" data-id="${esc(id)}">✕ Descartar</button></div>`;
-  openSheet(`<div class="det">${posterOf(it) ? `<button class="cvbtn" data-act="zoom" aria-label="Ver la portada a pantalla completa">${coverHTML(it)}</button>` : coverHTML(it)}<div><span class="kind">${k.n}${(it.year || f?.year) ? ' · ' + esc(it.year || f.year) : ''}</span><h2>${esc(it.title)}</h2>${(it.creator || f?.creator) ? `<p class="m">${esc(it.creator || f.creator)}</p>` : ''}${line ? `<p class="by">${esc(line)}</p>` : ''}${sagaLinkOrAdd(it, ctx)}</div></div>
+  openSheet(`<div class="det">${posterOf(it) ? `<button class="cvbtn" data-act="zoom" aria-label="Ver la portada a pantalla completa">${coverHTML(it)}</button>` : coverHTML(it)}<div><span class="kind">${edadHTML(it)}${k.n}${(it.year || f?.year) ? ' · ' + esc(it.year || f.year) : ''}</span>${edadOf(it) && it.kind !== 'libro' ? `<span class="mut small">${esc(EDAD_T[edadOf(it)] || '')}</span>` : ''}<h2>${esc(it.title)}</h2>${(it.creator || f?.creator) ? `<p class="m">${esc(it.creator || f.creator)}</p>` : ''}${line ? `<p class="by">${esc(line)}</p>` : ''}${sagaLinkOrAdd(it, ctx)}</div></div>
    ${it.note ? `<p class="note">${esc(it.note)}</p>` : ''}${top ? `<div class="mine">${top}</div>` : ''}${infoHTML(it)}${c}
    <p class="mut small">Ver en: ${links(it).map(([n, u]) => `<a href="${esc(safeUrl(u))}" target="_blank" rel="noopener">${esc(n)}</a>`).join(' · ')}</p>`, 'item', keep);
   if (!keep) enrich(it, false);
@@ -768,7 +790,7 @@ async function vote(it, n) {
 }
 let refreshed = false;
 async function refreshStale() {
-  if (refreshed) return; refreshed = true;
+  if (refreshed) return; refreshed = true; setTimeout(backfillEdad, 4000);
   const all = [...S.mine, ...S.fam].filter(it => { const f = fichaOf(it); return !f?.act || Date.now() - f.act > WEEK });
   for (const it of all.slice(0, 12)) await enrich(it, false);
 }
@@ -948,17 +970,17 @@ const WP = (() => { try { return JSON.parse(localStorage.getItem('rec.wp') || '{
 let wpT = null;
 const saveWP = () => { clearTimeout(wpT); wpT = setTimeout(() => { try { const now = Date.now(); for (const k in WP) if (now - WP[k].at > 3 * 864e5) delete WP[k]; localStorage.setItem('rec.wp', JSON.stringify(WP)) } catch (e) { } }, 600) };
 async function providers(ref) {
-  const k = ref.type + ref.id, c = WP[k]; if (c && Date.now() - c.at < 3 * 864e5) return c.p;
-  const j = await tmdb(`/${ref.type}/${ref.id}/watch/providers`), es = j.results?.ES || {}, p = [];
+  const k = ref.type + ref.id, c = WP[k]; if (c && Date.now() - c.at < 3 * 864e5 && 'e' in c) return c;
+  const j = await tmdb(`/${ref.type}/${ref.id}`, { append_to_response: 'watch/providers,' + (ref.type === 'tv' ? 'content_ratings' : 'release_dates') }), es = j['watch/providers']?.results?.ES || {}, p = [];
   for (const [arr, t] of [[es.flatrate, 'suscripción'], [es.free, 'gratis'], [es.ads, 'gratis']]) for (const x of arr || []) if (!p.some(y => y.n === x.provider_name && y.t === t)) p.push({ n: x.provider_name, t });
-  WP[k] = { at: Date.now(), p }; saveWP(); return p;
+  WP[k] = { at: Date.now(), p, e: edadES(j, ref.type) }; saveWP(); return WP[k];
 }
 // Averigua en segundo plano dónde se ve cada sugerencia
 async function markAvail(list) {
-  const todo = list.filter(it => tmdbType(it) && !it.prov && !fichaOf(it)?.plataformas); if (!todo.length) return;
+  const todo = list.filter(it => tmdbType(it) && (!it.prov || it.edad === undefined) && !(fichaOf(it)?.plataformas && 'edad' in (fichaOf(it) || {}))); if (!todo.length) return;
   let i = 0, dirty = false; S.availBusy = (S.availBusy || 0) + 1;
   const iv = setInterval(() => { if (dirty) { dirty = false; if (S.tab === 'descubrir') render() } }, 700);
-  const worker = async () => { while (i < todo.length) { const it = todo[i++]; try { it.prov = await providers(it.ref) } catch (e) { it.prov = [] } dirty = true } };
+  const worker = async () => { while (i < todo.length) { const it = todo[i++]; try { const w = await providers(it.ref); it.prov = w.p; it.edad = w.e } catch (e) { it.prov = it.prov || []; it.edad = '' } dirty = true } };
   try { await Promise.all([1, 2, 3, 4, 5, 6].map(worker)) } finally { clearInterval(iv); S.availBusy--; if (S.tab === 'descubrir') render() }
 }
 // IDs de TMDB de mis plataformas
@@ -1057,11 +1079,11 @@ async function together(f) {
       }
     }
     list = list.slice(0, 30);
-    if (mias) { await Promise.all(list.map(async e => { try { e.rec.prov = await providers(e.rec.ref) } catch (x) { e.rec.prov = [] } })); list = list.filter(e => canWatch(e.rec.prov).length) }
+    if (mias) { await Promise.all(list.map(async e => { try { const w = await providers(e.rec.ref); e.rec.prov = w.p; e.rec.edad = w.e } catch (x) { e.rec.prov = [] } })); list = list.filter(e => canWatch(e.rec.prov).length) }
     list = list.slice(0, 12);
     if (!list.length) { err.textContent = 'No he encontrado nada que encaje con todos. Prueba con menos personas o quitando filtros.'; return }
     const names = listY(sel.map(nm)), secT = `Para ver juntos: ${names}`;
-    const items = list.map(e => ({ kind: type === 'tv' ? 'serie' : 'peli', ref: e.rec.ref, title: e.rec.title, year: e.rec.year, creator: '', poster: e.rec.poster, prov: e.rec.prov, by: '', note: '', sec: 'juntos', secT, why: e.gen ? 'Muy valorada en un género que os gusta' : 'Encaja con ' + listY([...e.who.keys()].map(nm)), showWhy: true, key: fkey(e.rec) }));
+    const items = list.map(e => ({ kind: type === 'tv' ? 'serie' : 'peli', ref: e.rec.ref, title: e.rec.title, year: e.rec.year, creator: '', poster: e.rec.poster, prov: e.rec.prov, edad: e.rec.edad, by: '', note: '', sec: 'juntos', secT, why: e.gen ? 'Muy valorada en un género que os gusta' : 'Encaja con ' + listY([...e.who.keys()].map(nm)), showWhy: true, key: fkey(e.rec) }));
     S.sugg = [...items, ...S.sugg.filter(x => x.sec !== 'juntos')];
     closeSheet(); if (S.tab !== 'descubrir') location.hash = 'descubrir'; render(); markAvail(items); window.scrollTo(0, 0);
     if (mute.length) toast(`${listY(mute)} aún no ${mute.length > 1 ? 'han' : 'ha'} puntuado nada así: no he podido tener en cuenta sus gustos`);
