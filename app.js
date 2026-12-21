@@ -253,6 +253,7 @@ const stack = `<div class="stack" aria-hidden="true">${coverHTML({ title: 'Un li
 function empty(ctx, total) {
   if (total) return `<div class="empty"><h3>Nada por aquí</h3><p>No hay nada con estos filtros. Prueba con «Todos» o cambia el tipo.</p></div>`;
   const t = { mine: ['Tu lista está vacía', 'Apunta aquí lo que te recomienden: solo lo ves tú.'], fam: ['La lista del grupo está vacía', 'Lo que añadáis aquí lo ve todo el grupo.'] }[ctx];
+  if (ctx === 'mine') return `<div class="empty">${stack}<h3>${t[0]}</h3><p>Marca unas cuantas que hayas visto y te gustaron, y empezaré a sugerirte cosas a tu gusto.</p><div class="acts" style="justify-content:center"><button class="pri" data-act="onbopen">Elegir en 30 segundos</button></div><div class="acts" style="justify-content:center"><button class="sm ghost" data-act="add">Añadir una a mano</button><button class="sm ghost" data-act="import">Importar una lista</button></div></div>`;
   return `<div class="empty">${stack}<h3>${t[0]}</h3><p>${t[1]}</p><div class="acts" style="justify-content:center"><button class="pri" data-act="add">Añadir la primera</button><button data-act="import">Importar una lista</button></div></div>`;
 }
 /* ---------- sagas ---------- */
@@ -1126,12 +1127,13 @@ async function together(f) {
 const onbKey = () => 'rec.onb.' + S.uid;
 function maybeOnboard() {
   if (!S.uid || S.onbShown || S.mine.length) return;
-  try { if (localStorage.getItem(onbKey())) return } catch (e) { }
+  // Se ofrece hasta 3 veces (una por visita) mientras la lista siga vacía
+  try { const v = localStorage.getItem(onbKey()); if (v === 'done' || +v >= 3) return } catch (e) { }
   if ($('#app').hidden || S.sheet) { setTimeout(maybeOnboard, 1500); return }
-  S.onbShown = true; openOnboard();
+  S.onbShown = true; openOnboard(true);
 }
-async function openOnboard() {
-  S.onb = { step: 1, tab: 'movie', items: null, liked: new Map(), want: new Set() }; renderOnb();
+async function openOnboard(auto) {
+  S.onb = { auto: !!auto, step: 1, tab: 'movie', items: null, liked: new Map(), want: new Set() }; renderOnb();
   const out = { movie: [], tv: [], libro: [] }, seen = new Set();
   const push = (t, r, grp) => { const k = fkey(r); if (!r.title || !r.poster || seen.has(k)) return; seen.add(k); out[t].push({ ...r, k, grp }) };
   for (const it of S.fam) push(it.kind === 'libro' ? 'libro' : it.kind === 'serie' ? 'tv' : 'movie', { kind: it.kind, ref: it.ref || null, title: it.title, year: it.year || '', creator: it.creator || '', poster: posterOf(it) }, true);
@@ -1151,16 +1153,18 @@ function renderOnb() {
   <p class="mut">${st1 ? 'Toca las que te gustaron: <b>un toque 👍</b>, <b>dos toques ❤️ me encantó</b>. Con unas pocas ya puedo sugerirte cosas.' : 'Toca las que quieras ver. Se guardan en tu lista como pendientes.'}</p>
   <div class="seg" role="group" aria-label="Tipo">${tabs.map(([v, t]) => `<button data-act="onbtab" data-v="${v}" aria-pressed="${O.tab === v}">${t}</button>`).join('')}</div>
   ${O.items ? `<div class="onbg">${list.map(r => `<button class="onbc${badge(r) ? ' on' : ''}" data-act="onbpick" data-k="${esc(r.k)}" aria-label="${esc(r.title)}"><img src="${esc(r.poster)}" alt="" loading="lazy" referrerpolicy="no-referrer"><i class="ob">${badge(r)}</i>${r.grp ? '<em class="og">En tu grupo</em>' : ''}<span>${esc(r.title)}</span></button>`).join('') || '<p class="mut">Nada por aquí.</p>'}</div>` : '<p class="mut">Cargando portadas…</p>'}
-  <div class="onbf"><button class="pri wide" data-act="${st1 ? 'onbnext' : 'onbdone'}">${st1 ? (n ? `Siguiente (${n})` : 'Siguiente') : (n || O.liked.size ? 'Terminar' : 'Terminar sin añadir nada')}</button>
+  <div class="onbf"><button class="pri wide" data-act="${st1 ? 'onbnext' : 'onbdone'}" ${st1 && n < 3 ? 'disabled' : ''}>${st1 ? onbNextTxt(n) : (n ? `Terminar (${n})` : 'Terminar')}</button>
   <button class="ghost sm" data-act="${st1 ? 'onbskip' : 'onbback'}">${st1 ? 'Ahora no' : '‹ Atrás'}</button></div>`, 'onb', true);
 }
+const onbNextTxt = n => n >= 3 ? `Siguiente (${n})` : n ? `Marca ${3 - n} más para seguir` : 'Marca al menos 3 para seguir';
 function onbPick(b) {
   const O = S.onb, k = b.dataset.k; if (!O) return;
   if (O.step === 1) { const v = O.liked.get(k); if (!v) O.liked.set(k, 8); else if (v === 8) O.liked.set(k, 10); else O.liked.delete(k) }
   else { if (O.want.has(k)) O.want.delete(k); else O.want.add(k) }
   const bd = O.step === 1 ? (O.liked.get(k) === 10 ? '❤️' : O.liked.get(k) ? '👍' : '') : (O.want.has(k) ? '🔖' : '');
   b.querySelector('.ob').textContent = bd; b.classList.toggle('on', !!bd);
-  const n = O.step === 1 ? O.liked.size : O.want.size, nb = $('.onbf .pri'); if (nb && O.step === 1) nb.textContent = n ? `Siguiente (${n})` : 'Siguiente';
+  const n = O.step === 1 ? O.liked.size : O.want.size, nb = $('.onbf .pri');
+  if (nb) { nb.textContent = O.step === 1 ? onbNextTxt(n) : (n ? `Terminar (${n})` : 'Terminar'); nb.disabled = O.step === 1 && n < 3 }
 }
 async function onbFinish() {
   const O = S.onb; if (!O) return; const all = Object.values(O.items || {}).flat(), byK = new Map(all.map(r => [r.k, r]));
@@ -1168,7 +1172,7 @@ async function onbFinish() {
   let n = 0; const now = Date.now();
   for (const [k, v] of O.liked) { const r = byK.get(k); if (!r) continue; const it = { ...pick(r), note: '', by: '', status: 'terminado', rating: Math.round(v / 2), nota: v, created: now - n }; if (await addNew(P.mine(), it) === true) { n++; vote(r, v) } }
   for (const k of O.want) { const r = byK.get(k); if (!r) continue; if (await addNew(P.mine(), { ...pick(r), note: '', by: '', status: 'pendiente', rating: 0, created: now - n }) === true) n++ }
-  try { localStorage.setItem(onbKey(), '1') } catch (e) { }
+  try { localStorage.setItem(onbKey(), 'done') } catch (e) { }
   S.onb = null; closeSheet();
   if (n) { toast(`Listo: ${n} ${n === 1 ? 'título' : 'títulos'} en tu lista`); S.discovered = false; S.sugg = []; setTimeout(() => { location.hash = O.liked.size ? 'descubrir' : 'mi-lista' }, 350) }
   setTimeout(() => { if (!S.sheet && !isStandalone()) openInstall() }, 1800);
@@ -1655,10 +1659,11 @@ const A = {
   person: b => openPerson(b.dataset.v),
   onbpick: b => onbPick(b),
   onbtab: b => { S.onb.tab = b.dataset.v; renderOnb(); $('.sh').scrollTop = 0 },
-  onbnext: () => { if (!S.onb.liked.size && !confirm('No has marcado ninguna que te gustara. Así no podré sugerirte cosas a tu gusto. ¿Seguir igualmente?')) return; S.onb.step = 2; renderOnb(); $('.sh').scrollTop = 0 },
+  onbnext: () => { if (S.onb.liked.size < 3) return; S.onb.step = 2; renderOnb(); $('.sh').scrollTop = 0 },
+  onbopen: () => { S.onbShown = true; openOnboard() },
   onbback: () => { S.onb.step = 1; renderOnb(); $('.sh').scrollTop = 0 },
   onbdone: () => onbFinish(),
-  onbskip: () => { try { localStorage.setItem(onbKey(), '1') } catch (e) { } S.onb = null; closeSheet() },
+  onbskip: () => { try { const v = localStorage.getItem(onbKey()); if (v !== 'done' && S.onb?.auto) localStorage.setItem(onbKey(), String((+v || 0) + 1)) } catch (e) { } S.onb = null; closeSheet() },
   install: () => openInstall(),
   instno: () => instLater(),
   instlater: () => instLater(),

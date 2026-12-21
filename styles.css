@@ -317,3 +317,4 @@ body.zooming{overflow:hidden}
 .onbc.on img{outline:3px solid var(--red);outline-offset:-3px;transform:scale(.96)}
 .onbc:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
 .onbf{position:sticky;bottom:calc(-26px - env(safe-area-inset-bottom));background:var(--bg);padding:12px 0 calc(14px + env(safe-area-inset-bottom));display:grid;gap:6px;margin-bottom:-26px;box-shadow:0 -10px 16px -12px rgba(0,0,0,.35)}
+button:disabled{opacity:.55;cursor:default}
