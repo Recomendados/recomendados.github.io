@@ -780,7 +780,7 @@ function openItem(ctx, id, keep) {
   if (ctx === 'other') c = `<div class="acts"><button class="pri" data-act="othermine">Guardar en mi lista</button><button data-act="otherfam">Añadir al grupo</button></div>`;
   if (ctx === 'sugg') c = `<div class="acts"><button class="pri" data-act="savesugg">Guardar en mi lista</button><button data-act="suggfam">Añadir al grupo</button><button data-act="sgseen" data-id="${esc(id)}">✓ ${lib ? 'Ya lo leí' : 'Ya la vi'}</button><button class="ghost" data-act="sgno" data-id="${esc(id)}">✕ Descartar</button></div>`;
   openSheet(`<div class="det">${posterOf(it) ? `<button class="cvbtn" data-act="zoom" aria-label="Ver la portada a pantalla completa">${coverHTML(it)}</button>` : coverHTML(it)}<div><span class="kind">${edadHTML(it)}${k.n}${(it.year || f?.year) ? ' · ' + esc(it.year || f.year) : ''}</span>${it.kind !== 'libro' && edadOf(it) != null ? `<span class="mut small">${edadOf(it) ? esc(EDAD_T[edadOf(it)] || '') : 'Sin calificación por edades en España'}</span>` : ''}<h2>${esc(it.title)}</h2>${(it.creator || f?.creator) ? `<p class="m">${String(it.creator || f.creator).split(/\s*,\s*/).filter(Boolean).map(n => `<button class="plink" data-act="person" data-v="${esc(n)}">${esc(n)}</button>`).join(', ')}</p>` : ''}${line ? `<p class="by">${esc(line)}</p>` : ''}${sagaLinkOrAdd(it, ctx)}</div></div>
-   ${it.note ? `<p class="note">${esc(it.note)}</p>` : ''}${top ? `<div class="mine">${top}</div>` : ''}${infoHTML(it)}${c}
+   ${it.note ? `<p class="note">${esc(it.note)}</p>` : ''}${top ? `<div class="mine">${top}</div>` : ''}${infoHTML(it)}${castHTML(it)}${c}
    <p class="mut small">Ver en: ${links(it).map(([n, u]) => `<a href="${esc(safeUrl(u))}" target="_blank" rel="noopener">${esc(n)}</a>`).join(' · ')}</p>`, 'item', keep);
   if (!keep) enrich(it, false);
 }
@@ -1121,11 +1121,46 @@ async function together(f) {
   finally { btn.disabled = false; btn.textContent = 'Buscar' }
 }
 
+/* ---------- reparto principal ---------- */
+const CAST = {};
+const tmdbRefOf = it => { const r = it.ref?.src === 'tmdb' ? it.ref : fichaOf(it)?.ref; return r?.src === 'tmdb' && /^\d+$/.test(String(r.id)) ? { type: r.type === 'tv' ? 'tv' : 'movie', id: +r.id } : null };
+function castHTML(it) {
+  if (it.kind === 'libro') return ''; const r = tmdbRefOf(it); if (!r) return '';
+  const k = r.type + r.id, c = CAST[k];
+  if (c === undefined) { CAST[k] = null; loadCast(r).then(v => { CAST[k] = v; const cr = S.cur?.it && tmdbRefOf(S.cur.it); if (S.sheet === 'item' && cr && cr.type + cr.id === k) refreshDetail() }).catch(() => { CAST[k] = [] }); }
+  if (!c) return c === null ? '<div class="castw"><h4>Reparto principal</h4><p class="mut small">Cargando…</p></div>' : '';
+  if (!c.length) return '';
+  return `<div class="castw"><h4>Reparto principal</h4><div class="cast">${c.map(a => `<button class="actor" data-act="actor" data-id="${a.id}" data-v="${esc(a.name)}">${a.photo ? `<img src="${esc(img(a.photo, 'w185'))}" alt="" loading="lazy" referrerpolicy="no-referrer">` : `<span class="ini" aria-hidden="true">${esc(a.name.split(' ').map(x => x[0]).slice(0, 2).join(''))}</span>`}<b>${esc(a.name)}</b>${a.ch ? `<span>${esc(a.ch)}</span>` : ''}</button>`).join('')}</div></div>`;
+}
+async function loadCast(r) {
+  if (r.type === 'tv') {
+    const j = await vcache('tvac:' + r.id, () => tmdb(`/tv/${r.id}/aggregate_credits`));
+    return (j.cast || []).sort((a, b) => (b.total_episode_count || 0) - (a.total_episode_count || 0) || a.order - b.order).slice(0, 10).map(a => ({ id: a.id, name: a.name, photo: a.profile_path || '', ch: (a.roles || [])[0]?.character || '' }));
+  }
+  const j = await vcache('cr:' + r.id, () => tmdb(`/movie/${r.id}/credits`));
+  return (j.cast || []).sort((a, b) => a.order - b.order).slice(0, 10).map(a => ({ id: a.id, name: a.name, photo: a.profile_path || '', ch: a.character || '' }));
+}
+async function actorWorks(pid) {
+  const cr = await vcache('p:' + pid, () => tmdb(`/person/${pid}/combined_credits`)), m = new Map();
+  for (const c of cr.cast || []) {
+    if (!(c.title || c.name) || (c.genre_ids || []).some(g => g === 10767 || g === 10763) || /^(himself|herself|self|él mismo|ella misma|narrador)/i.test(c.character || '')) continue;
+    const type = c.media_type === 'tv' ? 'tv' : 'movie', k = type + c.id;
+    if (m.has(k)) continue;
+    m.set(k, { ...tmdbRec(c, type), date: c.release_date || c.first_air_date || '', roles: c.character ? [c.character] : [], votes: c.vote_count || 0 });
+  }
+  // Fuera lo muy residual (sin votos ni fecha) para que la lista sea útil
+  return [...m.values()].filter(e => e.votes >= 3 || (e.date && e.date > new Date().toISOString().slice(0, 10))).sort((a, b) => (b.date || '9999').localeCompare(a.date || '9999'));
+}
+
 /* ---------- obras de un director, creador o autor ---------- */
-async function openPerson(name) {
+async function openPerson(name, pid) {
   const it = S.cur?.it; if (!it || !name) return;
-  S.person = { name, it, from: S.cur, list: null, err: '' }; renderPerson();
-  try { S.person.list = it.kind === 'libro' ? await authorBooks(name) : await personWorks(name, it) } catch (e) { console.warn(e); if (S.person) S.person.err = 'No se pudo cargar. Inténtalo más tarde.' }
+  const act = !!pid;
+  S.person = { name, it, from: S.cur, list: null, err: '', act, pid: pid || null, photo: '' }; renderPerson();
+  try {
+    S.person.list = act ? await actorWorks(pid) : it.kind === 'libro' ? await authorBooks(name) : await personWorks(name, it);
+    if (it.kind !== 'libro' && S.person.pid) { const d = await vcache('pd:' + S.person.pid, () => tmdb(`/person/${S.person.pid}`)).catch(() => null); S.person.photo = d?.profile_path || '' }
+  } catch (e) { console.warn(e); if (S.person) S.person.err = 'No se pudo cargar. Inténtalo más tarde.' }
   if (S.sheet === 'person' && S.person?.name === name) renderPerson();
 }
 async function personWorks(name, it) {
@@ -1136,6 +1171,7 @@ async function personWorks(name, it) {
   }
   if (!pid) { const r = await tmdb('/search/person', { query: name }); pid = (r.results || []).find(x => norm(x.name) === norm(name))?.id }
   if (!pid) return [];
+  if (S.person) S.person.pid = pid;
   const cr = await vcache('p:' + pid, () => tmdb(`/person/${pid}/combined_credits`));
   const ROLE = { Director: 'Dirección', Creator: 'Creación', Screenplay: 'Guion', Writer: 'Guion', Novel: 'Novela', Story: 'Historia', Characters: 'Personajes' };
   const m = new Map();
@@ -1168,10 +1204,10 @@ function renderPerson() {
   const rows = (P2.list || []).map((r, i) => {
     const mine = inMyLists(r), fut = r.date && r.date > hoy;
     const st = mine ? `<button class="sm" data-act="personopen" data-v="${esc(mine.id)}">${mine.status === 'terminado' ? '✓ ' + (lib ? 'Leído' : 'Vista') : 'En tu lista'}</button>` : `<button class="sm ghost" data-act="personadd" data-v="${i}" aria-label="Añadir ${esc(r.title)} a tu lista">＋ Mi lista</button>`;
-    return `<li>${r.poster ? `<img src="${esc(r.poster)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : '<span class="ph"></span>'}<span class="st"><b>${esc(r.title)}</b><span>${esc(fut ? 'Próximamente · ' + fechaES(r.date) : (r.year || ''))}${r.kind === 'serie' ? ' · Serie' : ''}${r.roles ? ' · ' + esc(r.roles.join(', ')) : ''}</span></span>${st}</li>`;
+    return `<li>${r.poster ? `<img src="${esc(r.poster)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : '<span class="ph"></span>'}<span class="st"><b>${esc(r.title)}</b><span>${esc(fut ? 'Próximamente · ' + fechaES(r.date) : (r.year || ''))}${r.kind === 'serie' ? ' · Serie' : ''}${r.roles?.length ? ' · ' + esc(P2.act ? r.roles[0] : r.roles.join(', ')) : ''}</span></span>${st}</li>`;
   }).join('');
-  openSheet(`<h2 style="padding-right:40px">${esc(P2.name)}</h2>
-  <p class="mut">${P2.list ? `${P2.list.length} ${lib ? (P2.list.length === 1 ? 'libro' : 'libros') : 'títulos'}${lib ? '' : ' en los que ha dirigido, creado o escrito'}` : P2.err ? '' : 'Buscando…'}</p>
+  openSheet(`<div class="phead">${P2.photo ? `<img src="${esc(img(P2.photo, 'w185'))}" alt="" referrerpolicy="no-referrer">` : ''}<div><h2 style="padding-right:40px">${esc(P2.name)}</h2>
+  <p class="mut">${P2.list ? `${P2.list.length} ${lib ? (P2.list.length === 1 ? 'libro' : 'libros') : 'títulos'}${lib ? '' : P2.act ? ' en los que actúa' : ' en los que ha dirigido, creado o escrito'}` : P2.err ? '' : 'Buscando…'}</p></div></div>
   ${P2.err ? `<p class="err">${esc(P2.err)}</p>` : ''}
   ${P2.list && !P2.list.length ? `<p class="mut">No he encontrado ${lib ? 'más libros de este autor' : 'a esta persona en TMDB'}.</p>` : ''}
   <ol class="slist">${rows}</ol>
@@ -1510,6 +1546,7 @@ const A = {
   send: () => openSend(),
   sgsend: () => sendSaga(),
   person: b => openPerson(b.dataset.v),
+  actor: b => openPerson(b.dataset.v, +b.dataset.id),
   personadd: b => personAdd(b.dataset.v),
   personopen: b => openItem('mine', b.dataset.v),
   personback: () => { const c = S.person?.from; S.person = null; if (c) openItem(c.ctx, c.id); else closeSheet() },
