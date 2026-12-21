@@ -1240,16 +1240,33 @@ function castHTML(it) {
   const k = r.type + r.id, c = CAST[k];
   if (c === undefined) { CAST[k] = null; loadCast(r).then(v => { CAST[k] = v; const cr = S.cur?.it && tmdbRefOf(S.cur.it); if (S.sheet === 'item' && cr && cr.type + cr.id === k) refreshDetail() }).catch(() => { CAST[k] = [] }); }
   if (!c) return c === null ? '<div class="castw"><h4>Reparto principal</h4><p class="mut small">Cargando…</p></div>' : '';
-  if (!c.length) return '';
-  return `<div class="castw"><h4>Reparto principal</h4><div class="cast">${c.map(a => `<button class="actor" data-act="actor" data-id="${a.id}" data-v="${esc(a.name)}">${a.photo ? `<img src="${esc(img(a.photo, 'w185'))}" alt="" loading="lazy" referrerpolicy="no-referrer">` : `<span class="ini" aria-hidden="true">${esc(a.name.split(' ').map(x => x[0]).slice(0, 2).join(''))}</span>`}<b>${esc(a.name)}</b>${a.ch ? `<span>${esc(a.ch)}</span>` : ''}</button>`).join('')}</div></div>`;
+  return musicHTML(it, c.music || []) + (!c.cast?.length ? '' : `<div class="castw"><h4>Reparto principal</h4><div class="cast">${c.cast.map(a => `<button class="actor" data-act="actor" data-id="${a.id}" data-v="${esc(a.name)}">${a.photo ? `<img src="${esc(img(a.photo, 'w185'))}" alt="" loading="lazy" referrerpolicy="no-referrer">` : `<span class="ini" aria-hidden="true">${esc(a.name.split(' ').map(x => x[0]).slice(0, 2).join(''))}</span>`}<b>${esc(a.name)}</b>${a.ch ? `<span>${esc(a.ch)}</span>` : ''}</button>`).join('')}</div></div>`);
 }
 async function loadCast(r) {
   if (r.type === 'tv') {
     const j = await vcache('tvac:' + r.id, () => tmdb(`/tv/${r.id}/aggregate_credits`));
-    return (j.cast || []).sort((a, b) => (b.total_episode_count || 0) - (a.total_episode_count || 0) || a.order - b.order).slice(0, 10).map(a => ({ id: a.id, name: a.name, photo: a.profile_path || '', ch: (a.roles || [])[0]?.character || '' }));
+    const MJ = ['Original Music Composer', 'Main Title Theme Composer', 'Music'];
+    const music = (j.crew || []).filter(c => (c.jobs || []).some(x => MJ.includes(x.job))).sort((a, b) => (b.total_episode_count || 0) - (a.total_episode_count || 0)).slice(0, 2).map(c => ({ id: c.id, name: c.name }));
+    return { music, cast: (j.cast || []).sort((a, b) => (b.total_episode_count || 0) - (a.total_episode_count || 0) || a.order - b.order).slice(0, 10).map(a => ({ id: a.id, name: a.name, photo: a.profile_path || '', ch: (a.roles || [])[0]?.character || '' })) };
   }
   const j = await vcache('cr:' + r.id, () => tmdb(`/movie/${r.id}/credits`));
-  return (j.cast || []).sort((a, b) => a.order - b.order).slice(0, 10).map(a => ({ id: a.id, name: a.name, photo: a.profile_path || '', ch: a.character || '' }));
+  const seen = new Set(), music = (j.crew || []).filter(c => ['Original Music Composer', 'Music'].includes(c.job) && !seen.has(c.id) && seen.add(c.id)).slice(0, 2).map(c => ({ id: c.id, name: c.name }));
+  return { music, cast: (j.cast || []).sort((a, b) => a.order - b.order).slice(0, 10).map(a => ({ id: a.id, name: a.name, photo: a.profile_path || '', ch: a.character || '' })) };
+}
+// Banda sonora: quién la compuso y enlace a Spotify (búsqueda por el título original)
+function musicHTML(it, music) {
+  const f = fichaOf(it), t = f?.origTitle || it.title, q = `${t} soundtrack`;
+  const sp = `https://open.spotify.com/search/${encodeURIComponent(q)}/albums`;
+  return `<div class="bso"><h4>Banda sonora</h4><p>${music.length ? music.map(m => `<button class="plink" data-act="composer" data-id="${m.id}" data-v="${esc(m.name)}">${esc(m.name)}</button>`).join(', ') : '<span class="mut">No consta quién compuso la música.</span>'}</p><a class="spot" href="${esc(sp)}" target="_blank" rel="noopener">▶ Escuchar en Spotify</a></div>`;
+}
+async function musicWorks(pid) {
+  const cr = await vcache('p:' + pid, () => tmdb(`/person/${pid}/combined_credits`)), m = new Map(), J = ['Original Music Composer', 'Music', 'Main Title Theme Composer', 'Songs'];
+  for (const c of cr.crew || []) {
+    if (!J.includes(c.job) || !(c.title || c.name)) continue;
+    const type = c.media_type === 'tv' ? 'tv' : 'movie', k = type + c.id; if (m.has(k)) continue;
+    m.set(k, { ...tmdbRec(c, type), date: c.release_date || c.first_air_date || '', roles: ['Música'], votes: c.vote_count || 0 });
+  }
+  return [...m.values()].filter(e => e.votes >= 3 || (e.date && e.date > new Date().toISOString().slice(0, 10))).sort((a, b) => (b.date || '9999').localeCompare(a.date || '9999'));
 }
 async function actorWorks(pid) {
   const cr = await vcache('p:' + pid, () => tmdb(`/person/${pid}/combined_credits`)), m = new Map();
@@ -1264,12 +1281,12 @@ async function actorWorks(pid) {
 }
 
 /* ---------- obras de un director, creador o autor ---------- */
-async function openPerson(name, pid) {
+async function openPerson(name, pid, mode) {
   const it = S.cur?.it; if (!it || !name) return;
-  const act = !!pid;
-  S.person = { name, it, from: S.cur, list: null, err: '', act, pid: pid || null, photo: '' }; renderPerson();
+  const act = mode === 'act', music = mode === 'music';
+  S.person = { name, it, from: S.cur, list: null, err: '', act, music, pid: pid || null, photo: '' }; renderPerson();
   try {
-    S.person.list = act ? await actorWorks(pid) : it.kind === 'libro' ? await authorBooks(name) : await personWorks(name, it);
+    S.person.list = act ? await actorWorks(pid) : music ? await musicWorks(pid) : it.kind === 'libro' ? await authorBooks(name) : await personWorks(name, it);
     if (it.kind === 'libro' && PH[norm(name)]) S.person.photoUrl = PH[norm(name)];
     if (it.kind !== 'libro' && S.person.pid) { const d = await vcache('pd:' + S.person.pid, () => tmdb(`/person/${S.person.pid}`)).catch(() => null); S.person.photo = d?.profile_path || '' }
   } catch (e) { console.warn(e); if (S.person) S.person.err = 'No se pudo cargar. Inténtalo más tarde.' }
@@ -1320,7 +1337,7 @@ function renderPerson() {
   }).join('');
   const ph = P2.photo ? img(P2.photo, 'w185') : P2.photoUrl || '';
   openSheet(`<div class="phead">${ph ? `<img class="pav" src="${esc(ph)}" alt="" referrerpolicy="no-referrer">` : ''}<div><h2 style="padding-right:40px">${esc(P2.name)}</h2>
-  <p class="mut">${P2.list ? `${P2.list.length} ${lib ? (P2.list.length === 1 ? 'libro' : 'libros') : 'títulos'}${lib ? '' : P2.act ? ' en los que actúa' : ' en los que ha dirigido, creado o escrito'}` : P2.err ? '' : 'Buscando…'}</p></div></div>
+  <p class="mut">${P2.list ? `${P2.list.length} ${lib ? (P2.list.length === 1 ? 'libro' : 'libros') : 'títulos'}${lib ? '' : P2.act ? ' en los que actúa' : P2.music ? ' con su música' : ' en los que ha dirigido, creado o escrito'}` : P2.err ? '' : 'Buscando…'}</p></div></div>
   ${P2.err ? `<p class="err">${esc(P2.err)}</p>` : ''}
   ${P2.list && !P2.list.length ? `<p class="mut">No he encontrado ${lib ? 'más libros de este autor' : 'a esta persona en TMDB'}.</p>` : ''}
   <ol class="slist">${rows}</ol>
@@ -1670,7 +1687,8 @@ const A = {
   instno: () => instLater(),
   instlater: () => instLater(),
   instdone: () => { try { localStorage.setItem('rec.inst', 'ok') } catch (e) { } closeSheet(); render() },
-  actor: b => openPerson(b.dataset.v, +b.dataset.id),
+  actor: b => openPerson(b.dataset.v, +b.dataset.id, 'act'),
+  composer: b => openPerson(b.dataset.v, +b.dataset.id, 'music'),
   personadd: b => personAdd(b.dataset.v),
   personopen: b => openItem('mine', b.dataset.v),
   personview: b => { const r = S.person?.list?.[+b.dataset.v]; if (!r) return; S.prev = S.prev || []; const it = { kind: r.kind, title: r.title, creator: r.creator || '', year: r.year || '', ref: r.ref || null, poster: r.poster || '', note: '', by: '', id: 'p' + S.prev.length, _back: S.person }; S.prev.push(it); openItem('prev', it.id) },
