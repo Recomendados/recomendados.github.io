@@ -634,7 +634,7 @@ function sagaRow(it) {
 }
 function famView() {
   const seg = `<div class="seg" style="margin-bottom:14px"><button data-act="famview" data-v="comun" aria-pressed="${S.famView === 'comun'}">Lista común</button><button data-act="famview" data-v="cada" aria-pressed="${S.famView === 'cada'}">Listas de cada uno</button></div>`;
-  const gbar = `<div class="gbar"><button class="gsel" data-act="groups" aria-label="Cambiar de grupo">👥 <b>${esc(gName(S.g))}</b> ▾</button><span class="gbtns"><button class="sm ghost" data-act="sagalist">📚 Sagas${(S.gSagas || []).length ? ' (' + S.gSagas.length + ')' : ''}</button><button class="sm ghost" data-act="managegroup">Gestionar e invitar</button></span></div>`;
+  const gbar = `<div class="gbar"><button class="gsel" data-act="groups" aria-label="Cambiar de grupo">👥 <b>${esc(gName(S.g))}</b> ▾</button><button class="sm ghost" data-act="managegroup">Gestionar e invitar</button></div>`;
   if (S.famView === 'comun') return gbar + seg + dupBar(S.fam, 'fam') + grid(S.fam, 'fam');
   const pub = Object.entries(S.mem).filter(([id, m]) => id !== S.uid && m?.publico).sort((a, b) => (a[1].alias || '').localeCompare(b[1].alias || ''));
   const mine = S.mem[S.uid]?.publico;
