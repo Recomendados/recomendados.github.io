@@ -1135,7 +1135,12 @@ async function loadCreatorPhotos(it, names) {
     if (it.kind === 'libro') {
       for (const n of names) {
         const j = await vcache('olau:' + norm(n), () => fetch(`https://openlibrary.org/search/authors.json?q=${enc(n)}&limit=1`).then(r => r.json())).catch(() => null);
-        const d = j?.docs?.[0]; PH[norm(n)] = d?.key && norm(d.name || '').split(' ').pop() === norm(n).split(' ').pop() ? `https://covers.openlibrary.org/a/olid/${d.key}-M.jpg?default=false` : '';
+        const d = j?.docs?.[0]; let u = '';
+        if (d?.key && norm(d.name || '').split(' ').pop() === norm(n).split(' ').pop()) {
+          const a = await vcache('olaj:' + d.key, () => fetch(`https://openlibrary.org/authors/${d.key}.json`).then(r => r.json())).catch(() => null);
+          const pid = (a?.photos || []).find(x => x > 0); if (pid) u = `https://covers.openlibrary.org/a/id/${pid}-M.jpg`;
+        }
+        PH[norm(n)] = u;
       }
     } else {
       const r = tmdbRefOf(it), people = [];
