@@ -780,7 +780,7 @@ function openItem(ctx, id, keep) {
   if (ctx === 'prev') { const mineIt = inMyLists(it); c = `<div class="acts">${mineIt ? `<button class="pri" data-act="personopen" data-v="${esc(mineIt.id)}">Ya está en tu lista: abrir</button>` : '<button class="pri" data-act="prevmine">＋ Mi lista</button>'}<button data-act="prevfam">Añadir al grupo</button></div>${it._back ? `<div class="acts"><button class="sm ghost" data-act="prevback">‹ Volver a ${esc(it._back.name)}</button></div>` : ''}` }
   if (ctx === 'other') c = `<div class="acts"><button class="pri" data-act="othermine">Guardar en mi lista</button><button data-act="otherfam">Añadir al grupo</button></div>`;
   if (ctx === 'sugg') c = `<div class="acts"><button class="pri" data-act="savesugg">Guardar en mi lista</button><button data-act="suggfam">Añadir al grupo</button><button data-act="sgseen" data-id="${esc(id)}">✓ ${lib ? 'Ya lo leí' : 'Ya la vi'}</button><button class="ghost" data-act="sgno" data-id="${esc(id)}">✕ Descartar</button></div>`;
-  openSheet(`<div class="det">${posterOf(it) ? `<button class="cvbtn" data-act="zoom" aria-label="Ver la portada a pantalla completa">${coverHTML(it)}</button>` : coverHTML(it)}<div><span class="kind">${edadHTML(it)}${k.n}${(it.year || f?.year) ? ' · ' + esc(it.year || f.year) : ''}</span>${it.kind !== 'libro' && edadOf(it) != null ? `<span class="mut small">${edadOf(it) ? esc(EDAD_T[edadOf(it)] || '') : 'Sin calificación por edades en España'}</span>` : ''}<h2>${esc(it.title)}</h2>${(it.creator || f?.creator) ? `<p class="m">${String(it.creator || f.creator).split(/\s*,\s*/).filter(Boolean).map(n => `<button class="plink" data-act="person" data-v="${esc(n)}">${esc(n)}</button>`).join(', ')}</p>` : ''}${line ? `<p class="by">${esc(line)}</p>` : ''}${sagaLinkOrAdd(it, ctx)}</div></div>
+  openSheet(`<div class="det">${posterOf(it) ? `<button class="cvbtn" data-act="zoom" aria-label="Ver la portada a pantalla completa">${coverHTML(it)}</button>` : coverHTML(it)}<div><span class="kind">${edadHTML(it)}${k.n}${(it.year || f?.year) ? ' · ' + esc(it.year || f.year) : ''}</span>${it.kind !== 'libro' && edadOf(it) != null ? `<span class="mut small">${edadOf(it) ? esc(EDAD_T[edadOf(it)] || '') : 'Sin calificación por edades en España'}</span>` : ''}<h2>${esc(it.title)}</h2>${(it.creator || f?.creator) ? `<p class="m">${creatorLinks(it, String(it.creator || f.creator))}</p>` : ''}${line ? `<p class="by">${esc(line)}</p>` : ''}${sagaLinkOrAdd(it, ctx)}</div></div>
    ${it.note ? `<p class="note">${esc(it.note)}</p>` : ''}${top ? `<div class="mine">${top}</div>` : ''}${infoHTML(it)}${castHTML(it)}${c}
    <p class="mut small">Ver en: ${links(it).map(([n, u]) => `<a href="${esc(safeUrl(u))}" target="_blank" rel="noopener">${esc(n)}</a>`).join(' · ')}</p>`, 'item', keep);
   if (!keep) enrich(it, false);
@@ -1122,6 +1122,33 @@ async function together(f) {
   finally { btn.disabled = false; btn.textContent = 'Buscar' }
 }
 
+/* ---------- foto del director, creador o autor ---------- */
+const PH = {};
+function creatorLinks(it, txt) {
+  const names = txt.split(/\s*,\s*/).filter(Boolean), need = names.filter(n => PH[norm(n)] === undefined);
+  if (need.length) loadCreatorPhotos(it, need);
+  return names.map(n => { const u = PH[norm(n)]; return `<button class="plink" data-act="person" data-v="${esc(n)}">${u ? `<img class="pav" src="${esc(u)}" alt="" referrerpolicy="no-referrer">` : ''}${esc(n)}</button>` }).join(' ');
+}
+async function loadCreatorPhotos(it, names) {
+  for (const n of names) PH[norm(n)] = PH[norm(n)] ?? null;
+  try {
+    if (it.kind === 'libro') {
+      for (const n of names) {
+        const j = await vcache('olau:' + norm(n), () => fetch(`https://openlibrary.org/search/authors.json?q=${enc(n)}&limit=1`).then(r => r.json())).catch(() => null);
+        const d = j?.docs?.[0]; PH[norm(n)] = d?.key && norm(d.name || '').split(' ').pop() === norm(n).split(' ').pop() ? `https://covers.openlibrary.org/a/olid/${d.key}-M.jpg?default=false` : '';
+      }
+    } else {
+      const r = tmdbRefOf(it), people = [];
+      if (r?.type === 'tv') { const d = await vcache('tvd:' + r.id, () => tmdb(`/tv/${r.id}`)); people.push(...(d.created_by || [])) }
+      else if (r) { const c = await vcache('cr:' + r.id, () => tmdb(`/movie/${r.id}/credits`)); people.push(...(c.crew || [])) }
+      for (const n of names) { const p = people.find(x => norm(x.name) === norm(n) && x.profile_path); PH[norm(n)] = p ? img(p.profile_path, 'w185') : '' }
+    }
+  } catch (e) { for (const n of names) if (PH[norm(n)] === null) PH[norm(n)] = '' }
+  if (S.sheet === 'item' && S.cur?.it && fkey(S.cur.it) === fkey(it)) refreshDetail();
+}
+// Fotos que no existen (Open Library devuelve 404): se quitan sin dejar hueco
+document.addEventListener('error', e => { const t = e.target; if (t?.classList?.contains('pav')) { PH[norm(t.parentElement?.dataset.v || '')] = ''; t.remove() } }, true);
+
 /* ---------- reparto principal ---------- */
 const CAST = {};
 const tmdbRefOf = it => { const r = it.ref?.src === 'tmdb' ? it.ref : fichaOf(it)?.ref; return r?.src === 'tmdb' && /^\d+$/.test(String(r.id)) ? { type: r.type === 'tv' ? 'tv' : 'movie', id: +r.id } : null };
@@ -1160,6 +1187,7 @@ async function openPerson(name, pid) {
   S.person = { name, it, from: S.cur, list: null, err: '', act, pid: pid || null, photo: '' }; renderPerson();
   try {
     S.person.list = act ? await actorWorks(pid) : it.kind === 'libro' ? await authorBooks(name) : await personWorks(name, it);
+    if (it.kind === 'libro' && PH[norm(name)]) S.person.photoUrl = PH[norm(name)];
     if (it.kind !== 'libro' && S.person.pid) { const d = await vcache('pd:' + S.person.pid, () => tmdb(`/person/${S.person.pid}`)).catch(() => null); S.person.photo = d?.profile_path || '' }
   } catch (e) { console.warn(e); if (S.person) S.person.err = 'No se pudo cargar. Inténtalo más tarde.' }
   if (S.sheet === 'person' && S.person?.name === name) renderPerson();
@@ -1207,7 +1235,8 @@ function renderPerson() {
     const st = mine ? `<button class="sm" data-act="personopen" data-v="${esc(mine.id)}">${mine.status === 'terminado' ? '✓ ' + (lib ? 'Leído' : 'Vista') : 'En tu lista'}</button>` : `<span class="pbtns"><button class="sm" data-act="personview" data-v="${i}" aria-label="Ver ${esc(r.title)}">Ver</button><button class="sm ghost" data-act="personadd" data-v="${i}" aria-label="Añadir ${esc(r.title)} a tu lista">＋ Mi lista</button></span>`;
     return `<li>${r.poster ? `<img src="${esc(r.poster)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : '<span class="ph"></span>'}<span class="st"><b>${esc(r.title)}</b><span>${esc(fut ? 'Próximamente · ' + fechaES(r.date) : (r.year || ''))}${r.kind === 'serie' ? ' · Serie' : ''}${r.roles?.length ? ' · ' + esc(P2.act ? r.roles[0] : r.roles.join(', ')) : ''}</span></span>${st}</li>`;
   }).join('');
-  openSheet(`<div class="phead">${P2.photo ? `<img src="${esc(img(P2.photo, 'w185'))}" alt="" referrerpolicy="no-referrer">` : ''}<div><h2 style="padding-right:40px">${esc(P2.name)}</h2>
+  const ph = P2.photo ? img(P2.photo, 'w185') : P2.photoUrl || '';
+  openSheet(`<div class="phead">${ph ? `<img class="pav" src="${esc(ph)}" alt="" referrerpolicy="no-referrer">` : ''}<div><h2 style="padding-right:40px">${esc(P2.name)}</h2>
   <p class="mut">${P2.list ? `${P2.list.length} ${lib ? (P2.list.length === 1 ? 'libro' : 'libros') : 'títulos'}${lib ? '' : P2.act ? ' en los que actúa' : ' en los que ha dirigido, creado o escrito'}` : P2.err ? '' : 'Buscando…'}</p></div></div>
   ${P2.err ? `<p class="err">${esc(P2.err)}</p>` : ''}
   ${P2.list && !P2.list.length ? `<p class="mut">No he encontrado ${lib ? 'más libros de este autor' : 'a esta persona en TMDB'}.</p>` : ''}
