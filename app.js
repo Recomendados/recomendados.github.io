@@ -251,13 +251,17 @@ function sagaKeyOf(it) {
   return null;
 }
 // Averigua en segundo plano a qué colección pertenece cada película de las listas
-let colBusy = false;
+let colBusy = false, colAgain = false; const colFail = new Set();
 async function loadCols() {
-  if (colBusy || !S.agrupar) return; colBusy = true;
+  if (!S.agrupar) return; if (colBusy) { colAgain = true; return } colBusy = true;
   try {
-    const ids = [...new Set([...S.mine, ...S.fam, ...S.other].filter(it => tmdbType(it) === 'movie' && !CU.has('movie:' + (+it.ref.id)) && COLS[it.ref.id] === undefined).map(it => +it.ref.id))].slice(0, 40);
-    for (const id of ids) { try { const j = await tmdb(`/movie/${id}`); setCol(id, j.belongs_to_collection) } catch (e) { if (String(e).includes('404')) setCol(id, null) } }
-  } finally { colBusy = false }
+    for (let round = 0; round < 10; round++) {
+      colAgain = false;
+      const ids = [...new Set([...S.mine, ...S.fam, ...S.other].filter(it => tmdbType(it) === 'movie' && !CU.has('movie:' + (+it.ref.id)) && COLS[it.ref.id] === undefined && !colFail.has(+it.ref.id)).map(it => +it.ref.id))].slice(0, 40);
+      if (!ids.length) break;
+      for (const id of ids) { try { const j = await tmdb(`/movie/${id}`); setCol(id, j.belongs_to_collection) } catch (e) { if (String(e).includes('404')) setCol(id, null); else colFail.add(id) } }
+    }
+  } finally { colBusy = false; if (colAgain) setTimeout(loadCols, 0) }
 }
 const colName = n => String(n || '').replace(/\s*[-–:]\s*Colecci[oó]n\s*$/i, '').replace(/^Colecci[oó]n\s+(de\s+)?/i, '').replace(/\s+Collection$/i, '').trim();
 const COLP = {};
