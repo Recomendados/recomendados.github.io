@@ -765,7 +765,7 @@ function infoHTML(it) {
 }
 function openItem(ctx, id, keep) {
   const it = srcOf(ctx).find(x => x.id === id); if (!it) { closeSheet(); return }
-  if (!keep) S.synOpen = false;
+  if (!keep) { S.synOpen = false; S.listenOpen = false }
   S.cur = { ctx, id, it }; const k = K[it.kind] || K.peli, lib = it.kind === 'libro', f = fichaOf(it);
   const line = [it.by && ctx !== 'inbox' && ctx !== 'sent' ? 'Recomendado por ' + it.by : '', ctx === 'fam' && it.addedBy ? 'Añadido por ' + who(it.addedBy) : '', ctx === 'other' ? 'En la lista de ' + who(S.otherId) + ' · ' + ((K[it.kind] || K.peli).s[ST.indexOf(it.status || 'pendiente')] || '') + (myNota(it) ? ' · ' + starsTxt(myNota(it)) + ' (' + myNota(it) + '/10)' : '') : '', ctx === 'inbox' ? 'Te lo envió ' + whoEnv(it, it.from) : '', ctx === 'sent' ? 'Enviado a ' + whoEnv(it, it.to) : '', ctx === 'sugg' && it.why ? it.why : '', ctx === 'prev' && it._back ? (it.kind === 'libro' ? 'De los libros de ' : 'De la filmografía de ') + it._back.name : ''].filter(Boolean).join(' · ');
   const stars = halfStars;
@@ -1147,7 +1147,7 @@ async function openOnboard(auto) {
 }
 function renderOnb() {
   const O = S.onb; if (!O) return; const st1 = O.step === 1;
-  const tabs = [['movie', 'Películas'], ['tv', 'Series'], ...(O.items?.libro?.length ? [['libro', 'Libros']] : [])];
+  const tabs = [['movie', 'Pelis'], ['tv', 'Series'], ...(O.items?.libro?.length ? [['libro', 'Libros']] : [])];
   const list = (O.items?.[O.tab] || []).filter(r => st1 || !O.liked.has(r.k));
   const badge = r => st1 ? (O.liked.get(r.k) === 10 ? '❤️' : O.liked.get(r.k) ? '👍' : '') : (O.want.has(r.k) ? '🔖' : '');
   const n = st1 ? O.liked.size : O.want.size;
@@ -1229,6 +1229,8 @@ async function loadCreatorPhotos(it, names) {
   } catch (e) { for (const n of names) if (PH[norm(n)] === null) PH[norm(n)] = '' }
   if (S.sheet === 'item' && S.cur?.it && fkey(S.cur.it) === fkey(it)) refreshDetail();
 }
+// El menú «Escuchar en…» sigue abierto aunque la ficha se vuelva a pintar
+document.addEventListener('toggle', e => { if (e.target?.classList?.contains('listen')) S.listenOpen = e.target.open }, true);
 // Fotos que no existen (Open Library devuelve 404): se quitan sin dejar hueco
 document.addEventListener('error', e => { const t = e.target; if (t?.classList?.contains('pav')) { PH[norm(t.parentElement?.dataset.v || '')] = ''; t.remove() } }, true);
 
@@ -1253,12 +1255,12 @@ async function loadCast(r) {
   const seen = new Set(), music = (j.crew || []).filter(c => ['Original Music Composer', 'Music'].includes(c.job) && !seen.has(c.id) && seen.add(c.id)).slice(0, 2).map(c => ({ id: c.id, name: c.name }));
   return { music, cast: (j.cast || []).sort((a, b) => a.order - b.order).slice(0, 10).map(a => ({ id: a.id, name: a.name, photo: a.profile_path || '', ch: a.character || '' })) };
 }
-const SPOTIFY_SVG = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="currentColor"><path d="M12 0C5.4 0 0 5.4 0 12s5.4 12 12 12 12-5.4 12-12S18.66 0 12 0zm5.521 17.34c-.24.359-.66.48-1.021.24-2.82-1.74-6.36-2.101-10.561-1.141-.418.122-.779-.179-.899-.539-.12-.421.18-.78.54-.9 4.56-1.021 8.52-.6 11.64 1.32.42.18.479.659.301 1.02zm1.44-3.3c-.301.42-.841.6-1.262.3-3.239-1.98-8.159-2.58-11.939-1.38-.479.12-1.02-.12-1.14-.6-.12-.48.12-1.021.6-1.141C9.6 9.9 15 10.561 18.72 12.84c.361.181.54.78.241 1.2zm.12-3.36C15.24 8.4 8.82 8.16 5.16 9.301c-.6.179-1.2-.181-1.38-.721-.18-.601.18-1.2.72-1.381 4.26-1.26 11.28-1.02 15.721 1.621.539.3.719 1.02.419 1.56-.299.421-1.02.599-1.559.3z"/></svg>';
 // Banda sonora: quién la compuso y enlace a Spotify (búsqueda por el título original)
 function musicHTML(it, music) {
-  const f = fichaOf(it), t = f?.origTitle || it.title, q = `${t} soundtrack`;
-  const sp = `https://open.spotify.com/search/${encodeURIComponent(q)}`;
-  return `<div class="bso"><h4>Banda sonora</h4><p>${music.length ? music.map(m => `<button class="plink" data-act="composer" data-id="${m.id}" data-v="${esc(m.name)}">${esc(m.name)}</button>`).join(', ') : '<span class="mut">No consta quién compuso la música.</span>'}</p><a class="spot" href="${esc(sp)}" target="_blank" rel="noopener">${SPOTIFY_SVG}Escuchar en Spotify</a></div>`;
+  const f = fichaOf(it), t = f?.origTitle || it.title, q = encodeURIComponent(`${t} soundtrack`);
+  const SV = [['Spotify', '#1db954', `https://open.spotify.com/search/${q}`], ['YouTube Music', '#ff0033', `https://music.youtube.com/search?q=${q}`], ['YouTube', '#ff0033', `https://www.youtube.com/results?search_query=${q}`], ['Apple Music', '#fa243c', `https://music.apple.com/es/search?term=${q}`], ['Amazon Music', '#25d1da', `https://music.amazon.es/search/${q}`], ['Deezer', '#a238ff', `https://www.deezer.com/es/search/${q}`], ['Tidal', '#888', `https://listen.tidal.com/search?q=${q}`]];
+  return `<div class="bso"><h4>Banda sonora</h4><p>${music.length ? music.map(m => `<button class="plink" data-act="composer" data-id="${m.id}" data-v="${esc(m.name)}">${esc(m.name)}</button>`).join(', ') : '<span class="mut">No consta quién compuso la música.</span>'}</p>
+  <details class="listen" ${S.listenOpen ? 'open' : ''}><summary class="spot">🎧 Escuchar en…</summary><div class="lmenu">${SV.map(([n, c, u]) => `<a href="${esc(u)}" target="_blank" rel="noopener"><i style="background:${c}"></i>${esc(n)}</a>`).join('')}</div></details></div>`;
 }
 async function musicWorks(pid) {
   const cr = await vcache('p:' + pid, () => tmdb(`/person/${pid}/combined_credits`)), m = new Map(), J = ['Original Music Composer', 'Music', 'Main Title Theme Composer', 'Songs'];
