@@ -683,7 +683,7 @@ function render() {
   $('#fab').hidden = S.tab === 'recibidas' || S.tab === 'descubrir';
   const v = $('#view');
   if (!S.loaded && S.tab !== 'descubrir') { v.innerHTML = '<p class="mut">Cargando…</p>'; return }
-  v.innerHTML = S.tab === 'mi-lista' ? dupBar(S.mine, 'mine') + grid(S.mine, 'mine') : S.tab === 'familia' ? famView() : S.tab === 'recibidas' ? inboxView() : discoverView();
+  v.innerHTML = installBar() + (S.tab === 'mi-lista' ? dupBar(S.mine, 'mine') + grid(S.mine, 'mine') : S.tab === 'familia' ? famView() : S.tab === 'recibidas' ? inboxView() : discoverView());
 }
 
 /* ---------- hojas ---------- */
@@ -1121,6 +1121,78 @@ async function together(f) {
   } catch (e) { console.warn(e); err.textContent = 'No se pudo buscar. Prueba otra vez.' }
   finally { btn.disabled = false; btn.textContent = 'Buscar' }
 }
+
+/* ---------- bienvenida para quien tiene la lista vacía ---------- */
+const onbKey = () => 'rec.onb.' + S.uid;
+function maybeOnboard() {
+  if (!S.uid || S.onbShown || S.mine.length) return;
+  try { if (localStorage.getItem(onbKey())) return } catch (e) { }
+  if ($('#app').hidden || S.sheet) { setTimeout(maybeOnboard, 1500); return }
+  S.onbShown = true; openOnboard();
+}
+async function openOnboard() {
+  S.onb = { step: 1, tab: 'movie', items: null, liked: new Map(), want: new Set() }; renderOnb();
+  const out = { movie: [], tv: [], libro: [] }, seen = new Set();
+  const push = (t, r, grp) => { const k = fkey(r); if (!r.title || !r.poster || seen.has(k)) return; seen.add(k); out[t].push({ ...r, k, grp }) };
+  for (const it of S.fam) push(it.kind === 'libro' ? 'libro' : it.kind === 'serie' ? 'tv' : 'movie', { kind: it.kind, ref: it.ref || null, title: it.title, year: it.year || '', creator: it.creator || '', poster: posterOf(it) }, true);
+  const get = (path, p = {}) => tmdb(path, p).then(j => j.results || []).catch(() => []);
+  const [tm1, tm2, pm, tt1, tt2, tr] = await Promise.all([get('/trending/movie/week'), get('/trending/movie/week', { page: 2 }), get('/movie/popular', { region: 'ES' }), get('/trending/tv/week'), get('/trending/tv/week', { page: 2 }), get('/tv/top_rated')]);
+  for (const r of [...tm1, ...pm, ...tm2]) push('movie', tmdbRec(r, 'movie'));
+  for (const r of [...tt1, ...tt2, ...tr]) push('tv', tmdbRec(r, 'tv'));
+  if (!S.onb) return; S.onb.items = out; if (!out.movie.length && out.tv.length) S.onb.tab = 'tv'; renderOnb();
+}
+function renderOnb() {
+  const O = S.onb; if (!O) return; const st1 = O.step === 1;
+  const tabs = [['movie', 'Películas'], ['tv', 'Series'], ...(O.items?.libro?.length ? [['libro', 'Libros']] : [])];
+  const list = (O.items?.[O.tab] || []).filter(r => st1 || !O.liked.has(r.k));
+  const badge = r => st1 ? (O.liked.get(r.k) === 10 ? '❤️' : O.liked.get(r.k) ? '👍' : '') : (O.want.has(r.k) ? '🔖' : '');
+  const n = st1 ? O.liked.size : O.want.size;
+  openSheet(`<h2 style="padding-right:40px">${st1 ? '¿Qué has visto y te gustó?' : '¿Y qué te apetece ver?'}</h2>
+  <p class="mut">${st1 ? 'Toca las que te gustaron: <b>un toque 👍</b>, <b>dos toques ❤️ me encantó</b>. Con unas pocas ya puedo sugerirte cosas.' : 'Toca las que quieras ver. Se guardan en tu lista como pendientes.'}</p>
+  <div class="seg" role="group" aria-label="Tipo">${tabs.map(([v, t]) => `<button data-act="onbtab" data-v="${v}" aria-pressed="${O.tab === v}">${t}</button>`).join('')}</div>
+  ${O.items ? `<div class="onbg">${list.map(r => `<button class="onbc${badge(r) ? ' on' : ''}" data-act="onbpick" data-k="${esc(r.k)}" aria-label="${esc(r.title)}"><img src="${esc(r.poster)}" alt="" loading="lazy" referrerpolicy="no-referrer"><i class="ob">${badge(r)}</i>${r.grp ? '<em class="og">En tu grupo</em>' : ''}<span>${esc(r.title)}</span></button>`).join('') || '<p class="mut">Nada por aquí.</p>'}</div>` : '<p class="mut">Cargando portadas…</p>'}
+  <div class="onbf"><button class="pri wide" data-act="${st1 ? 'onbnext' : 'onbdone'}">${st1 ? (n ? `Siguiente (${n})` : 'Siguiente') : (n || O.liked.size ? 'Terminar' : 'Terminar sin añadir nada')}</button>
+  <button class="ghost sm" data-act="${st1 ? 'onbskip' : 'onbback'}">${st1 ? 'Ahora no' : '‹ Atrás'}</button></div>`, 'onb', true);
+}
+function onbPick(b) {
+  const O = S.onb, k = b.dataset.k; if (!O) return;
+  if (O.step === 1) { const v = O.liked.get(k); if (!v) O.liked.set(k, 8); else if (v === 8) O.liked.set(k, 10); else O.liked.delete(k) }
+  else { if (O.want.has(k)) O.want.delete(k); else O.want.add(k) }
+  const bd = O.step === 1 ? (O.liked.get(k) === 10 ? '❤️' : O.liked.get(k) ? '👍' : '') : (O.want.has(k) ? '🔖' : '');
+  b.querySelector('.ob').textContent = bd; b.classList.toggle('on', !!bd);
+  const n = O.step === 1 ? O.liked.size : O.want.size, nb = $('.onbf .pri'); if (nb && O.step === 1) nb.textContent = n ? `Siguiente (${n})` : 'Siguiente';
+}
+async function onbFinish() {
+  const O = S.onb; if (!O) return; const all = Object.values(O.items || {}).flat(), byK = new Map(all.map(r => [r.k, r]));
+  const btn = $('.onbf .pri'); if (btn) { btn.disabled = true; btn.textContent = 'Guardando…' }
+  let n = 0; const now = Date.now();
+  for (const [k, v] of O.liked) { const r = byK.get(k); if (!r) continue; const it = { ...pick(r), note: '', by: '', status: 'terminado', rating: Math.round(v / 2), nota: v, created: now - n }; if (await addNew(P.mine(), it) === true) { n++; vote(r, v) } }
+  for (const k of O.want) { const r = byK.get(k); if (!r) continue; if (await addNew(P.mine(), { ...pick(r), note: '', by: '', status: 'pendiente', rating: 0, created: now - n }) === true) n++ }
+  try { localStorage.setItem(onbKey(), '1') } catch (e) { }
+  S.onb = null; closeSheet();
+  if (n) { toast(`Listo: ${n} ${n === 1 ? 'título' : 'títulos'} en tu lista`); S.discovered = false; S.sugg = []; setTimeout(() => { location.hash = O.liked.size ? 'descubrir' : 'mi-lista' }, 350) }
+  setTimeout(() => { if (!S.sheet && !isStandalone()) openInstall() }, 1800);
+}
+
+/* ---------- instalar en la pantalla de inicio ---------- */
+const isStandalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const ua = navigator.userAgent, isIOS = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1), isAndroid = /Android/.test(ua);
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); S.installEvt = e; if (!$('#app').hidden) render() });
+window.addEventListener('appinstalled', () => { S.installEvt = null; try { localStorage.setItem('rec.inst', 'ok') } catch (e) { } render(); toast('¡Instalada! Ya la tienes en tu pantalla de inicio') });
+function installBar() {
+  if (isStandalone() || !(S.installEvt || isIOS || isAndroid)) return '';
+  try { const d = localStorage.getItem('rec.inst'); if (d === 'ok' || (d && Date.now() - +d < 14 * 864e5)) return '' } catch (e) { }
+  return `<div class="instbar"><span>📲 Ten Recomendados en tu pantalla de inicio, como una app más.</span><span class="ib"><button class="pri sm" data-act="install">Añadir</button><button class="sm ghost" data-act="instno" aria-label="Ahora no">✕</button></span></div>`;
+}
+async function openInstall() {
+  if (S.installEvt) { const e = S.installEvt; S.installEvt = null; try { e.prompt(); const r = await e.userChoice; if (r?.outcome !== 'accepted') { try { localStorage.setItem('rec.inst', String(Date.now())) } catch (x) { } } } catch (x) { } render(); return }
+  const ios = isIOS, safari = ios && !/CriOS|FxiOS|EdgiOS/.test(ua);
+  openSheet(`<h2 style="padding-right:40px">📲 Añádela a tu pantalla de inicio</h2><p class="mut">Así la abres con un toque, como cualquier app, y no se te olvida.</p>
+  <ol class="steps">${ios ? `${safari ? '' : '<li>Si no estás en <b>Safari</b>, abre esta página en Safari (o en Chrome, que también vale).</li>'}<li>Toca el botón <b>Compartir</b> <span class="ic">⬆︎</span> (abajo en el iPhone, arriba en el iPad).</li><li>Baja y toca <b>«Añadir a pantalla de inicio»</b>.</li><li>Toca <b>«Añadir»</b>. Ya tienes el icono rojo de Recomendados.</li>` : `<li>Toca el menú <b>⋮</b> del navegador (arriba a la derecha).</li><li>Toca <b>«Añadir a pantalla de inicio»</b> o <b>«Instalar aplicación»</b>.</li><li>Confirma con <b>«Añadir»</b> o <b>«Instalar»</b>. Ya tienes el icono rojo de Recomendados.</li>`}</ol>
+  <div class="acts"><button class="pri" data-act="instdone">Hecho</button><button class="ghost" data-act="instlater">Ahora no</button></div>`, 'install');
+}
+const instLater = () => { try { localStorage.setItem('rec.inst', String(Date.now())) } catch (e) { } closeSheet(); render() };
+if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => { }));
 
 /* ---------- foto del director, creador o autor ---------- */
 const PH = {};
@@ -1581,6 +1653,16 @@ const A = {
   send: () => openSend(),
   sgsend: () => sendSaga(),
   person: b => openPerson(b.dataset.v),
+  onbpick: b => onbPick(b),
+  onbtab: b => { S.onb.tab = b.dataset.v; renderOnb(); $('.sh').scrollTop = 0 },
+  onbnext: () => { if (!S.onb.liked.size && !confirm('No has marcado ninguna que te gustara. Así no podré sugerirte cosas a tu gusto. ¿Seguir igualmente?')) return; S.onb.step = 2; renderOnb(); $('.sh').scrollTop = 0 },
+  onbback: () => { S.onb.step = 1; renderOnb(); $('.sh').scrollTop = 0 },
+  onbdone: () => onbFinish(),
+  onbskip: () => { try { localStorage.setItem(onbKey(), '1') } catch (e) { } S.onb = null; closeSheet() },
+  install: () => openInstall(),
+  instno: () => instLater(),
+  instlater: () => instLater(),
+  instdone: () => { try { localStorage.setItem('rec.inst', 'ok') } catch (e) { } closeSheet(); render() },
   actor: b => openPerson(b.dataset.v, +b.dataset.id),
   personadd: b => personAdd(b.dataset.v),
   personopen: b => openItem('mine', b.dataset.v),
@@ -1680,7 +1762,7 @@ function startApp() {
   const C = (...p) => F.collection(db, ...p);
   unsubs.push(
     F.onSnapshot(D('perfiles', S.uid), s => { if (!s.exists()) return; S.perfil = s.data(); syncGroups() }, err),
-    F.onSnapshot(C(...P.mine()), s => { S.mine = list(s); S.loaded = true; render(); S.mineAny = true; autoDiscover(); loadCols(); if (!s.metadata.fromCache) { S.mineOk = true; if (S.fichasOk) refreshStale(); queueStats() } }, err),
+    F.onSnapshot(C(...P.mine()), s => { S.mine = list(s); S.loaded = true; if (!s.metadata.fromCache) setTimeout(maybeOnboard, 1200); render(); S.mineAny = true; autoDiscover(); loadCols(); if (!s.metadata.fromCache) { S.mineOk = true; if (S.fichasOk) refreshStale(); queueStats() } }, err),
     F.onSnapshot(C('fichas'), s => { S.fichas = Object.fromEntries(s.docs.map(d => [d.id, d.data()])); S.fichasAny = true; autoDiscover(); if (!s.metadata.fromCache) { S.fichasOk = true; if (S.mineOk) refreshStale() } render(); refreshDetail() }, err),
     F.onSnapshot(F.query(C('envios'), F.where('to', '==', S.uid)), s => { S.inbox = list(s); render() }, err),
     F.onSnapshot(F.query(C('envios'), F.where('from', '==', S.uid)), s => { S.sent = list(s); render(); queueStats() }, err),
