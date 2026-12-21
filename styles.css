@@ -287,3 +287,4 @@ body.zooming{overflow:hidden}
 .disc .acts{flex-wrap:wrap}
 .edad{display:inline-grid;place-items:center;min-width:22px;height:18px;padding:0 4px;margin-right:6px;border-radius:5px;font-style:normal;font-size:11px;font-weight:800;line-height:1;color:#fff;vertical-align:1px;background:#777}
 .edad.eTP{background:#2e9d4f}.edad.e7{background:#1e7fd6}.edad.e12{background:#e8a800;color:#1b1a2e}.edad.e16{background:#e8620c}.edad.e18{background:#d0202f}
+.gbtns{display:flex;gap:6px;flex-wrap:wrap}

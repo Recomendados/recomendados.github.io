@@ -382,6 +382,18 @@ async function keepSaga(id) {
   const ok = await run(async () => { await saveSaga(sg, x.items || []); await patch('envios', id, { state: 'guardada' }) }, 'Guardada en tus sagas');
   if (ok) { S.mySagas = [...(S.mySagas || []), sg]; indexMySagas(); S.saga = null; await openSaga('s-' + sg.id, 'mine'); render() }
 }
+// Todas las sagas: las compartidas en el grupo (de cualquiera) y las mías
+function openSagaList() {
+  const g = gName(S.g), mineIds = new Set((S.mySagas || []).map(x => x.id));
+  const shared = (S.gSagas || []).slice().sort((a, b) => (b.act || 0) - (a.act || 0));
+  const priv = (S.mySagas || []).filter(x => !(x.comp || []).includes(S.g)).sort((a, b) => (a.nombre || '').localeCompare(b.nombre || ''));
+  const row = (key, nombre, n, sub) => `<button class="gitem" data-act="sagaopenl" data-v="${esc(key)}"><b>📚 ${esc(nombre)}</b><span>${n} ${n === 1 ? 'título' : 'títulos'}${sub ? ' · ' + esc(sub) : ''}</span></button>`;
+  openSheet(`<h2 style="padding-right:40px">Sagas</h2>
+  <h3 class="sth">Compartidas en «${esc(g)}»</h3>
+  ${shared.length ? `<div class="glist">${shared.map(x => row(mineIds.has(x.id) ? 's-' + x.id : 'gs-' + x.id, x.nombre, (x.items || []).length, mineIds.has(x.id) ? 'tuya' : 'de ' + (x.autorAlias || who(x.autor)))).join('')}</div>` : `<p class="mut">Nadie ha compartido todavía una saga en «${esc(g)}». Abre una saga tuya y pulsa «Compartir con «${esc(g)}»».</p>`}
+  <h3 class="sth">Tus sagas${priv.length ? ' (solo las ves tú)' : ''}</h3>
+  ${priv.length ? `<div class="glist">${priv.map(x => row('s-' + x.id, x.nombre, (x.items || []).length, (x.comp || []).length ? 'compartida en otro grupo' : '')).join('')}</div>` : '<p class="mut">Aún no tienes sagas propias. Créalas desde la ficha de una película con «＋ Añadir a una saga», o personaliza una de las automáticas.</p>'}`, 'sagalist');
+}
 function sagaRows() {
   const { key, ctx, order, falta } = S.saga, info = sagaInfo(key), list = ctx === 'fam' ? S.fam : ctx === 'other' ? S.other : S.mine, today = new Date().toISOString().slice(0, 10);
   const find = e => list.find(x => fkey(x) === e.k);
@@ -408,6 +420,7 @@ function renderSaga(fresh) {
     return `<li class="${e.it ? '' : 'off'}${next && e === next ? ' nx' : ''}">${e.poster ? `<img src="${esc(e.poster.startsWith('http') ? e.poster : img(e.poster, 'w92'))}" alt="" loading="lazy" referrerpolicy="no-referrer">` : '<span class="ph"></span>'}<span class="st"><b>${esc(e.title)}</b><span>${esc((e.date || '').slice(0, 4))}${e.kind === 'serie' || e.type === 'tv' ? ' · Serie' : e.kind === 'libro' ? ' · Libro' : ''}${n ? ' · ' + starsTxt(n) : ''}</span>${st}</span>${act}</li>`;
   };
   openSheet(`<h2 style="padding-right:40px">${esc(info.name)}</h2>
+  ${ro || S.saga.edit ? '' : `<div class="seg" role="group" aria-label="Comparar con"><button data-act="sagactx" data-v="mine" aria-pressed="${ctx === 'mine'}">Con mi lista</button><button data-act="sagactx" data-v="fam" aria-pressed="${ctx === 'fam'}">Con la del grupo</button></div>`}
   <p class="mut">${ro ? esc(who(S.otherId)) + ' ha visto ' + seen + ' de ' + all.length : seen + ' de ' + all.length + ' vistas'} · ${inList} en ${where}</p>
   ${ro ? '' : next ? `<p class="snext">Siguiente: <b>${esc(next.title)}</b></p>` : seen && seen === all.filter(released).length ? '<p class="snext">¡Saga al día! 🎉</p>' : ''}
   ${info.orders.length < 2 ? '' : `<div class="seg" role="group" aria-label="Orden">${info.orders.map(([v, t]) => `<button data-act="sagaorder" data-v="${v}" aria-pressed="${order === v}">${t}</button>`).join('')}</div>`}
@@ -604,7 +617,7 @@ function sagaRow(it) {
 }
 function famView() {
   const seg = `<div class="seg" style="margin-bottom:14px"><button data-act="famview" data-v="comun" aria-pressed="${S.famView === 'comun'}">Lista común</button><button data-act="famview" data-v="cada" aria-pressed="${S.famView === 'cada'}">Listas de cada uno</button></div>`;
-  const gbar = `<div class="gbar"><button class="gsel" data-act="groups" aria-label="Cambiar de grupo">👥 <b>${esc(gName(S.g))}</b> ▾</button><button class="sm ghost" data-act="managegroup">Gestionar e invitar</button></div>`;
+  const gbar = `<div class="gbar"><button class="gsel" data-act="groups" aria-label="Cambiar de grupo">👥 <b>${esc(gName(S.g))}</b> ▾</button><span class="gbtns"><button class="sm ghost" data-act="sagalist">📚 Sagas${(S.gSagas || []).length ? ' (' + S.gSagas.length + ')' : ''}</button><button class="sm ghost" data-act="managegroup">Gestionar e invitar</button></span></div>`;
   if (S.famView === 'comun') return gbar + seg + dupBar(S.fam, 'fam') + grid(S.fam, 'fam');
   const pub = Object.entries(S.mem).filter(([id, m]) => id !== S.uid && m?.publico).sort((a, b) => (a[1].alias || '').localeCompare(b[1].alias || ''));
   const mine = S.mem[S.uid]?.publico;
@@ -1232,7 +1245,7 @@ function openMe() {
   openSheet(`<h2 style="padding-right:40px">Tu perfil</h2>
   <form data-form="name"><label>Tu nombre (lo ven tus grupos)<input name="alias" maxlength="40" required value="${esc(S.perfil?.alias || '')}"></label><button class="pri" type="submit">Guardar nombre</button></form>
   <label class="toggle sml"><input type="checkbox" data-act="buscable" ${S.perfil?.buscable === false ? '' : 'checked'}> Que otras personas de la app puedan encontrarme por mi correo para enviarme recomendaciones</label>
-  <div class="acts"><button data-act="groups">Tus grupos</button><button data-act="plats">▶ Mis plataformas</button><button data-act="stats">Estadísticas de «${esc(gName(S.g))}»</button></div>
+  <div class="acts"><button data-act="groups">Tus grupos</button><button data-act="plats">▶ Mis plataformas</button><button data-act="sagalist">📚 Tus sagas</button><button data-act="stats">Estadísticas de «${esc(gName(S.g))}»</button></div>
   <p class="mut small">Has entrado como ${esc(auth.currentUser?.email || '')}</p><button class="ghost sm" data-act="logout">Cerrar sesión</button>`, 'me');
 }
 async function saveName(f) {
@@ -1418,6 +1431,9 @@ const A = {
   seen: async () => { const { id, it } = S.cur, s = it.seenBy || [], nx = s.includes(S.uid) ? s.filter(x => x !== S.uid) : [...s, S.uid]; if (await run(() => patch(FAM(), id, { seenBy: nx }))) openItem('fam', id, true) },
   send: () => openSend(),
   sgsend: () => sendSaga(),
+  sagalist: () => openSagaList(),
+  sagaopenl: b => { S.saga = null; openSaga(b.dataset.v, S.tab === 'familia' ? 'fam' : 'mine') },
+  sagactx: b => { S.saga.ctx = b.dataset.v; renderSaga() },
   together: () => openTogether(),
   plats: () => openPlats(),
   solomias: b => { S.soloMias = b.checked; savePrefs(); render(); if (S.soloMias) markAvail(S.sugg) },
@@ -1549,7 +1565,7 @@ function setGroup(g, quiet) {
   const list = s => s.docs.map(d => ({ id: d.id, ...d.data() }));
   curSubs.push(
     F.onSnapshot(F.collection(db, ...FAM()), s => { if (S.g === g) { S.fam = list(s); render(); loadCols() } }, e => console.warn(e)),
-    F.onSnapshot(F.collection(db, 'grupos', g, 'sagas'), s => { if (S.g === g) { S.gSagas = s.docs.map(d => ({ id: d.id, ...d.data() })); indexMySagas(); render(); if (S.sheet === 'saga' && S.saga?.key.startsWith('gs-') && !S.saga.edit) renderSaga() } }, e => console.warn(e)),
+    F.onSnapshot(F.collection(db, 'grupos', g, 'sagas'), s => { if (S.g === g) { S.gSagas = s.docs.map(d => ({ id: d.id, ...d.data() })); indexMySagas(); render(); if (S.sheet === 'saga' && S.saga?.key.startsWith('gs-') && !S.saga.edit) renderSaga(); if (S.sheet === 'sagalist') openSagaList() } }, e => console.warn(e)),
     F.onSnapshot(F.collection(db, 'grupos', g, 'votos'), s => { if (S.g === g) { S.gv = Object.fromEntries(s.docs.map(d => [d.id, d.data()])); render(); refreshDetail() } }, e => console.warn(e))
   );
   if (!quiet || S.perfil?.actual !== g) F.setDoc(D('perfiles', S.uid), { actual: g }, { merge: true }).catch(() => { });
