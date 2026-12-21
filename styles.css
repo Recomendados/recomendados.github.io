@@ -40,7 +40,7 @@ nav.tabs{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px 
 main{max-width:1240px;margin:0 auto;padding:14px 16px 110px}
 #bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:16px}
 .chips{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;flex:1 1 100%}
-.chips button{flex:none;border-radius:var(--r);min-height:40px;font-size:14px}
+.chips button{flex:none;border-radius:var(--r);min-height:40px;font-size:14px;padding:0 12px}
 .chips button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 #bar select,#bar input{font:inherit;font-size:16px;min-height:40px;border-radius:var(--r);border:1px solid var(--line);background:var(--card);color:var(--ink);padding:0 12px}
 #bar input{flex:1 1 160px}
@@ -288,3 +288,6 @@ body.zooming{overflow:hidden}
 .edad{display:inline-grid;place-items:center;min-width:22px;height:18px;padding:0 4px;margin-right:6px;border-radius:5px;font-style:normal;font-size:11px;font-weight:800;line-height:1;color:#fff;vertical-align:1px;background:#777}
 .edad.eTP{background:#2e9d4f}.edad.e7{background:#1e7fd6}.edad.e12{background:#e8a800;color:#1b1a2e}.edad.e16{background:#e8620c}.edad.e18{background:#d0202f}
 .gbtns{display:flex;gap:6px;flex-wrap:wrap}
+.plink{all:unset;cursor:pointer;color:inherit;text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:3px;text-decoration-thickness:2px}
+.plink:hover,.plink:focus-visible{text-decoration-color:var(--red)}
+.plink:focus-visible{outline:3px solid var(--acc);outline-offset:2px;border-radius:4px}

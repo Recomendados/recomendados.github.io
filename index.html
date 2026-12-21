@@ -12,7 +12,7 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=DM+Sans:opsz,wght@9..40,400;9..40,600;9..40,700&display=swap">
-<link rel="stylesheet" href="styles.css?v=20261221o">
+<link rel="stylesheet" href="styles.css?v=20261221p">
 </head>
 <body>
 <header>
@@ -47,6 +47,7 @@
       <button data-act="kind" data-v="libro">Libros</button>
       <button data-act="kind" data-v="serie">Series</button>
       <button data-act="kind" data-v="peli">Películas</button>
+      <button data-act="kind" data-v="saga">Sagas</button>
     </div>
     <select id="status" aria-label="Estado">
       <option value="todos">Todos</option>
@@ -63,7 +64,7 @@
       <option value="anioasc">Año (más antiguo)</option>
     </select>
     <input id="q" type="search" placeholder="Buscar" aria-label="Buscar">
-    <button id="agr" class="sm ghost" data-act="agrupar" aria-pressed="true" title="Agrupar sagas">📚 Sagas</button>
+    <button id="agr" class="sm ghost" data-act="agrupar" aria-pressed="true" title="Agrupar sagas">📚 Agrupar</button>
   </div>
   <div id="view"><p class="mut">Cargando…</p></div>
   <p class="attr">Carteles, fichas y sugerencias de películas y series: TMDB. Este producto usa la API de TMDB pero no está avalado ni certificado por TMDB. Plataformas de streaming: JustWatch. Notas de IMDb vía OMDb. Libros: Google Books y Open Library.</p>
@@ -79,6 +80,6 @@
 </div>
 <div id="zoom" data-act="unzoom" role="dialog" aria-modal="true" aria-label="Portada a pantalla completa" hidden><img alt="" referrerpolicy="no-referrer"><button class="zx" data-act="unzoom" aria-label="Cerrar">×</button></div>
 <div id="toast" role="status" aria-live="polite"></div>
-<script type="module" src="app.js?v=20261221o"></script>
+<script type="module" src="app.js?v=20261221p"></script>
 </body>
 </html>
