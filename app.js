@@ -248,7 +248,8 @@ function card(it, ctx) {
   const k = K[it.kind] || K.peli, done = ctx === 'fam' ? (it.seenBy || []).includes(S.uid) : it.status === 'terminado';
   const tag = ctx === 'mine' && it.status === 'empezado' ? `<em class="tag">${k.s[1]}</em>` : done && ctx !== 'sugg' ? `<em class="tag ok">${ctx === 'fam' ? (it.kind === 'libro' ? 'Leído por ti' : 'Visto por ti') : k.s[2]}</em>` : '';
   const by = ctx === 'sugg' ? (it.showWhy ? it.why : '') : it.by ? `Recomendado por ${it.by}` : (ctx === 'fam' && it.addedBy ? `Añadido por ${who(it.addedBy)}` : '');
-  return `<button class="card" data-act="open" data-ctx="${ctx}" data-id="${esc(it.id)}">${coverHTML(it)}${tag}<span class="t">${esc(it.title)}</span><span class="m">${edadHTML(it)}${esc(meta(it))}</span>${by ? `<span class="by">${esc(by)}</span>` : ''}${rtLine(it)}</button>`;
+  const nc = ctx === 'fam' ? comsOf(it.id).length : 0, nn = nc ? comsNew(it.id) : 0;
+  return `<button class="card" data-act="open" data-ctx="${ctx}" data-id="${esc(it.id)}">${coverHTML(it)}${tag}<span class="t">${esc(it.title)}</span><span class="m">${edadHTML(it)}${esc(meta(it))}</span>${by ? `<span class="by">${esc(by)}</span>` : ''}${rtLine(it)}${nc ? `<span class="cm${nn ? ' cnew' : ''}">💬 ${nc}${nn ? ` · ${nn} ${nn === 1 ? 'nuevo' : 'nuevos'}` : ''}</span>` : ''}</button>`;
 }
 const stack = `<div class="stack" aria-hidden="true">${coverHTML({ title: 'Un libro', kind: 'libro' })}${coverHTML({ title: 'Esa serie', kind: 'serie' })}${coverHTML({ title: 'La peli', kind: 'peli' })}</div>`;
 function empty(ctx, total) {
@@ -856,7 +857,7 @@ function openItem(ctx, id, keep) {
   if (ctx === 'other') c = `<div class="acts"><button class="pri" data-act="othermine">Guardar en mi lista</button><button data-act="otherfam">Añadir al grupo</button></div>`;
   if (ctx === 'sugg') c = `<div class="acts"><button class="pri" data-act="savesugg">Guardar en mi lista</button><button data-act="suggfam">Añadir al grupo</button><button data-act="sgseen" data-id="${esc(id)}">✓ ${lib ? 'Ya lo leí' : 'Ya la vi'}</button><button class="ghost" data-act="sgno" data-id="${esc(id)}">✕ Descartar</button></div>`;
   openSheet(`<div class="det">${posterOf(it) ? `<button class="cvbtn" data-act="zoom" aria-label="Ver la portada a pantalla completa">${coverHTML(it)}</button>` : coverHTML(it)}<div><span class="kind">${edadHTML(it)}${k.n}${(it.year || f?.year) ? ' · ' + esc(it.year || f.year) : ''}</span>${it.kind !== 'libro' && edadOf(it) != null ? `<span class="mut small">${edadOf(it) ? esc(EDAD_T[edadOf(it)] || '') : 'Sin calificación por edades en España'}</span>` : ''}<h2>${esc(it.title)}</h2>${(it.creator || f?.creator) ? `<p class="m">${creatorLinks(it, String(it.creator || f.creator))}</p>` : ''}${line ? `<p class="by">${esc(line)}</p>` : ''}</div></div><div class="dlinks">${sagaLinkOrAdd(it, ctx)}<button class="dlink" data-act="similar">${DI.sim}<span>Similares</span></button></div>
-   ${it.note ? `<p class="note">${esc(it.note)}</p>` : ''}${top ? `<div class="mine">${top}</div>` : ''}${infoHTML(it)}${castHTML(it)}${c}
+   ${it.note ? `<p class="note">${esc(it.note)}</p>` : ''}${top ? `<div class="mine">${top}</div>` : ''}${infoHTML(it)}${ctx === 'fam' ? commentsHTML(it) : ''}${castHTML(it)}${c}
    <p class="mut small">Ver en: ${links(it).map(([n, u]) => `<a href="${esc(safeUrl(u))}" target="_blank" rel="noopener">${esc(n)}</a>`).join(' · ')}</p>`, 'item', keep);
   if (!keep) enrich(it, false);
 }
@@ -1265,6 +1266,36 @@ async function onbFinish() {
   S.onb = null; closeSheet();
   if (n) { toast(`Listo: ${n} ${n === 1 ? 'título' : 'títulos'} en tu lista`); S.discovered = false; S.sugg = []; setTimeout(() => { location.hash = O.liked.size ? 'descubrir' : 'mi-lista' }, 350) }
   setTimeout(() => { if (!S.sheet && !isStandalone()) openInstall() }, 1800);
+}
+
+/* ---------- comentarios en la lista del grupo ---------- */
+const comsOf = id => (S.coms || []).filter(c => c.item === id);
+const comSeenKey = id => 'rec.cs.' + S.g + '.' + id;
+const comsNew = id => { let seen = 0; try { seen = +localStorage.getItem(comSeenKey(id)) || 0 } catch (e) { } return comsOf(id).filter(c => c.uid !== S.uid && (c.creado || 0) > seen).length };
+const comsMarkSeen = id => { const l = comsOf(id); if (!l.length) return; try { localStorage.setItem(comSeenKey(id), String(Math.max(...l.map(c => c.creado || 0)))) } catch (e) { } };
+function comsListHTML(it) {
+  const l = comsOf(it.id);
+  if (!l.length) return '<p class="mut small">Todavía no hay comentarios. ¿Qué os ha parecido?</p>';
+  return l.map(c => `<div class="com${c.uid === S.uid ? ' mio' : ''}"><div class="ch"><b>${esc(c.uid === S.uid ? 'Tú' : c.alias || who(c.uid))}</b><em>${esc(ago(c.creado))}${c.editado ? ' · editado' : ''}</em>${c.uid === S.uid || S.groups[S.g]?.doc?.admin === S.uid ? `<button class="cdel" data-act="comdel" data-id="${esc(c.id)}" aria-label="Borrar comentario">Borrar</button>` : ''}</div><p>${esc(c.texto)}</p></div>`).join('');
+}
+function commentsHTML(it) {
+  if (!S.g || !it?.id || S.comsOff) return '';
+  setTimeout(() => comsMarkSeen(it.id), 0);
+  const n = comsOf(it.id).length;
+  return `<section class="coms" aria-label="Comentarios del grupo"><h4>💬 Comentarios del grupo <span id="comn">${n ? '(' + n + ')' : ''}</span></h4><div id="coml">${comsListHTML(it)}</div>
+  <form class="comf" data-form="comment"><label class="sr" for="comt">Escribe un comentario</label><textarea id="comt" name="t" rows="2" maxlength="1000" placeholder="Escribe tu opinión para el grupo…">${esc(S.comDraft?.[it.id] || '')}</textarea><button class="pri sm" type="submit">Enviar</button></form></section>`;
+}
+// Cuando llega un comentario solo se repinta la lista, para no perder lo que estás escribiendo
+function refreshComments() {
+  const it = S.cur?.it, l = $('#coml'); if (!l || S.cur?.ctx !== 'fam' || !it) return;
+  l.innerHTML = comsListHTML(it); const n = comsOf(it.id).length; $('#comn').textContent = n ? '(' + n + ')' : ''; comsMarkSeen(it.id);
+}
+document.addEventListener('input', e => { if (e.target?.id === 'comt' && S.cur?.it) { S.comDraft = S.comDraft || {}; S.comDraft[S.cur.it.id] = e.target.value } });
+async function sendComment(f) {
+  const it = S.cur?.it, t = String(new FormData(f).get('t') || '').trim(); if (!it || !t || !S.g) return;
+  const btn = f.querySelector('[type=submit]'); btn.disabled = true;
+  const ok = await run(() => put(['grupos', S.g, 'comentarios'], nid(), { uid: S.uid, alias: String(S.perfil?.alias || 'Alguien').slice(0, 40), item: it.id, texto: t.slice(0, 1000), creado: Date.now() }), 'Comentario enviado');
+  btn.disabled = false; if (ok) { f.reset(); if (S.comDraft) delete S.comDraft[it.id] }
 }
 
 /* ---------- cinta de novedades ---------- */
@@ -1931,6 +1962,7 @@ const A = {
   onbskip: () => { try { const v = localStorage.getItem(onbKey()); if (v !== 'done' && S.onb?.auto) localStorage.setItem(onbKey(), String((+v || 0) + 1)) } catch (e) { } S.onb = null; closeSheet() },
   install: () => openInstall(),
   newsopen: () => openNews(),
+  comdel: async b => { if (!confirm('¿Borrar este comentario?')) return; await run(() => del(['grupos', S.g, 'comentarios'], b.dataset.id), 'Comentario borrado') },
   newsclose: () => { newsDone(); render() },
   newsdone: () => { newsDone(); closeSheet(); render() },
   instno: () => instLater(),
@@ -2005,7 +2037,7 @@ const A = {
   }
 };
 document.addEventListener('click', e => { if (e.target.id === 'sheet') { requestClose(); return } const b = e.target.closest('[data-act]'); if (b && A[b.dataset.act]) { if (b.tagName !== 'INPUT') e.preventDefault(); A[b.dataset.act](b) } });
-document.addEventListener('submit', e => { const f = e.target.closest('form[data-form]'); if (!f) return; e.preventDefault(); ({ item: saveItem, send: sendItem, name: saveName, welcome: x => welcome(x, e.submitter?.value), sgname: renameSaga, newsaga: newSaga, finduser: findUser, together, plats: savePlats, newgroup: newGroup, joincode: joinCodeForm, renamegroup: renameGroup, email: emailAuth, import: analyzeImport, doimport: doImport })[f.dataset.form]?.(f) });
+document.addEventListener('submit', e => { const f = e.target.closest('form[data-form]'); if (!f) return; e.preventDefault(); ({ item: saveItem, send: sendItem, name: saveName, welcome: x => welcome(x, e.submitter?.value), sgname: renameSaga, newsaga: newSaga, finduser: findUser, together, plats: savePlats, comment: sendComment, newgroup: newGroup, joincode: joinCodeForm, renamegroup: renameGroup, email: emailAuth, import: analyzeImport, doimport: doImport })[f.dataset.form]?.(f) });
 document.addEventListener('change', e => {
   const t = e.target;
   if (t.id === 'status') { S.status = t.value; savePrefs(); render() }
@@ -2073,12 +2105,13 @@ function syncGroups() {
 }
 function setGroup(g, quiet) {
   curSubs.forEach(u => u()); curSubs = [];
-  S.g = g || null; S.fam = []; S.gv = {}; S.gSagas = []; indexMySagas(); S.mem = S.groups[g]?.mem || {}; S.otherUnsub?.(); S.otherUnsub = null; S.otherId = null; S.other = [];
+  S.g = g || null; S.fam = []; S.gv = {}; S.gSagas = []; S.coms = []; indexMySagas(); S.mem = S.groups[g]?.mem || {}; S.otherUnsub?.(); S.otherUnsub = null; S.otherId = null; S.other = [];
   S.discovered = false; S.sugg = [];
   if (!g) { render(); return }
   const list = s => s.docs.map(d => ({ id: d.id, ...d.data() }));
   curSubs.push(
     F.onSnapshot(F.collection(db, ...FAM()), s => { if (S.g === g) { S.fam = list(s); render(); loadCols(); setTimeout(loadBookSeries, 2500) } }, e => console.warn(e)),
+    F.onSnapshot(F.collection(db, 'grupos', g, 'comentarios'), s => { if (S.g === g) { S.comsOff = false; S.coms = s.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => (a.creado || 0) - (b.creado || 0)); render(); refreshComments() } }, e => { console.warn(e); S.comsOff = true }),
     F.onSnapshot(F.collection(db, 'grupos', g, 'sagas'), s => { if (S.g === g) { S.gSagas = s.docs.map(d => ({ id: d.id, ...d.data() })); indexMySagas(); render(); if (S.sheet === 'saga' && S.saga?.key.startsWith('gs-') && !S.saga.edit) renderSaga(); if (S.sheet === 'sagalist') openSagaList() } }, e => console.warn(e)),
     F.onSnapshot(F.collection(db, 'grupos', g, 'votos'), s => { if (S.g === g) { S.gv = Object.fromEntries(s.docs.map(d => [d.id, d.data()])); render(); refreshDetail() } }, e => console.warn(e))
   );

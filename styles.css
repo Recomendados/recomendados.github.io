@@ -367,3 +367,15 @@ button:disabled{opacity:.55;cursor:default}
 .nlist li span{font-weight:600}.nlist li em{font-style:normal;font-size:12px;color:var(--mut)}
 .nlist li.nnew{background:var(--card)}
 #newsw .news{margin:10px 0 0}
+/* Comentarios del grupo */
+.coms{margin:16px 0}.coms h4{margin:0 0 8px}
+.com{background:var(--card);border-radius:var(--r);padding:10px 12px;margin:0 0 8px}
+.com.mio{background:color-mix(in srgb,var(--card) 80%,var(--acc))}
+.com .ch{display:flex;align-items:baseline;gap:8px}.com .ch em{font-style:normal;font-size:12px;color:var(--mut)}
+.com p{margin:4px 0 0;white-space:pre-wrap;overflow-wrap:anywhere}
+.cdel{all:unset;margin-left:auto;font-size:12px;color:var(--mut);cursor:pointer;padding:6px 4px;min-height:24px}
+.cdel:focus-visible{outline:2px solid var(--acc)}
+.comf{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:end}
+.comf textarea{font:inherit;font-size:16px;border:1px solid var(--line);border-radius:var(--r);padding:10px 12px;background:var(--bg);color:var(--ink);resize:vertical;min-height:48px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.card .cm{font-size:12px;font-weight:700;color:var(--mut)}.card .cm.cnew{color:var(--red)}

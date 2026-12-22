@@ -192,6 +192,23 @@ await yes('se guarda la edad de una ficha', setDoc(doc(db('miguel'), 'fichas', '
 await yes('se completa la edad de una ficha que ya existía', setDoc(doc(db('ana'), 'fichas', 'tmdb-movie-77'), { edad: '16' }, { merge: true }));
 await no('la edad no puede ser un texto largo', setDoc(doc(db('miguel'), 'fichas', 'tmdb-movie-77'), { edad: 'no recomendada' }, { merge: true }));
 
+console.log('Comentarios en el grupo');
+const com = { uid: 'miguel', alias: 'Miguel', item: 'it1', texto: '¡Me encantó!', creado: 1 };
+await yes('miguel comenta en «Cine»', setDoc(doc(db('miguel'), 'grupos', 'g-cine', 'comentarios', 'c1'), com));
+await yes('ana lee los comentarios', getDocs(collection(db('ana'), 'grupos', 'g-cine', 'comentarios')));
+await no('quien no es del grupo no los lee', getDocs(collection(db('pepe'), 'grupos', 'g-cine', 'comentarios')));
+await no('quien no es del grupo no comenta', setDoc(doc(db('pepe'), 'grupos', 'g-cine', 'comentarios', 'c2'), { ...com, uid: 'pepe' }));
+await no('nadie comenta en nombre de otro', setDoc(doc(db('ana'), 'grupos', 'g-cine', 'comentarios', 'c3'), com));
+await no('un comentario vacío no vale', setDoc(doc(db('miguel'), 'grupos', 'g-cine', 'comentarios', 'c4'), { ...com, texto: '' }));
+await no('ni uno larguísimo', setDoc(doc(db('miguel'), 'grupos', 'g-cine', 'comentarios', 'c5'), { ...com, texto: 'x'.repeat(1001) }));
+await no('ana no edita el de miguel', updateDoc(doc(db('ana'), 'grupos', 'g-cine', 'comentarios', 'c1'), { texto: 'otro' }));
+await yes('miguel edita el suyo', updateDoc(doc(db('miguel'), 'grupos', 'g-cine', 'comentarios', 'c1'), { texto: 'Me encantó, de verdad', editado: 2 }));
+await no('ni cambiando de autor', updateDoc(doc(db('miguel'), 'grupos', 'g-cine', 'comentarios', 'c1'), { uid: 'ana' }));
+await yes('ana comenta también', setDoc(doc(db('ana'), 'grupos', 'g-cine', 'comentarios', 'c6'), { ...com, uid: 'ana', alias: 'Ana' }));
+await no('miguel no borra el de ana', deleteDoc(doc(db('miguel'), 'grupos', 'g-cine', 'comentarios', 'c6')));
+await yes('ana (admin) borra el de miguel', deleteDoc(doc(db('ana'), 'grupos', 'g-cine', 'comentarios', 'c1')));
+await yes('ana borra el suyo', deleteDoc(doc(db('ana'), 'grupos', 'g-cine', 'comentarios', 'c6')));
+
 console.log('Datos personales');
 await yes('cualquier usuario guarda en su propia lista', setDoc(doc(db('nuevo'), 'usuarios', 'nuevo', 'items', 'n1'), item));
 await yes('cualquier usuario descarta sugerencias', setDoc(doc(db('nuevo'), 'usuarios', 'nuevo', 'ocultas', 'tmdb-movie-1'), { title: 'X', kind: 'peli', motivo: 'descartada', at: 1 }));

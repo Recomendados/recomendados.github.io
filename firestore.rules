@@ -140,6 +140,21 @@ service cloud.firestore {
           || get(/databases/$(database)/documents/grupos/$(g)).data.admin == me());
       }
 
+      // Comentarios sobre los títulos de la lista del grupo: los lee el grupo; cada uno escribe, edita y borra los suyos
+      // (quien administra el grupo también puede borrarlos).
+      match /comentarios/{c} {
+        allow read: if inGroup(g);
+        allow create: if inGroup(g) && c.size() <= 60 && d().uid == me()
+          && d().keys().hasOnly(['uid', 'alias', 'item', 'texto', 'creado'])
+          && str(d().item, 1, 120) && str(d().texto, 1, 1000) && str(d().alias, 1, 40)
+          && d().creado is number;
+        allow update: if inGroup(g) && resource.data.uid == me()
+          && d().diff(resource.data).affectedKeys().hasOnly(['texto', 'editado'])
+          && str(d().texto, 1, 1000) && optNum(d(), 'editado', 0, 9999999999999);
+        allow delete: if signedIn() && (resource.data.uid == me()
+          || get(/databases/$(database)/documents/grupos/$(g)).data.admin == me());
+      }
+
       // Estadísticas de cada miembro en este grupo
       match /estad/{uid} {
         allow read: if inGroup(g);
