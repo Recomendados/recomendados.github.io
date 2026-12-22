@@ -350,3 +350,5 @@ button:disabled{opacity:.55;cursor:default}
 /* En móviles estrechos las cuatro pestañas caben sin desplazarse */
 @media(max-width:430px){.tabs a{padding:14px 6px 12px;font-size:14px;letter-spacing:-.1px}}
 @media(max-width:370px){.tabs a{padding:14px 4px 12px;font-size:13px}}
+.btnlink{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border-radius:var(--r);border:1px solid var(--line);background:var(--card);color:var(--ink);text-decoration:none;font-weight:600;font-size:15px}
+.fb{text-align:center;margin:24px 0 4px}.fb a{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border-radius:var(--r);background:var(--card);color:var(--ink);font-weight:700;font-size:14px;text-decoration:none}
