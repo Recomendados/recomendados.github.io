@@ -262,14 +262,11 @@ body.zooming{overflow:hidden}
 .slist .st em.ok{color:#1d8a4e}
 .snext{margin:6px 0 10px;font-size:15px}
 .toggle.sml{display:flex;align-items:center;gap:8px;margin:10px 0 4px;font-size:15px}
-.sagalink{all:unset;box-sizing:border-box;cursor:pointer;display:inline-flex;align-items:center;min-height:40px;margin-top:8px;font-size:14px;font-weight:700;color:var(--red);padding:8px 12px;border-radius:var(--r);background:var(--card)}
-.sagalink:focus-visible{outline:3px solid var(--acc)}
 .hg{all:unset;cursor:pointer;color:var(--acc);display:inline-block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:bottom}
 .hg::after{content:' ▾';font-size:.45em;vertical-align:middle}
 .hg:focus-visible{outline:3px solid var(--acc);outline-offset:2px;border-radius:6px}
 .hg[hidden]{display:none}
 #orden{flex:1 1 140px}
-.ghostl{background:none;color:var(--mut);border:1px dashed var(--line)}
 .eda{display:flex;gap:4px}
 .eda button{min-width:36px;padding:0 8px}
 .sgname{display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap}
@@ -342,6 +339,11 @@ button:disabled{opacity:.55;cursor:default}
 :root[data-theme=dark] .sico{background:#fff;border-radius:50%;padding:2px;box-sizing:border-box}
 @media(prefers-color-scheme:dark){:root:not([data-theme=light]) .sico{background:#fff;border-radius:50%;padding:2px;box-sizing:border-box}}
 .lsplit .listen[open]{flex-basis:100%}
-.simbtn{margin-right:6px}
 .swhy{display:block;font-style:normal;font-size:12px;color:var(--ok);line-height:1.3;margin-top:2px}
-.dcov .sagalink{width:100%;justify-content:center;text-align:center;padding:8px;font-size:13px;line-height:1.3;overflow-wrap:anywhere}
+.dlinks{display:flex;gap:8px}
+.dlink{all:unset;flex:1 1 0;box-sizing:border-box;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px;min-width:0;min-height:44px;padding:0 12px;border-radius:var(--r);background:var(--card);color:var(--ink);font-size:14px;font-weight:700}
+.dlink svg{width:18px;height:18px;flex:none;color:var(--red)}
+.dlink span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dlink em{flex:none;font-style:normal;font-size:12px;color:var(--mut)}
+.dlink.sg{flex-grow:1.8}
+.dlink:focus-visible{outline:3px solid var(--acc)}

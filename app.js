@@ -402,14 +402,17 @@ function sagaCard(key, items, ctx) {
   const pct = Math.round(100 * seen / (total || items.length || 1));
   return `<button class="card sagac" data-act="saga" data-ctx="${ctx}" data-v="${esc(key)}"><span class="sstack">${coverHTML(first)}<b class="sn">${items.length || total}</b></span><span class="t">${esc(info.name)}</span><span class="m">${items.length}${total ? ' de ' + total : ''} en la lista · ${seen} ${key.startsWith('b-') ? (seen === 1 ? 'leído' : 'leídos') : seen === 1 ? 'vista' : 'vistas'}</span><span class="pbar" aria-hidden="true"><i style="width:${pct}%"></i></span></button>`;
 }
+// Iconos de los accesos de la ficha (mismo trazo para todos)
+const dico = d => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+const DI = { add: dico('<path d="M12 5v14M5 12h14"/>'), saga: dico('<path d="M12 3 3 8l9 5 9-5-9-5ZM3 12.5l9 5 9-5M3 17l9 5 9-5"/>'), sim: dico('<path d="M11 4l1.9 5.1L18 11l-5.1 1.9L11 18l-1.9-5.1L4 11l5.1-1.9L11 4ZM19 16v5M16.5 18.5h5"/>') };
 function sagaLink(it, ctx) {
   const key = sagaKeyOf(it); if (!key) return '';
   const info = sagaInfo(key), n = info.entries?.length;
-  return `<button class="sagalink" data-act="saga" data-ctx="${ctx === 'fam' || ctx === 'other' ? ctx : 'mine'}" data-v="${esc(key)}">📚 Saga: ${esc(info.name)}${n ? ` · ${n} entregas` : ''} ›</button>`;
+  return `<button class="dlink sg" data-act="saga" data-ctx="${ctx === 'fam' || ctx === 'other' ? ctx : 'mine'}" data-v="${esc(key)}" aria-label="Saga: ${esc(info.name)}${n ? `, ${n} entregas` : ''}">${DI.saga}<span>${esc(info.name)}</span>${n ? `<em>${n}</em>` : ''}</button>`;
 }
 function sagaLinkOrAdd(it, ctx) {
   const l = sagaLink(it, ctx); if (l) return l;
-  return ctx === 'mine' || ctx === 'fam' ? `<button class="sagalink ghostl" data-act="tosaga">＋ Añadir a una saga</button>` : '';
+  return ctx === 'mine' || ctx === 'fam' ? `<button class="dlink" data-act="tosaga">${DI.add}<span>Añadir a saga</span></button>` : '';
 }
 async function openSaga(key, ctx) {
   if (ctx !== 'fam' && ctx !== 'other') ctx = 'mine';
@@ -847,7 +850,7 @@ function openItem(ctx, id, keep) {
   if (ctx === 'prev') { const mineIt = inMyLists(it); c = `<div class="acts">${mineIt ? `<button class="pri" data-act="personopen" data-v="${esc(mineIt.id)}">Ya está en tu lista: abrir</button>` : '<button class="pri" data-act="prevmine">＋ Mi lista</button>'}<button data-act="prevfam">Añadir al grupo</button></div>${it._back ? `<div class="acts"><button class="sm ghost" data-act="prevback">‹ Volver a ${it._back.sim ? 'los similares' : esc(it._back.name)}</button></div>` : ''}` }
   if (ctx === 'other') c = `<div class="acts"><button class="pri" data-act="othermine">Guardar en mi lista</button><button data-act="otherfam">Añadir al grupo</button></div>`;
   if (ctx === 'sugg') c = `<div class="acts"><button class="pri" data-act="savesugg">Guardar en mi lista</button><button data-act="suggfam">Añadir al grupo</button><button data-act="sgseen" data-id="${esc(id)}">✓ ${lib ? 'Ya lo leí' : 'Ya la vi'}</button><button class="ghost" data-act="sgno" data-id="${esc(id)}">✕ Descartar</button></div>`;
-  openSheet(`<div class="det"><div class="dcov">${posterOf(it) ? `<button class="cvbtn" data-act="zoom" aria-label="Ver la portada a pantalla completa">${coverHTML(it)}</button>` : coverHTML(it)}${sagaLinkOrAdd(it, ctx)}</div><div><span class="kind">${edadHTML(it)}${k.n}${(it.year || f?.year) ? ' · ' + esc(it.year || f.year) : ''}</span>${it.kind !== 'libro' && edadOf(it) != null ? `<span class="mut small">${edadOf(it) ? esc(EDAD_T[edadOf(it)] || '') : 'Sin calificación por edades en España'}</span>` : ''}<h2>${esc(it.title)}</h2>${(it.creator || f?.creator) ? `<p class="m">${creatorLinks(it, String(it.creator || f.creator))}</p>` : ''}${line ? `<p class="by">${esc(line)}</p>` : ''}<button class="sagalink simbtn" data-act="similar">✨ Similares</button></div></div>
+  openSheet(`<div class="det">${posterOf(it) ? `<button class="cvbtn" data-act="zoom" aria-label="Ver la portada a pantalla completa">${coverHTML(it)}</button>` : coverHTML(it)}<div><span class="kind">${edadHTML(it)}${k.n}${(it.year || f?.year) ? ' · ' + esc(it.year || f.year) : ''}</span>${it.kind !== 'libro' && edadOf(it) != null ? `<span class="mut small">${edadOf(it) ? esc(EDAD_T[edadOf(it)] || '') : 'Sin calificación por edades en España'}</span>` : ''}<h2>${esc(it.title)}</h2>${(it.creator || f?.creator) ? `<p class="m">${creatorLinks(it, String(it.creator || f.creator))}</p>` : ''}${line ? `<p class="by">${esc(line)}</p>` : ''}</div></div><div class="dlinks">${sagaLinkOrAdd(it, ctx)}<button class="dlink" data-act="similar">${DI.sim}<span>Similares</span></button></div>
    ${it.note ? `<p class="note">${esc(it.note)}</p>` : ''}${top ? `<div class="mine">${top}</div>` : ''}${infoHTML(it)}${castHTML(it)}${c}
    <p class="mut small">Ver en: ${links(it).map(([n, u]) => `<a href="${esc(safeUrl(u))}" target="_blank" rel="noopener">${esc(n)}</a>`).join(' · ')}</p>`, 'item', keep);
   if (!keep) enrich(it, false);
