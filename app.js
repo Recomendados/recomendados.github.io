@@ -292,23 +292,31 @@ const sq = t => String(t).replace(/["\\]/g, ' ').slice(0, 150);
 async function bookSeriesOf(it) {
   const f = fichaOf(it), title = String(it.title || '').split(/[:(]/)[0].trim(), last = norm(it.creator || f?.creator || '').split(' ').filter(Boolean).pop() || '';
   for (const lang of ['es', 'en']) {
-    const rows = await sparql(`SELECT ?work ?series ?seriesLabel ?ord ?al WHERE { SERVICE wikibase:mwapi { bd:serviceParam wikibase:endpoint "www.wikidata.org"; wikibase:api "EntitySearch"; mwapi:search "${sq(title)}"; mwapi:language "${lang}". ?work wikibase:apiOutputItem mwapi:item. } ?work p:P179 ?st. ?st ps:P179 ?series. OPTIONAL { ?st pq:P1545 ?ord } OPTIONAL { ?work wdt:P50 ?a. ?a rdfs:label ?al. FILTER(LANG(?al) = "en") } SERVICE wikibase:label { bd:serviceParam wikibase:language "es,en". } } LIMIT 30`);
-    const ok = rows.find(r => r.al && (!last || norm(r.al.value).includes(last))) || (!last && rows.find(r => r.al));
-    if (ok) return { s: qid(ok.series.value), n: ok.seriesLabel?.value || '', w: qid(ok.work.value), o: ok.ord ? parseFloat(ok.ord.value) : null, at: Date.now() };
+    const rows = await sparql(`SELECT ?work ?workLabel ?series ?seriesLabel ?ord ?al WHERE { SERVICE wikibase:mwapi { bd:serviceParam wikibase:endpoint "www.wikidata.org"; wikibase:api "EntitySearch"; mwapi:search "${sq(title)}"; mwapi:language "${lang}". ?work wikibase:apiOutputItem mwapi:item. } ?work p:P179 ?st. ?st ps:P179 ?series. OPTIONAL { ?st pq:P1545 ?ord } OPTIONAL { ?work wdt:P50 ?a. ?a rdfs:label ?al. FILTER(LANG(?al) IN ("en", "mul", "es")) } SERVICE wikibase:label { bd:serviceParam wikibase:language "es,mul,en". } } LIMIT 40`);
+    const good = rows.filter(r => r.al && (!last || norm(r.al.value).includes(last)));
+    // Mejor la obra cuyo título coincide; si no, la primera del mismo autor
+    const ok = good.find(r => core(r.workLabel?.value || '') === core(title)) || good[0] || (!last && rows.find(r => r.al));
+    if (ok) return { s: qid(ok.series.value), n: /^Q\d+$/.test(ok.seriesLabel?.value || '') ? '' : ok.seriesLabel?.value || '', w: qid(ok.work.value), o: ok.ord ? parseFloat(ok.ord.value) : null, at: Date.now() };
   }
   return { s: null, at: Date.now() };
 }
 async function bookSeriesMembers(q) {
-  const rows = await sparql(`SELECT ?m ?mLabel ?ord ?date ?auLabel WHERE { ?m p:P179 ?st. ?st ps:P179 wd:${q}. OPTIONAL { ?st pq:P1545 ?ord } ?m wdt:P50 ?au. OPTIONAL { ?m wdt:P577 ?date } SERVICE wikibase:label { bd:serviceParam wikibase:language "es,en". } } LIMIT 300`);
-  const m = new Map();
+  const rows = await sparql(`SELECT ?m ?mLabel ?ord ?date ?auLabel ?sLabel WHERE { BIND(wd:${q} AS ?s) ?m p:P179 ?st. ?st ps:P179 wd:${q}. OPTIONAL { ?st pq:P1545 ?ord } ?m wdt:P50 ?au. OPTIONAL { ?m wdt:P577 ?date } SERVICE wikibase:label { bd:serviceParam wikibase:language "es,mul,en". } } LIMIT 400`);
+  const m = new Map(); let name = '';
   for (const r of rows) {
-    const id = qid(r.m.value), t = r.mLabel?.value || ''; if (!t || /^Q\d+$/.test(t)) continue;
-    const e = m.get(id) || { wd: id, k: 'wd-' + id, kind: 'libro', title: t, creator: r.auLabel?.value || '', ord: r.ord ? parseFloat(r.ord.value) : null, date: '' };
+    if (!name && r.sLabel?.value && !/^Q\d+$/.test(r.sLabel.value)) name = r.sLabel.value;
+    const id = qid(r.m.value), t = r.mLabel?.value || '', au = r.auLabel?.value || ''; if (!t || /^Q\d+$/.test(t) || /^https?:/.test(au)) continue;
+    const e = m.get(id) || { wd: id, k: 'wd-' + id, kind: 'libro', title: t, creator: au, ord: r.ord ? parseFloat(r.ord.value) : null, date: '' };
     const d = (r.date?.value || '').slice(0, 10); if (d && (!e.date || d < e.date)) e.date = d;
     m.set(id, e);
   }
-  const list = [...m.values()].sort((a, b) => (a.ord ?? 999) - (b.ord ?? 999) || (a.date || '9').localeCompare(b.date || '9'));
-  return list.map((e, i) => ({ ...e, chrono: i, poster: '', ref: null }));
+  let list = [...m.values()];
+  // Si la serie está numerada, solo los títulos numerados (fuera relatos sueltos, obras de teatro, etc.)
+  if (list.filter(e => e.ord != null).length >= 2) list = list.filter(e => e.ord != null && Number.isInteger(e.ord));
+  list.sort((a, b) => (a.ord ?? 999) - (b.ord ?? 999) || (a.date || '9').localeCompare(b.date || '9'));
+  // Sin duplicados del mismo título (ediciones repetidas en Wikidata)
+  const seenT = new Set(); list = list.filter(e => { const c = core(e.title); if (seenT.has(c)) return false; seenT.add(c); return true });
+  return { name, list: list.map((e, i) => ({ ...e, chrono: i, poster: '', ref: null })) };
 }
 let bsBusy = false;
 async function loadBookSeries() {
@@ -319,9 +327,16 @@ async function loadBookSeries() {
     let changed = false;
     for (const it of todo) { try { BS[fkey(it)] = await bookSeriesOf(it); changed = true } catch (e) { break } }
     const qs = [...new Set(Object.values(BS).filter(b => b?.s).map(b => b.s))].filter(q => !BSM[q] || now - BSM[q].at > 30 * 864e5);
-    for (const q of qs) { try { const name = Object.values(BS).find(b => b?.s === q)?.n || ''; BSM[q] = { name, list: await bookSeriesMembers(q), at: Date.now() }; changed = true } catch (e) { break } }
+    for (const q of qs) { try { const name = Object.values(BS).find(b => b?.s === q)?.n || ''; const r = await bookSeriesMembers(q); BSM[q] = { name: r.name || name, list: r.list, at: Date.now() }; changed = true } catch (e) { break } }
     if (changed) { saveBS(); render(); if (S.sheet === 'saga') renderSaga() }
   } finally { bsBusy = false }
+}
+// Nombre de respaldo: lo que comparten los títulos («Harry Potter y la…» → «Harry Potter»)
+function commonTitle(ts) {
+  if (ts.length < 2) return ''; const w = ts.map(t => t.split(/\s+/)); let i = 0;
+  while (w.every(x => x[i] && norm(x[i]) === norm(w[0][i]))) i++;
+  const p = w[0].slice(0, i); while (p.length && /^(y|e|el|la|los|las|de|del|and|the|of|:|-)$/i.test(p[p.length - 1])) p.pop();
+  return p.join(' ').replace(/[:,-]$/, '').trim();
 }
 // Une una entrega de una saga con un título de la lista (por clave, por obra de Wikidata o, en libros, por título)
 function entryMatch(list, e) {
@@ -355,7 +370,7 @@ async function colParts(cid) {
 const posterPath = u => { const m = String(u || '').match(/image\.tmdb\.org\/t\/p\/\w+(\/[^?#]+)/); return m ? m[1] : '' };
 function sagaInfo(key) {
   if (key.startsWith('b-')) {
-    const q = key.slice(2), m = BSM[q], name = m?.name || Object.values(BS).find(b => b?.s === q)?.n || 'Saga';
+    const q = key.slice(2), m = BSM[q], name = m?.name || Object.values(BS).find(b => b?.s === q)?.n || commonTitle((m?.list || []).map(e => e.title)) || 'Saga';
     return { name, note: 'Saga de libros según Wikidata. «Orden de la saga» sigue la numeración de la serie.', entries: (m?.list || []).map(e => ({ ...e })), orders: [['crono', 'Orden de la saga'], ['estreno', 'Publicación']] };
   }
   if (key.startsWith('s-')) {
