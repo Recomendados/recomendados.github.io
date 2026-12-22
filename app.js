@@ -276,11 +276,58 @@ const tmdbType = it => it.ref?.src === 'tmdb' && /^\d+$/.test(String(it.ref.id))
 function sagaKeyOf(it) {
   const own = MYS.get(fkey(it)); if (own) return own;
   const gk = GS.get(fkey(it)); if (gk) return MYBASE.get(gk) || gk;
+  if (it.kind === 'libro') { const b = BS[fkey(it)]; return b?.s ? (MYBASE.get('b-' + b.s) || 'b-' + b.s) : null }
   const t = tmdbType(it); if (!t) return null;
   const u = CU.get(t + ':' + (+it.ref.id)); if (u) return MYBASE.get(u.key) || u.key;
   if (t === 'movie') { const c = COLS[it.ref.id]; if (c) return MYBASE.get('c-' + c.id) || 'c-' + c.id }
   return null;
 }
+/* ---------- sagas de libros (Wikidata: «parte de la serie» y su número) ---------- */
+const lsGet = (k, d) => { try { return JSON.parse(localStorage.getItem(k) || '') || d } catch (e) { return d } };
+const BS = lsGet('rec.bs', {}), BSM = lsGet('rec.bsm', {});
+let bsT = null; const saveBS = () => { clearTimeout(bsT); bsT = setTimeout(() => { try { localStorage.setItem('rec.bs', JSON.stringify(BS)); localStorage.setItem('rec.bsm', JSON.stringify(BSM)) } catch (e) { } }, 800) };
+const sparql = q => fetch('https://query.wikidata.org/sparql?format=json&query=' + encodeURIComponent(q), { headers: { Accept: 'application/sparql-results+json' } }).then(r => { if (!r.ok) throw new Error('wd ' + r.status); return r.json() }).then(j => j.results?.bindings || []);
+const qid = u => String(u || '').split('/').pop();
+const sq = t => String(t).replace(/["\\]/g, ' ').slice(0, 150);
+async function bookSeriesOf(it) {
+  const f = fichaOf(it), title = String(it.title || '').split(/[:(]/)[0].trim(), last = norm(it.creator || f?.creator || '').split(' ').filter(Boolean).pop() || '';
+  for (const lang of ['es', 'en']) {
+    const rows = await sparql(`SELECT ?work ?series ?seriesLabel ?ord ?al WHERE { SERVICE wikibase:mwapi { bd:serviceParam wikibase:endpoint "www.wikidata.org"; wikibase:api "EntitySearch"; mwapi:search "${sq(title)}"; mwapi:language "${lang}". ?work wikibase:apiOutputItem mwapi:item. } ?work p:P179 ?st. ?st ps:P179 ?series. OPTIONAL { ?st pq:P1545 ?ord } OPTIONAL { ?work wdt:P50 ?a. ?a rdfs:label ?al. FILTER(LANG(?al) = "en") } SERVICE wikibase:label { bd:serviceParam wikibase:language "es,en". } } LIMIT 30`);
+    const ok = rows.find(r => r.al && (!last || norm(r.al.value).includes(last))) || (!last && rows.find(r => r.al));
+    if (ok) return { s: qid(ok.series.value), n: ok.seriesLabel?.value || '', w: qid(ok.work.value), o: ok.ord ? parseFloat(ok.ord.value) : null, at: Date.now() };
+  }
+  return { s: null, at: Date.now() };
+}
+async function bookSeriesMembers(q) {
+  const rows = await sparql(`SELECT ?m ?mLabel ?ord ?date ?auLabel WHERE { ?m p:P179 ?st. ?st ps:P179 wd:${q}. OPTIONAL { ?st pq:P1545 ?ord } ?m wdt:P50 ?au. OPTIONAL { ?m wdt:P577 ?date } SERVICE wikibase:label { bd:serviceParam wikibase:language "es,en". } } LIMIT 300`);
+  const m = new Map();
+  for (const r of rows) {
+    const id = qid(r.m.value), t = r.mLabel?.value || ''; if (!t || /^Q\d+$/.test(t)) continue;
+    const e = m.get(id) || { wd: id, k: 'wd-' + id, kind: 'libro', title: t, creator: r.auLabel?.value || '', ord: r.ord ? parseFloat(r.ord.value) : null, date: '' };
+    const d = (r.date?.value || '').slice(0, 10); if (d && (!e.date || d < e.date)) e.date = d;
+    m.set(id, e);
+  }
+  const list = [...m.values()].sort((a, b) => (a.ord ?? 999) - (b.ord ?? 999) || (a.date || '9').localeCompare(b.date || '9'));
+  return list.map((e, i) => ({ ...e, chrono: i, poster: '', ref: null }));
+}
+let bsBusy = false;
+async function loadBookSeries() {
+  if (bsBusy || !S.agrupar && S.kind !== 'saga') return; bsBusy = true;
+  try {
+    const now = Date.now(), fresh = b => b && now - b.at < (b.s ? 30 : 7) * 864e5;
+    const todo = [...S.mine, ...S.fam, ...S.other].filter(it => it.kind === 'libro' && it.title && !fresh(BS[fkey(it)])).filter((it, i, a) => a.findIndex(x => fkey(x) === fkey(it)) === i).slice(0, 30);
+    let changed = false;
+    for (const it of todo) { try { BS[fkey(it)] = await bookSeriesOf(it); changed = true } catch (e) { break } }
+    const qs = [...new Set(Object.values(BS).filter(b => b?.s).map(b => b.s))].filter(q => !BSM[q] || now - BSM[q].at > 30 * 864e5);
+    for (const q of qs) { try { const name = Object.values(BS).find(b => b?.s === q)?.n || ''; BSM[q] = { name, list: await bookSeriesMembers(q), at: Date.now() }; changed = true } catch (e) { break } }
+    if (changed) { saveBS(); render(); if (S.sheet === 'saga') renderSaga() }
+  } finally { bsBusy = false }
+}
+// Une una entrega de una saga con un título de la lista (por clave, por obra de Wikidata o, en libros, por título)
+function entryMatch(list, e) {
+  return list.find(x => fkey(x) === e.k) || (e.wd && list.find(x => BS[fkey(x)]?.w === e.wd)) || (e.kind === 'libro' && list.find(x => x.kind === 'libro' && core(x.title) === core(e.title))) || null;
+}
+
 // Averigua en segundo plano a qué colección pertenece cada película de las listas
 let colBusy = false, colAgain = false; const colFail = new Set();
 async function loadCols() {
@@ -307,6 +354,10 @@ async function colParts(cid) {
 }
 const posterPath = u => { const m = String(u || '').match(/image\.tmdb\.org\/t\/p\/\w+(\/[^?#]+)/); return m ? m[1] : '' };
 function sagaInfo(key) {
+  if (key.startsWith('b-')) {
+    const q = key.slice(2), m = BSM[q], name = m?.name || Object.values(BS).find(b => b?.s === q)?.n || 'Saga';
+    return { name, note: 'Saga de libros según Wikidata. «Orden de la saga» sigue la numeración de la serie.', entries: (m?.list || []).map(e => ({ ...e })), orders: [['crono', 'Orden de la saga'], ['estreno', 'Publicación']] };
+  }
   if (key.startsWith('s-')) {
     const sg = (S.mySagas || []).find(x => 's-' + x.id === key);
     if (!sg) return { name: 'Saga', note: '', entries: [], orders: [['estreno', 'Estreno']] };
@@ -334,7 +385,7 @@ function sagaCard(key, items, ctx) {
   const e0 = sagaOrdered(info.entries?.length ? info : { ...info, entries: [] })[0];
   const first = [...items].sort((a, b) => String(a.year || '').localeCompare(String(b.year || '')))[0] || { title: info.name, kind: e0?.kind || 'peli', poster: e0?.poster ? (String(e0.poster).startsWith('http') ? e0.poster : img(e0.poster)) : '' };
   const pct = Math.round(100 * seen / (total || items.length || 1));
-  return `<button class="card sagac" data-act="saga" data-ctx="${ctx}" data-v="${esc(key)}"><span class="sstack">${coverHTML(first)}<b class="sn">${items.length || total}</b></span><span class="t">${esc(info.name)}</span><span class="m">${items.length}${total ? ' de ' + total : ''} en la lista · ${seen} ${seen === 1 ? 'vista' : 'vistas'}</span><span class="pbar" aria-hidden="true"><i style="width:${pct}%"></i></span></button>`;
+  return `<button class="card sagac" data-act="saga" data-ctx="${ctx}" data-v="${esc(key)}"><span class="sstack">${coverHTML(first)}<b class="sn">${items.length || total}</b></span><span class="t">${esc(info.name)}</span><span class="m">${items.length}${total ? ' de ' + total : ''} en la lista · ${seen} ${key.startsWith('b-') ? (seen === 1 ? 'leído' : 'leídos') : seen === 1 ? 'vista' : 'vistas'}</span><span class="pbar" aria-hidden="true"><i style="width:${pct}%"></i></span></button>`;
 }
 function sagaLink(it, ctx) {
   const key = sagaKeyOf(it); if (!key) return '';
@@ -347,7 +398,7 @@ function sagaLinkOrAdd(it, ctx) {
 }
 async function openSaga(key, ctx) {
   if (ctx !== 'fam' && ctx !== 'other') ctx = 'mine';
-  const u = UNIVERSOS.find(x => x.key === key) || /^(s|gs|e)-/.test(key);
+  const u = UNIVERSOS.find(x => x.key === key) || /^(s|gs|e|b)-/.test(key);
   S.saga = { edit: false, q: '', key, ctx, order: S.saga?.key === key ? S.saga.order : (u ? 'crono' : 'estreno'), falta: S.saga?.key === key && ctx !== 'other' ? S.saga.falta : false };
   if (!u && key.startsWith('c-')) {
     const cid = +key.slice(2);
@@ -398,7 +449,7 @@ function openSagaList() {
 }
 function sagaRows() {
   const { key, ctx, order, falta } = S.saga, info = sagaInfo(key), list = ctx === 'fam' ? S.fam : ctx === 'other' ? S.other : S.mine, today = new Date().toISOString().slice(0, 10);
-  const find = e => list.find(x => fkey(x) === e.k);
+  const find = e => entryMatch(list, e);
   let es = (info.entries || []).map(e => ({ ...e, it: find(e) }));
   if (order === 'estreno') es.sort((a, b) => (a.date || '9999').localeCompare(b.date || '9999'));
   else if (order === 'crono') es.sort((a, b) => a.chrono - b.chrono);
@@ -423,7 +474,7 @@ function renderSaga(fresh) {
   };
   openSheet(`<h2 style="padding-right:40px">${esc(info.name)}</h2>
   ${ro || S.saga.edit ? '' : `<div class="seg" role="group" aria-label="Comparar con"><button data-act="sagactx" data-v="mine" aria-pressed="${ctx === 'mine'}">Con mi lista</button><button data-act="sagactx" data-v="fam" aria-pressed="${ctx === 'fam'}">Con la del grupo</button></div>`}
-  <p class="mut">${ro ? esc(who(S.otherId)) + ' ha visto ' + seen + ' de ' + all.length : seen + ' de ' + all.length + ' vistas'} · ${inList} en ${where}</p>
+  <p class="mut">${ro ? esc(who(S.otherId)) + (key.startsWith('b-') ? ' ha leído ' : ' ha visto ') + seen + ' de ' + all.length : seen + ' de ' + all.length + (key.startsWith('b-') ? ' leídos' : ' vistas')} · ${inList} en ${where}</p>
   ${ro ? '' : next ? `<p class="snext">Siguiente: <b>${esc(next.title)}</b></p>` : seen && seen === all.filter(released).length ? '<p class="snext">¡Saga al día! 🎉</p>' : ''}
   ${info.orders.length < 2 ? '' : `<div class="seg" role="group" aria-label="Orden">${info.orders.map(([v, t]) => `<button data-act="sagaorder" data-v="${v}" aria-pressed="${order === v}">${t}</button>`).join('')}</div>`}
   ${ro ? '' : S.saga.edit ? sagaEditTop(info) : `<label class="toggle sml"><input type="checkbox" data-act="sagafalta" ${falta ? 'checked' : ''}> Solo lo que me falta por ver</label>`}
@@ -648,7 +699,7 @@ function famView() {
 function watchOther(id) {
   if (S.otherId === id && S.otherUnsub) return;
   S.otherUnsub?.(); S.otherId = id; S.other = []; S.otherLoading = true;
-  S.otherUnsub = F.onSnapshot(F.collection(db, 'usuarios', id, 'items'), s => { S.other = s.docs.map(d => ({ id: d.id, ...d.data() })); S.otherLoading = false; render(); refreshDetail(); loadCols(); setTimeout(backfillEdad, 1500) },
+  S.otherUnsub = F.onSnapshot(F.collection(db, 'usuarios', id, 'items'), s => { S.other = s.docs.map(d => ({ id: d.id, ...d.data() })); S.otherLoading = false; render(); refreshDetail(); loadCols(); setTimeout(backfillEdad, 1500); setTimeout(loadBookSeries, 2500) },
     e => { S.otherLoading = false; S.other = []; render() });
 }
 function inboxView() {
@@ -1057,12 +1108,13 @@ async function savePlats(f) {
 /* ---------- sigue tus sagas ---------- */
 async function sagaSugg(add, soon) {
   const keys = new Set(); for (const it of [...S.mine, ...S.fam]) { const k = sagaKeyOf(it); if (k) keys.add(k) }
-  const seen = k => S.mine.some(x => fkey(x) === k && x.status === 'terminado') || S.fam.some(x => fkey(x) === k && (x.seenBy || []).includes(S.uid)) || myVote(k) > 0;
+  const seenK = k => S.mine.some(x => fkey(x) === k && x.status === 'terminado') || S.fam.some(x => fkey(x) === k && (x.seenBy || []).includes(S.uid)) || myVote(k) > 0;
+  const seen = (k, e) => { if (seenK(k)) return true; if (!e) return false; const a = entryMatch(S.mine, e); if (a && (a.status === 'terminado' || myVote(fkey(a)) > 0)) return true; const b = entryMatch(S.fam, e); return !!(b && (b.seenBy || []).includes(S.uid)) };
   const nexts = [];
   for (const key of keys) {
     if (key.startsWith('c-')) { try { await colParts(+key.slice(2)) } catch (e) { continue } }
     const info = sagaInfo(key); if (!info.entries?.length) continue;
-    const order = sagaOrdered(info), done = order.map(e => seen(e.k)), n = done.filter(Boolean).length; if (!n) continue;
+    const order = sagaOrdered(info), done = order.map(e => seen(e.k, e)), n = done.filter(Boolean).length; if (!n) continue;
     const last = done.lastIndexOf(true);
     const next = order.find((e, i) => i > last && !done[i] && released(e)) || order.find((e, i) => !done[i] && released(e));
     if (next) nexts.push({ e: next, info, n, total: order.length });
@@ -1071,7 +1123,7 @@ async function sagaSugg(add, soon) {
   nexts.sort((a, b) => b.n / b.total - a.n / a.total);
   for (const x of nexts.slice(0, 12)) {
     const r = entryRec(x.e); if (S.hidden[fkey(r)]) continue;
-    const inList = S.mine.some(y => fkey(y) === x.e.k) || S.fam.some(y => fkey(y) === x.e.k);
+    const inList = !!(entryMatch(S.mine, x.e) || entryMatch(S.fam, x.e));
     add(r, 'sagas', 'Sigue tus sagas', `Siguiente de «${x.info.name}» · llevas ${x.n} de ${x.total}${inList ? ' · ya está en tus listas' : ''}`, true);
   }
 }
@@ -1853,7 +1905,7 @@ function startApp() {
   const C = (...p) => F.collection(db, ...p);
   unsubs.push(
     F.onSnapshot(D('perfiles', S.uid), s => { if (!s.exists()) return; S.perfil = s.data(); syncGroups() }, err),
-    F.onSnapshot(C(...P.mine()), s => { S.mine = list(s); S.loaded = true; if (!s.metadata.fromCache) setTimeout(maybeOnboard, 1200); render(); S.mineAny = true; autoDiscover(); loadCols(); if (!s.metadata.fromCache) { S.mineOk = true; if (S.fichasOk) refreshStale(); queueStats() } }, err),
+    F.onSnapshot(C(...P.mine()), s => { S.mine = list(s); S.loaded = true; if (!s.metadata.fromCache) setTimeout(maybeOnboard, 1200); render(); S.mineAny = true; autoDiscover(); loadCols(); setTimeout(loadBookSeries, 2500); if (!s.metadata.fromCache) { S.mineOk = true; if (S.fichasOk) refreshStale(); queueStats() } }, err),
     F.onSnapshot(C('fichas'), s => { S.fichas = Object.fromEntries(s.docs.map(d => [d.id, d.data()])); S.fichasAny = true; autoDiscover(); if (!s.metadata.fromCache) { S.fichasOk = true; if (S.mineOk) refreshStale() } render(); refreshDetail() }, err),
     F.onSnapshot(F.query(C('envios'), F.where('to', '==', S.uid)), s => { S.inbox = list(s); render() }, err),
     F.onSnapshot(F.query(C('envios'), F.where('from', '==', S.uid)), s => { S.sent = list(s); render(); queueStats() }, err),
@@ -1895,7 +1947,7 @@ function setGroup(g, quiet) {
   if (!g) { render(); return }
   const list = s => s.docs.map(d => ({ id: d.id, ...d.data() }));
   curSubs.push(
-    F.onSnapshot(F.collection(db, ...FAM()), s => { if (S.g === g) { S.fam = list(s); render(); loadCols() } }, e => console.warn(e)),
+    F.onSnapshot(F.collection(db, ...FAM()), s => { if (S.g === g) { S.fam = list(s); render(); loadCols(); setTimeout(loadBookSeries, 2500) } }, e => console.warn(e)),
     F.onSnapshot(F.collection(db, 'grupos', g, 'sagas'), s => { if (S.g === g) { S.gSagas = s.docs.map(d => ({ id: d.id, ...d.data() })); indexMySagas(); render(); if (S.sheet === 'saga' && S.saga?.key.startsWith('gs-') && !S.saga.edit) renderSaga(); if (S.sheet === 'sagalist') openSagaList() } }, e => console.warn(e)),
     F.onSnapshot(F.collection(db, 'grupos', g, 'votos'), s => { if (S.g === g) { S.gv = Object.fromEntries(s.docs.map(d => [d.id, d.data()])); render(); refreshDetail() } }, e => console.warn(e))
   );
