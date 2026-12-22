@@ -342,3 +342,4 @@ button:disabled{opacity:.55;cursor:default}
 :root[data-theme=dark] .sico{background:#fff;border-radius:50%;padding:2px;box-sizing:border-box}
 @media(prefers-color-scheme:dark){:root:not([data-theme=light]) .sico{background:#fff;border-radius:50%;padding:2px;box-sizing:border-box}}
 .lsplit .listen[open]{flex-basis:100%}
+.simbtn{margin-right:6px}
