@@ -284,8 +284,8 @@ function sagaKeyOf(it) {
 }
 /* ---------- sagas de libros (Wikidata: «parte de la serie» y su número) ---------- */
 const lsGet = (k, d) => { try { return JSON.parse(localStorage.getItem(k) || '') || d } catch (e) { return d } };
-const BS = lsGet('rec.bs', {}), BSM = lsGet('rec.bsm', {});
-let bsT = null; const saveBS = () => { clearTimeout(bsT); bsT = setTimeout(() => { try { localStorage.setItem('rec.bs', JSON.stringify(BS)); localStorage.setItem('rec.bsm', JSON.stringify(BSM)) } catch (e) { } }, 800) };
+const BS = lsGet('rec.bs2', {}), BSM = lsGet('rec.bsm2', {});
+let bsT = null; const saveBS = () => { clearTimeout(bsT); bsT = setTimeout(() => { try { localStorage.setItem('rec.bs2', JSON.stringify(BS)); localStorage.setItem('rec.bsm2', JSON.stringify(BSM)); localStorage.removeItem('rec.bs'); localStorage.removeItem('rec.bsm') } catch (e) { } }, 800) };
 const sparql = q => fetch('https://query.wikidata.org/sparql?format=json&query=' + encodeURIComponent(q), { headers: { Accept: 'application/sparql-results+json' } }).then(r => { if (!r.ok) throw new Error('wd ' + r.status); return r.json() }).then(j => j.results?.bindings || []);
 const qid = u => String(u || '').split('/').pop();
 const sq = t => String(t).replace(/["\\]/g, ' ').slice(0, 150);
