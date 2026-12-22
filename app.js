@@ -1,5 +1,6 @@
 import { CONFIG } from './config.js';
 import { UNIVERSOS } from './sagas.js?v=20261221a';
+import { NOVEDADES } from './novedades.js?v=20261222s';
 
 const FB = 'https://www.gstatic.com/firebasejs/13.4.0/';
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
@@ -756,6 +757,7 @@ function render() {
   $('#fab').hidden = S.tab === 'recomendaciones' || S.tab === 'descubrir';
   const v = $('#view');
   if (!S.loaded && S.tab !== 'descubrir') { v.innerHTML = '<p class="mut">Cargando…</p>'; return }
+  { const nw = $('#newsw'), nh = newsBar(); if (nw && nw.dataset.h !== nh) { nw.innerHTML = nh; nw.dataset.h = nh } }
   v.innerHTML = installBar() + (S.tab === 'mi-lista' ? dupBar(S.mine, 'mine') + grid(S.mine, 'mine') : S.tab === 'grupo' ? famView() : S.tab === 'recomendaciones' ? inboxView() : discoverView());
 }
 
@@ -1265,6 +1267,41 @@ async function onbFinish() {
   setTimeout(() => { if (!S.sheet && !isStandalone()) openInstall() }, 1800);
 }
 
+/* ---------- cinta de novedades ---------- */
+const FEATUREBASE = 'https://galarragadev.featurebase.app';
+const newsSeen = () => { try { return +localStorage.getItem('rec.news') || 0 } catch (e) { return 0 } };
+let newsI = 0, newsT = null;
+function newsBar() {
+  const list = NOVEDADES.slice(0, 8); if (!list.length || newsSeen() >= list[0].id) return '';
+  const fresh = list.filter(n => n.id > newsSeen()).length;
+  return `<div class="news" role="region" aria-label="Novedades"><span class="ntag">Nuevo${fresh > 1 ? ` · ${fresh}` : ''}</span><div class="nvp" aria-live="polite"><div class="ntrack" style="transform:translateX(-${newsI * 100}%)">${list.map((n, i) => `<button class="nitem" data-act="newsopen" data-v="${i}" tabindex="${i === newsI ? 0 : -1}">${esc(n.t)}</button>`).join('')}</div></div><button class="nx" data-act="newsclose" aria-label="Ocultar novedades">✕</button></div>`;
+}
+// Avanza de derecha a izquierda cada 5 s (sin movimiento si el sistema pide reducirlo)
+function newsTick() {
+  clearInterval(newsT); if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  newsT = setInterval(() => {
+    const tr = $('.news .ntrack'); if (!tr || document.hidden || S.newsHold) return;
+    const n = tr.children.length; newsI = (newsI + 1) % n;
+    tr.style.transition = newsI === 0 ? 'none' : ''; tr.style.transform = `translateX(-${newsI * 100}%)`;
+    [...tr.children].forEach((b, i) => b.tabIndex = i === newsI ? 0 : -1);
+  }, 5000);
+}
+newsTick();
+// Deslizar con el dedo
+document.addEventListener('touchstart', e => { const v = e.target.closest?.('.news .nvp'); if (v) { S.newsHold = true; S.newsX = e.touches[0].clientX } }, { passive: true });
+document.addEventListener('touchend', e => {
+  if (!S.newsHold) return; S.newsHold = false; const dx = (e.changedTouches[0]?.clientX || 0) - (S.newsX || 0), tr = $('.news .ntrack'); if (!tr || Math.abs(dx) < 30) return;
+  const n = tr.children.length; newsI = (newsI + (dx < 0 ? 1 : n - 1)) % n; tr.style.transition = ''; tr.style.transform = `translateX(-${newsI * 100}%)`; newsTick();
+}, { passive: true });
+function openNews() {
+  const seen = newsSeen();
+  openSheet(`<h2 style="padding-right:40px">🎞️ Novedades</h2>
+  <ol class="nlist">${NOVEDADES.map(n => `<li${n.id > seen ? ' class="nnew"' : ''}><span>${esc(n.t)}</span><em>${esc(fechaES(n.d))}${n.id > seen ? ' · nuevo' : ''}</em></li>`).join('')}</ol>
+  <div class="acts"><a class="btnlink" href="${FEATUREBASE}/changelog" target="_blank" rel="noopener">Ver todas las novedades</a><a class="btnlink" href="${FEATUREBASE}/" target="_blank" rel="noopener">💡 Pedir una mejora</a></div>
+  <div class="acts"><button class="pri" data-act="newsdone">Entendido</button></div>`, 'news');
+}
+const newsDone = () => { try { localStorage.setItem('rec.news', String(NOVEDADES[0]?.id || 0)) } catch (e) { } newsI = 0 };
+
 /* ---------- instalar en la pantalla de inicio ---------- */
 const isStandalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 const ua = navigator.userAgent, isIOS = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1), isAndroid = /Android/.test(ua);
@@ -1696,7 +1733,7 @@ function openMe() {
   openSheet(`<h2 style="padding-right:40px">Tu perfil</h2>
   <form data-form="name"><label>Tu nombre (lo ven tus grupos)<input name="alias" maxlength="40" required value="${esc(S.perfil?.alias || '')}"></label><button class="pri" type="submit">Guardar nombre</button></form>
   <label class="toggle sml"><input type="checkbox" data-act="buscable" ${S.perfil?.buscable === false ? '' : 'checked'}> Que otras personas de la app puedan encontrarme por mi correo para enviarme recomendaciones</label>
-  <div class="acts"><button data-act="groups">Tus grupos</button><button data-act="plats">▶ Mis plataformas</button><button data-act="sagalist">📚 Tus sagas</button><button data-act="stats">Estadísticas de «${esc(gName(S.g))}»</button><a class="btnlink" href="https://galarragadev.featurebase.app/" target="_blank" rel="noopener">💡 Pedir mejoras o avisar de fallos</a></div>
+  <div class="acts"><button data-act="groups">Tus grupos</button><button data-act="plats">▶ Mis plataformas</button><button data-act="newsopen">🎞️ Novedades</button><button data-act="sagalist">📚 Tus sagas</button><button data-act="stats">Estadísticas de «${esc(gName(S.g))}»</button><a class="btnlink" href="https://galarragadev.featurebase.app/" target="_blank" rel="noopener">💡 Pedir mejoras o avisar de fallos</a></div>
   <p class="mut small">Has entrado como ${esc(auth.currentUser?.email || '')}</p><button class="ghost sm" data-act="onbopen">Ver la bienvenida de los nuevos usuarios</button><button class="ghost sm" data-act="logout">Cerrar sesión</button>`, 'me');
 }
 async function saveName(f) {
@@ -1893,6 +1930,9 @@ const A = {
   onbdone: () => onbFinish(),
   onbskip: () => { try { const v = localStorage.getItem(onbKey()); if (v !== 'done' && S.onb?.auto) localStorage.setItem(onbKey(), String((+v || 0) + 1)) } catch (e) { } S.onb = null; closeSheet() },
   install: () => openInstall(),
+  newsopen: () => openNews(),
+  newsclose: () => { newsDone(); render() },
+  newsdone: () => { newsDone(); closeSheet(); render() },
   instno: () => instLater(),
   instlater: () => instLater(),
   instdone: () => { try { localStorage.setItem('rec.inst', 'ok') } catch (e) { } closeSheet(); render() },
