@@ -384,3 +384,11 @@ button:disabled{opacity:.55;cursor:default}
 #bar{gap:12px 10px;margin-bottom:20px}
 .chips{gap:8px;padding-bottom:2px}
 @media(max-width:430px){.chips button{padding:0 11px}}
+/* Cinta de novedades dentro de la cabecera roja, debajo de «Hola, …» */
+#newsw{flex:1 1 100%;min-width:0}
+#newsw:empty{display:none}
+header .news{margin:6px 0 0;background:rgba(255,255,255,.16);color:#fff}
+header .ntag{background:#fff;color:var(--red)}
+header .nitem{color:#fff}
+header .nx{color:rgba(255,255,255,.85)}
+header .nitem:focus-visible,header .nx:focus-visible{outline-color:#fff}
