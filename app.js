@@ -346,7 +346,7 @@ function entryMatch(list, e) {
 // Averigua en segundo plano a qué colección pertenece cada película de las listas
 let colBusy = false, colAgain = false; const colFail = new Set();
 async function loadCols() {
-  if (!S.agrupar) return; if (colBusy) { colAgain = true; return } colBusy = true;
+  if (!S.agrupar && S.kind !== 'saga') return; if (colBusy) { colAgain = true; return } colBusy = true;
   try {
     for (let round = 0; round < 10; round++) {
       colAgain = false;
@@ -463,7 +463,7 @@ function openSagaList() {
   <h3 class="sth">Compartidas en «${esc(g)}»</h3>
   ${shared.length ? `<div class="glist">${shared.map(x => row(mineIds.has(x.id) ? 's-' + x.id : 'gs-' + x.id, x.nombre, (x.items || []).length, mineIds.has(x.id) ? 'tuya' : 'de ' + (x.autorAlias || who(x.autor)))).join('')}</div>` : `<p class="mut">Nadie ha compartido todavía una saga en «${esc(g)}». Abre una saga tuya y pulsa «Compartir con «${esc(g)}»».</p>`}
   <h3 class="sth">Tus sagas${priv.length ? ' (solo las ves tú)' : ''}</h3>
-  ${priv.length ? `<div class="glist">${priv.map(x => row('s-' + x.id, x.nombre, (x.items || []).length, (x.comp || []).length ? 'compartida en otro grupo' : '')).join('')}</div>` : '<p class="mut">Aún no tienes sagas propias. Créalas desde la ficha de una película con «＋ Añadir a una saga», o personaliza una de las automáticas.</p>'}`, 'sagalist');
+  ${priv.length ? `<div class="glist">${priv.map(x => row('s-' + x.id, x.nombre, (x.items || []).length, (x.comp || []).length ? 'compartida en otro grupo' : '')).join('')}</div>` : '<p class="mut">Aún no tienes sagas propias. Créalas desde la ficha de una película con «Añadir a saga», o personaliza una de las automáticas.</p>'}`, 'sagalist');
 }
 function sagaRows() {
   const { key, ctx, order, falta } = S.saga, info = sagaInfo(key), list = ctx === 'fam' ? S.fam : ctx === 'other' ? S.other : S.mine, today = new Date().toISOString().slice(0, 10);
@@ -671,18 +671,21 @@ function sharedSagaKeys() {
   return ks;
 }
 function grid(arr, ctx) {
-  const f = filt(arr, ctx);
-  const grp = (S.agrupar || S.kind === 'saga') && (ctx === 'mine' || ctx === 'fam' || ctx === 'other');
-  // En la lista del grupo, las sagas compartidas salen siempre, aunque falten títulos
-  const shared = grp && ctx === 'fam' && S.status === 'todos' ? sharedSagaKeys().filter(k => { const inf = sagaInfo(k); return (S.kind === 'todo' || S.kind === 'saga' || (inf.entries || []).some(e => (e.kind || 'peli') === S.kind)) && (!S.q || norm(inf.name).includes(norm(S.q)) || f.some(it => sagaKeyOf(it) === k)) }) : [];
-  if (!f.length && !shared.length) return empty(ctx, arr.length);
-  if (!grp) return `<div class="grid">${f.map(it => card(it, ctx)).join('')}</div>`;
+  const soloSagas = S.kind === 'saga', grp = S.agrupar || soloSagas;
+  // Filtro «Sagas»: las automáticas solo cuentan con 2 títulos o más en la lista (sin mirar estado ni búsqueda);
+  // las creadas a mano (s-) y las compartidas en el grupo (gs-) salen siempre
+  const tot = new Map(); if (soloSagas) for (const it of arr) { const k = sagaKeyOf(it); if (k) tot.set(k, (tot.get(k) || 0) + 1) }
+  const esSaga = k => /^g?s-/.test(k) || tot.get(k) > 1;
+  const f = filt(arr, ctx).filter(it => !soloSagas || esSaga(sagaKeyOf(it)));
+  // En la lista del grupo, las sagas compartidas salen en «Todo» y «Sagas» aunque no se agrupe o falten títulos; en Libros, Series y Pelis, solo al agrupar
+  const shared = (grp || S.kind === 'todo') && ctx === 'fam' && S.status === 'todos' ? sharedSagaKeys().filter(k => { const inf = sagaInfo(k); return (S.kind === 'todo' || soloSagas || (inf.entries || []).some(e => (e.kind || 'peli') === S.kind)) && (!S.q || norm(inf.name).includes(norm(S.q)) || f.some(it => sagaKeyOf(it) === k)) }) : [];
+  if (!f.length && !shared.length) return soloSagas && arr.length && !S.q && S.status === 'todos' ? '<div class="empty"><h3>Aún no hay sagas</h3><p>Aquí salen las sagas con dos títulos o más en la lista, y las que crees tú desde la ficha de un título con «Añadir a saga».</p></div>' : empty(ctx, arr.length);
   const by = new Map(); for (const it of f) { const k = sagaKeyOf(it); if (k) { if (!by.has(k)) by.set(k, []); by.get(k).push(it) } }
   const done = new Set(), out = [];
-  for (const k of shared) if (!by.has(k)) { done.add(k); out.push(sagaCard(k, [], ctx)) }
+  for (const k of shared) if (!grp || !by.has(k)) { done.add(k); out.push(sagaCard(k, by.get(k) || [], ctx)) }
   for (const it of f) {
-    const k = sagaKeyOf(it);
-    if (k && (by.get(k).length > 1 || shared.includes(k) || S.kind === 'saga')) { if (!done.has(k)) { done.add(k); out.push(sagaCard(k, by.get(k), ctx)) } }
+    const k = grp && sagaKeyOf(it);
+    if (k && (by.get(k).length > 1 || shared.includes(k) || soloSagas)) { if (!done.has(k)) { done.add(k); out.push(sagaCard(k, by.get(k), ctx)) } }
     else out.push(card(it, ctx));
   }
   return `<div class="grid">${out.join('')}</div>`;
@@ -746,7 +749,7 @@ function render() {
   $$('.tabs a').forEach(a => a.setAttribute('aria-current', a.getAttribute('href').slice(1) === S.tab ? 'page' : 'false'));
   const n = S.inbox.filter(x => x.state === 'nueva').length; $('#badge').textContent = n || ''; $('#badge').hidden = !n;
   { const hg = $('#hg'), gn = S.g ? gName(S.g) : ''; hg.textContent = gn; hg.hidden = !gn; hg.title = gn ? 'Cambiar de grupo (ahora: ' + gn + ')' : ''; document.title = gn ? 'Recomendados · ' + gn : 'Recomendados' }
-  $('#agr').setAttribute('aria-pressed', S.agrupar); $('#agr').hidden = S.tab !== 'mi-lista' && S.tab !== 'familia'; $('#hello').textContent = S.perfil?.alias ? 'Hola, ' + S.perfil.alias : 'Perfil'; $('#tabg').textContent = S.g ? gName(S.g) : 'Grupo'; { const sb = $('#shareapp'), on = !!S.mem[S.uid]?.publico; sb.hidden = !S.mem[S.uid]; sb.classList.toggle('on', on); sb.querySelector('span').textContent = on ? 'Lista compartida' : 'Compartir mi lista'; sb.setAttribute('aria-pressed', on) }
+  $('#agr').setAttribute('aria-pressed', S.agrupar); $('#agr').hidden = S.kind === 'saga' || (S.tab !== 'mi-lista' && S.tab !== 'familia'); $('#hello').textContent = S.perfil?.alias ? 'Hola, ' + S.perfil.alias : 'Perfil'; $('#tabg').textContent = S.g ? gName(S.g) : 'Grupo'; { const sb = $('#shareapp'), on = !!S.mem[S.uid]?.publico; sb.hidden = !S.mem[S.uid]; sb.classList.toggle('on', on); sb.querySelector('span').textContent = on ? 'Lista compartida' : 'Compartir mi lista'; sb.setAttribute('aria-pressed', on) }
   $$('.chips button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === S.kind)));
   $('#status').value = S.status; $('#orden').value = S.orden; $('#orden').hidden = S.tab === 'recibidas' || S.tab === 'descubrir';
   $('#status').hidden = S.tab === 'recibidas' || S.tab === 'descubrir'; $('#q').hidden = S.tab === 'descubrir';
@@ -1859,7 +1862,7 @@ const A = {
     catch (e) { showLogin(AUTH_ERR[e?.code] || 'No se pudo enviar el email.', 'in', em) }
   },
   open: b => openItem(b.dataset.ctx, b.dataset.id),
-  kind: b => { S.kind = b.dataset.v; savePrefs(); render() },
+  kind: b => { S.kind = b.dataset.v; savePrefs(); render(); if (S.kind === 'saga') { loadCols(); loadBookSeries() } },
   box: b => { S.box = b.dataset.v; render() },
   synmore: () => { S.synOpen = true; refreshDetail() },
   add: () => openForm(), close: requestClose, discardok: () => { S.dirty = false; closeSheet() }, keepedit: () => $('#discard')?.remove(), import: openImport,
@@ -1920,7 +1923,7 @@ const A = {
   stats: () => openStats(),
   groups: () => openGroups(),
   buscable: async b => { const on = b.checked; if (await run(() => F.setDoc(D('perfiles', S.uid), { buscable: on }, { merge: true }), on ? 'Te pueden encontrar por tu correo' : 'Ya no te encontrarán por tu correo')) { S.perfil.buscable = on; syncDirectory() } },
-  agrupar: () => { S.agrupar = !S.agrupar; savePrefs(); render(); toast(S.agrupar ? 'Sagas agrupadas' : 'Sagas sin agrupar') },
+  agrupar: () => { S.agrupar = !S.agrupar; savePrefs(); render(); if (S.agrupar) { loadCols(); loadBookSeries() } toast(S.agrupar ? 'Sagas agrupadas' : 'Sagas sin agrupar') },
   saga: b => openSaga(b.dataset.v, b.dataset.ctx),
   sagaorder: b => { S.saga.order = b.dataset.v; renderSaga() },
   sagafalta: () => { S.saga.falta = !S.saga.falta; renderSaga() },
