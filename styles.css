@@ -379,3 +379,8 @@ button:disabled{opacity:.55;cursor:default}
 .comf textarea{font:inherit;font-size:16px;border:1px solid var(--line);border-radius:var(--r);padding:10px 12px;background:var(--bg);color:var(--ink);resize:vertical;min-height:48px}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 .card .cm{font-size:12px;font-weight:700;color:var(--mut)}.card .cm.cnew{color:var(--red)}
+/* Espaciado más aireado arriba de las listas */
+#newsw .news{margin:0 0 14px}
+#bar{gap:12px 10px;margin-bottom:20px}
+.chips{gap:8px;padding-bottom:2px}
+@media(max-width:430px){.chips button{padding:0 11px}}
