@@ -9,7 +9,7 @@ const K = { libro: { n: 'Libro', c: 'Autor/a', s: ['Por leer', 'Leyendo', 'Leíd
 const ST = ['pendiente', 'empezado', 'terminado'];
 const PAL = [['#2b2d6e', '#ffc145'], ['#d7263d', '#fff1d6'], ['#0f5257', '#f6d8ae'], ['#3d1f4f', '#ff9fb6'], ['#1d3557', '#a8dadc'], ['#e85d04', '#1b1a2e'], ['#5e2bff', '#f1f0ff'], ['#1b1a2e', '#ff6b6b']];
 const ICON = { libro: '<path d="M3 5h6a3 3 0 0 1 3 3v12a2 2 0 0 0-2-2H3z"/><path d="M21 5h-6a3 3 0 0 0-3 3v12a2 2 0 0 1 2-2h7z"/>', serie: '<rect x="3" y="7" width="18" height="12" rx="2"/><path d="M8 3l4 4 4-3"/>', peli: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 4v16M17 4v16M3 9h4M3 15h4M17 9h4M17 15h4"/>' };
-const TABS = ['mi-lista', 'grupo', 'recibidas', 'descubrir'];
+const TABS = ['mi-lista', 'grupo', 'recomendaciones', 'descubrir'];
 const WEEK = 7 * 864e5;
 
 const S = { famView: 'comun', otherId: null, other: [], otherUnsub: null, statsSent: '', tab: 'mi-lista', kind: 'todo', status: 'todos', q: '', box: 'in', mine: [], fam: [], inbox: [], sent: [], mem: {}, fichas: {}, sugg: [], hidden: {}, uid: null, perfil: null, g: null, groups: {}, gv: {}, busyK: new Set(), lerr: {}, sheet: '', cur: null, form: null, loaded: false };
@@ -751,12 +751,12 @@ function render() {
   { const hg = $('#hg'), gn = S.g ? gName(S.g) : ''; hg.textContent = gn; hg.hidden = !gn; hg.title = gn ? 'Cambiar de grupo (ahora: ' + gn + ')' : ''; document.title = gn ? 'Recomendados · ' + gn : 'Recomendados' }
   $('#agr').setAttribute('aria-pressed', S.agrupar); $('#agr').hidden = S.kind === 'saga' || (S.tab !== 'mi-lista' && S.tab !== 'grupo'); $('#hello').textContent = S.perfil?.alias ? 'Hola, ' + S.perfil.alias : 'Perfil'; $('#tabg').textContent = S.g ? gName(S.g) : 'Grupo'; { const sb = $('#shareapp'), on = !!S.mem[S.uid]?.publico; sb.hidden = !S.mem[S.uid]; sb.classList.toggle('on', on); sb.querySelector('span').textContent = on ? 'Lista compartida' : 'Compartir mi lista'; sb.setAttribute('aria-pressed', on) }
   $$('.chips button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === S.kind)));
-  $('#status').value = S.status; $('#orden').value = S.orden; $('#orden').hidden = S.tab === 'recibidas' || S.tab === 'descubrir';
-  $('#status').hidden = S.tab === 'recibidas' || S.tab === 'descubrir'; $('#q').hidden = S.tab === 'descubrir';
-  $('#fab').hidden = S.tab === 'recibidas' || S.tab === 'descubrir';
+  $('#status').value = S.status; $('#orden').value = S.orden; $('#orden').hidden = S.tab === 'recomendaciones' || S.tab === 'descubrir';
+  $('#status').hidden = S.tab === 'recomendaciones' || S.tab === 'descubrir'; $('#q').hidden = S.tab === 'descubrir';
+  $('#fab').hidden = S.tab === 'recomendaciones' || S.tab === 'descubrir';
   const v = $('#view');
   if (!S.loaded && S.tab !== 'descubrir') { v.innerHTML = '<p class="mut">Cargando…</p>'; return }
-  v.innerHTML = installBar() + (S.tab === 'mi-lista' ? dupBar(S.mine, 'mine') + grid(S.mine, 'mine') : S.tab === 'grupo' ? famView() : S.tab === 'recibidas' ? inboxView() : discoverView());
+  v.innerHTML = installBar() + (S.tab === 'mi-lista' ? dupBar(S.mine, 'mine') + grid(S.mine, 'mine') : S.tab === 'grupo' ? famView() : S.tab === 'recomendaciones' ? inboxView() : discoverView());
 }
 
 /* ---------- hojas ---------- */
@@ -1983,7 +1983,7 @@ document.addEventListener('input', e => {
   else if (S.form && t.name === 'title') { if (S.form.ref && t.value !== S.form.picked) { S.form.ref = null; S.form.poster = ''; $('#linked').textContent = '' } liveSearch() }
 });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#sheet').hidden) requestClose() });
-function route() { if (location.hash === '#familia') { history.replaceState(null, '', location.pathname + location.search + '#grupo') } const h = location.hash.slice(1); S.tab = TABS.includes(h) ? h : 'mi-lista'; render(); window.scrollTo(0, 0); autoDiscover() }
+function route() { const OLD = { '#familia': '#grupo', '#recibidas': '#recomendaciones' }; if (OLD[location.hash]) { history.replaceState(null, '', location.pathname + location.search + OLD[location.hash]) } const h = location.hash.slice(1); S.tab = TABS.includes(h) ? h : 'mi-lista'; render(); window.scrollTo(0, 0); autoDiscover() }
 addEventListener('hashchange', route);
 
 /* ---------- arranque ---------- */
