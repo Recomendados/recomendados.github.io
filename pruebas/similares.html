@@ -43,6 +43,9 @@ async function similarScreen(it) {
   // Detalle de las mejores: temas, director y reparto
   await Promise.all(top.map(async e => { try { e.d = await vcache('sdet:' + T + e.x.id, () => tmdb(`/${T}/${e.x.id}`, { append_to_response: 'keywords,credits' })) } catch (x) { e.d = null } }));
   const KS = new Map(kws.map(k => [k.id, k.n]));
+  // Un tema que comparten casi todas las candidatas (p. ej. «viajes en el tiempo» si se buscó por él) dice poco: pesa menos
+  const kf = new Map(); for (const e of top) for (const k of (e.d?.keywords?.keywords || e.d?.keywords?.results || [])) if (KS.has(k.id)) kf.set(k.id, (kf.get(k.id) || 0) + 1);
+  const kw = id => Math.min(1.6, 0.5 + Math.log(1 + top.length / (kf.get(id) || 1)) * 0.6);
   const out = [];
   for (const e of top) {
     const d = e.d || {}, gids = (d.genres || []).map(g => g.id).concat(e.x.genre_ids || []);
@@ -50,21 +53,25 @@ async function similarScreen(it) {
     // Animación, documental o infantil solo si el original también lo es
     const mism = [16, 99, 10751, 10762].some(id => G.has(id) !== gids.includes(id) && (id !== 10751 || !G.has(16)));
     if ([99].some(id => G.has(id) !== gids.includes(id))) continue;
-    const kShared = (d.keywords?.keywords || d.keywords?.results || []).filter(k => KS.has(k.id)).map(k => k.name);
+    const kObj = (d.keywords?.keywords || d.keywords?.results || []).filter(k => KS.has(k.id)), kShared = kObj.map(k => k.name), kScore = kObj.reduce((a, k) => a + kw(k.id), 0);
     const dShared = (T === 'movie' ? (d.credits?.crew || []).filter(c => c.job === 'Director') : (d.created_by || [])).some(c => dirs.has(c.id));
     const cShared = (d.credits?.cast || []).slice(0, 10).filter(c => castIds.has(c.id)).map(c => c.name);
     const y = +(d.release_date || d.first_air_date || e.x.release_date || e.x.first_air_date || '').slice(0, 4) || 0;
     if (coll && d.belongs_to_collection?.id === coll) continue; // las de la misma saga ya están en la saga
-    let sc = 3 * gShared.length / Math.max(1, G.size) + 1.3 * Math.min(5, kShared.length) + (dShared ? 2 : 0) + 0.7 * Math.min(3, cShared.length)
-      + (year && y ? (Math.abs(y - year) <= 10 ? 0.6 : Math.abs(y - year) <= 20 ? 0.3 : 0) : 0) + (lang && (d.original_language || e.x.original_language) === lang ? 0.4 : 0)
-      + (e.src.has('rec') ? 0.8 : 0) + (e.src.has('sim') ? 0.3 : 0) + Math.max(-1, Math.min(1, ((d.vote_average || e.x.vote_average || 6) - 6.3) * 0.5)) - (mism ? 2.5 : 0);
+    const votes = d.vote_count || e.x.vote_count || 0;
+    let sc = 3 * gShared.length / Math.max(1, G.size) + Math.min(6, kScore) + (dShared ? 2 : 0) + 0.7 * Math.min(3, cShared.length)
+      + (year && y ? (Math.abs(y - year) <= 8 ? 1 : Math.abs(y - year) <= 15 ? 0.5 : 0) : 0) + (lang && (d.original_language || e.x.original_language) === lang ? 0.4 : 0)
+      + (e.src.has('rec') ? 1.5 : 0) + (e.src.has('sim') ? 0.3 : 0) + Math.max(-1, Math.min(1, ((d.vote_average || e.x.vote_average || 6) - 6.3) * 0.5))
+      + Math.min(1.5, Math.log10(1 + votes) * 0.4) - (mism ? 2.5 : 0);
     if (!kShared.length && !dShared && !cShared.length && !e.src.has('rec')) sc -= 1.5;
     const why = [];
     if (dShared) why.push(T === 'movie' ? 'Mismo director' : 'Mismos creadores');
     const kEs = kShared.map(k => KW_ES[k.toLowerCase()]).filter(Boolean);
-    if (kEs.length) why.push(kEs.slice(0, 2).join(', ') + (kShared.length > 2 ? ` y ${kShared.length - Math.min(2, kEs.length)} temas más` : ''));
-    else if (kShared.length) why.push(`${kShared.length} ${kShared.length === 1 ? 'tema' : 'temas'} en común`);
+    const more = kShared.length - Math.min(2, kEs.length);
+    if (kEs.length) why.push(kEs.slice(0, 2).join(', ') + (more > 0 ? ` y ${more} ${more === 1 ? 'tema' : 'temas'} más` : ''));
+    else if (kShared.length) why.push(gShared.map(id => GN.get(id)).filter(Boolean).slice(0, 2).join(' y ').toLowerCase() + ` · ${kShared.length} ${kShared.length === 1 ? 'tema' : 'temas'} en común`);
     if (cShared.length) why.push('Con ' + cShared.slice(0, 2).join(' y '));
+    if (year && y && Math.abs(y - year) <= 8 && why.length < 2) why.push('misma época');
     if (!why.length && gShared.length) why.push(gShared.map(id => GN.get(id)).filter(Boolean).slice(0, 2).join(' y ').toLowerCase());
     out.push({ ...tmdbRec(d.id ? d : e.x, T), poster: img((d.poster_path || e.x.poster_path)), why: why.join(' · '), sc });
   }
@@ -76,8 +83,8 @@ async function similarBooks(it) {
   const f = fichaOf(it), title = String(it.title || '').split(/[:(]/)[0].trim(), author = it.creator || f?.creator || '';
   let subj = [], workKey = '';
   try {
-    const j = await vcache('olsrc:' + norm(title + author), () => fetch(`https://openlibrary.org/search.json?title=${enc(title)}${author ? '&author=' + enc(author) : ''}&fields=key,title,subject&limit=3`).then(r => r.json()));
-    const d = (j.docs || [])[0]; workKey = d?.key || ''; subj = (d?.subject || []).filter(x => x.length < 40 && !GENERIC_SUBJ.test(x) && !/fiction,|--|\(|\d/.test(x));
+    const j = await vcache('olsrc:' + norm(title + author), () => fetch(`https://openlibrary.org/search.json?q=${enc(title + ' ' + (norm(author).split(' ').filter(Boolean).pop() || ''))}&fields=key,title,subject,author_name&limit=3`).then(r => r.json()));
+    const d = (j.docs || [])[0]; workKey = d?.key || ''; subj = (d?.subject || []).filter(x => x.length < 40 && !GENERIC_SUBJ.test(x) && !/fiction|--|\(|\d|:|language|materials|translat|romans|audience|works|stories|novelas|literatura|ficci/i.test(x) && !/[A-ZÁÉÍÓÚ]{4,}/.test(x)).slice(0, 10);
   } catch (e) { }
   const res = [];
   if (subj.length) {
@@ -91,13 +98,13 @@ async function similarBooks(it) {
       for (const d of docs) {
         const sh = [...new Set((d.subject || []).map(x => x.toLowerCase()))].filter(x => S0.has(x)); if (sh.length < 2) continue;
         const au = (d.author_name || [])[0] || '', sameAu = me && norm(au).includes(me);
-        let sc = sh.reduce((a, x) => a + Math.log(1 + docs.length / (freq.get(x) || 1)), 0) + Math.log10(1 + (d.ratings_count || 0)) * 0.8 + ((d.ratings_average || 0) >= 4 ? 0.5 : 0) + ((d.language || []).includes('spa') ? 0.6 : 0) - (sameAu ? 1.5 : 0);
+        let sc = sh.reduce((a, x) => a + Math.log(1 + docs.length / (freq.get(x) || 1)), 0) + Math.log10(1 + (d.ratings_count || 0)) * 0.8 + ((d.ratings_average || 0) >= 4 ? 0.5 : 0) + ((d.language || []).includes('spa') ? 0.6 : 0) - (sameAu ? 3 : 0);
         const why = sh.sort((a, b) => (freq.get(a) || 0) - (freq.get(b) || 0)).slice(0, 3).map(x => SUBJ[x] || x);
         res.push({ kind: 'libro', ref: { src: 'ol', id: String(d.key).split('/').pop() }, title: d.title, creator: (d.author_name || []).slice(0, 2).join(', '), year: d.first_publish_year ? String(d.first_publish_year) : '', poster: olCover(d.cover_i), why: 'Temas en común: ' + why.join(', '), sc, au: norm(au) });
       }
       res.sort((a, b) => b.sc - a.sc);
       // Como mucho uno del mismo autor en la primera tanda
-      const out = []; for (const r of res) { const n = perAuthor.get(r.au) || 0; if (n >= 2) continue; perAuthor.set(r.au, n + 1); out.push(r) }
+      const out = []; for (const r of res) { const n = perAuthor.get(r.au) || 0; if (n >= 1) continue; perAuthor.set(r.au, n + 1); out.push(r) }
       if (out.length >= 4) return out;
       res.length = 0; res.push(...out);
     } catch (e) { }
@@ -106,7 +113,6 @@ async function similarBooks(it) {
   if (res.length < 4 && author) { try { res.push(...(await authorBooks(author)).map(b => ({ ...b, why: 'Del mismo autor' }))) } catch (e) { } }
   const seen = new Set(); return res.filter(r => { const k = core(r.title); if (seen.has(k)) return false; seen.add(k); return true });
 }
-
 
 const T=[['Regreso al futuro','movie',105],['Zodiac','movie',1949],['Begin Again','movie',198277],['Friends','tv',1668],['Solo en casa','movie',771],['Interstellar','movie',157336]];
 const B=[['Harry Potter y la piedra filosofal','J. K. Rowling'],['El nombre del viento','Patrick Rothfuss'],['La carretera','Cormac McCarthy'],['Misery','Stephen King']];
