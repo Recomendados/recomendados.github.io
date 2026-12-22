@@ -1385,28 +1385,98 @@ async function openSimilar() {
   } catch (e) { console.warn(e); if (S.person) S.person.err = 'No se pudieron cargar sugerencias. Inténtalo más tarde.' }
   if (S.sheet === 'person' && S.person?.sim) renderPerson();
 }
+// Pelis y series: se puntúa cada candidata por lo que comparte de verdad con el título
+const KW_ES = { 'time travel': 'viajes en el tiempo', 'based on novel or book': 'basada en un libro', 'friendship': 'amistad', 'love': 'amor', 'revenge': 'venganza', 'heist': 'atracos', 'coming of age': 'hacerse mayor', 'high school': 'instituto', 'dystopia': 'distopía', 'artificial intelligence (a.i.)': 'inteligencia artificial', 'serial killer': 'asesino en serie', 'superhero': 'superhéroes', 'magic': 'magia', 'space': 'espacio', 'alien': 'extraterrestres', 'zombie': 'zombis', 'vampire': 'vampiros', 'haunted house': 'casa encantada', 'world war ii': 'II Guerra Mundial', 'survival': 'supervivencia', 'road trip': 'viaje en carretera', 'small town': 'pueblo pequeño', 'family': 'familia', 'musician': 'músicos', 'music': 'música', 'sports': 'deporte', 'police': 'policía', 'detective': 'detectives', 'murder': 'asesinato', 'kidnapping': 'secuestro', 'robot': 'robots', 'dinosaur': 'dinosaurios', 'christmas': 'Navidad', 'father son relationship': 'padre e hijo', 'mother daughter relationship': 'madre e hija', 'teenager': 'adolescentes', 'prison': 'cárcel', 'conspiracy': 'conspiración', 'post-apocalyptic future': 'posapocalíptico', 'dark comedy': 'comedia negra', 'satire': 'sátira', 'biography': 'biográfica', 'based on true story': 'hechos reales', 'wizard': 'magos', 'dragon': 'dragones', 'mafia': 'mafia', 'drug dealer': 'narcotráfico', 'spy': 'espías', 'hacker': 'hackers', 'scientist': 'científicos', 'inventor': 'inventos', 'adventure': 'aventura', 'treasure hunt': 'búsqueda del tesoro', 'pirate': 'piratas', 'psychological thriller': 'thriller psicológico', 'mind-bending': 'te da que pensar', 'philosophy': 'filosofía', 'romantic comedy': 'comedia romántica', 'parenthood': 'paternidad', 'divorce': 'divorcio', 'grief': 'duelo', 'cancer': 'enfermedad', 'aging': 'envejecer', 'lawyer': 'abogados', 'courtroom': 'juicios', 'journalism': 'periodismo', 'politics': 'política', 'war': 'guerra', 'cold war': 'Guerra Fría', 'kids': 'niños', 'animals': 'animales', 'dog': 'perros', 'ghost': 'fantasmas', 'demon': 'demonios', 'possession': 'posesiones', 'exorcism': 'exorcismos', 'paranormal': 'paranormal', 'supernatural': 'sobrenatural', 'nostalgic': 'nostalgia', '1980s': 'años 80', '1970s': 'años 70', '1990s': 'años 90', 'mockumentary': 'falso documental', 'workplace comedy': 'comedia de oficina', 'sitcom': 'sitcom', 'anthology': 'antología', 'multiple timelines': 'varias líneas temporales', 'parallel world': 'mundos paralelos', 'virtual reality': 'realidad virtual', 'cyberpunk': 'cyberpunk', 'mystery': 'misterio', 'whodunit': 'quién lo hizo', 'twist ending': 'giro final' };
 async function similarScreen(it) {
   const r = tmdbRefOf(it); if (!r) { const f = fichaOf(it); return (f?.recs || []).slice() }
-  const rec = await vcache('sim:' + r.type + r.id, () => tmdb(`/${r.type}/${r.id}/recommendations`)).catch(() => ({}));
-  let res = (rec.results || []).map(x => tmdbRec(x, r.type));
-  if (res.length < 8) { const sm = await vcache('smr:' + r.type + r.id, () => tmdb(`/${r.type}/${r.id}/similar`)).catch(() => ({})); res = res.concat((sm.results || []).filter(x => (x.vote_count || 0) >= 50).map(x => tmdbRec(x, r.type))) }
-  const seen = new Set(); return res.filter(x => x.poster && !seen.has(fkey(x)) && seen.add(fkey(x)));
-}
-async function similarBooks(it) {
-  const f = fichaOf(it), ref = it.ref || f?.ref; let cats = [];
-  try {
-    if (ref?.src === 'gb' && !S.gbDown) { const v = await vcache('gb:' + ref.id, () => gbooks('/volumes/' + enc(ref.id))); cats = (v.volumeInfo?.categories || []).flatMap(c => c.split('/').map(x => x.trim())).filter(x => x && !/^(general|fiction|ficción)$/i.test(x)) }
-    else if (ref?.src === 'ol') { const w = await vcache('olw:' + ref.id, () => fetch(`https://openlibrary.org/works/${enc(ref.id)}.json`).then(r => r.json())); cats = (w.subjects || []).slice(0, 4) }
-  } catch (e) { }
-  const me = norm(it.creator || f?.creator || ''), res = [];
-  const gbMap = j => (j.items || []).map(v => { const i = v.volumeInfo || {}; return { kind: 'libro', ref: { src: 'gb', id: v.id }, title: i.title || '', creator: (i.authors || []).slice(0, 2).join(', '), year: (i.publishedDate || '').slice(0, 4), poster: gbImg(i.imageLinks), n: i.ratingsCount || 0 } });
-  for (const c of cats.slice(-2).reverse()) {
-    if (S.gbDown) break;
-    try { const j = await vcache('gs:' + c, () => gbooks('/volumes', { q: `subject:"${c}"`, langRestrict: 'es', orderBy: 'relevance', maxResults: '30', printType: 'books' })); res.push(...gbMap(j).filter(r => r.creator && r.poster && norm(r.creator) !== me)) } catch (e) { }
-    if (res.length >= 8) break;
+  const T = r.type, det = await vcache('sdet:' + T + r.id, () => tmdb(`/${T}/${r.id}`, { append_to_response: 'keywords,credits' }));
+  const kws = (det.keywords?.keywords || det.keywords?.results || []).map(k => ({ id: k.id, n: k.name }));
+  const G = new Set((det.genres || []).map(g => g.id)), GN = new Map((det.genres || []).map(g => [g.id, g.name]));
+  const dirs = new Set(T === 'movie' ? (det.credits?.crew || []).filter(c => c.job === 'Director').map(c => c.id) : (det.created_by || []).map(c => c.id));
+  const cast = (det.credits?.cast || []).slice(0, 6), castIds = new Map(cast.map(c => [c.id, c.name]));
+  const year = +(det.release_date || det.first_air_date || '').slice(0, 4) || 0, lang = det.original_language;
+  const coll = det.belongs_to_collection?.id;
+  // Candidatas: recomendaciones, similares y títulos con los mismos temas y género
+  const get = (path, p = {}) => vcache('sc:' + path + JSON.stringify(p), () => tmdb(path, p)).then(j => j.results || []).catch(() => []);
+  const [rc1, rc2, sm1, dk] = await Promise.all([get(`/${T}/${r.id}/recommendations`), get(`/${T}/${r.id}/recommendations`, { page: 2 }), get(`/${T}/${r.id}/similar`),
+    kws.length && G.size ? get(`/discover/${T}`, { with_keywords: kws.slice(0, 6).map(k => k.id).join('|'), with_genres: [...G][0], sort_by: 'vote_count.desc', 'vote_count.gte': 100 }) : Promise.resolve([])]);
+  const C = new Map();
+  const put = (x, src) => { if (!x.id || x.id === r.id || x.adult) return; const e = C.get(x.id) || { x, src: new Set() }; e.src.add(src); C.set(x.id, e) };
+  rc1.concat(rc2).forEach(x => put(x, 'rec')); sm1.forEach(x => put(x, 'sim')); dk.forEach(x => put(x, 'kw'));
+  const pre = e => { const g = (e.x.genre_ids || []).filter(id => G.has(id)).length; return g * 2 + (e.src.has('rec') ? 1.5 : 0) + (e.src.has('kw') ? 1 : 0) + Math.min(1, (e.x.vote_count || 0) / 2000) };
+  const top = [...C.values()].filter(e => (e.x.vote_count || 0) >= 30 && e.x.poster_path).sort((a, b) => pre(b) - pre(a)).slice(0, 28);
+  // Detalle de las mejores: temas, director y reparto
+  await Promise.all(top.map(async e => { try { e.d = await vcache('sdet:' + T + e.x.id, () => tmdb(`/${T}/${e.x.id}`, { append_to_response: 'keywords,credits' })) } catch (x) { e.d = null } }));
+  const KS = new Map(kws.map(k => [k.id, k.n]));
+  // Un tema que comparten casi todas las candidatas (p. ej. «viajes en el tiempo» si se buscó por él) dice poco: pesa menos
+  const kf = new Map(); for (const e of top) for (const k of (e.d?.keywords?.keywords || e.d?.keywords?.results || [])) if (KS.has(k.id)) kf.set(k.id, (kf.get(k.id) || 0) + 1);
+  const kw = id => Math.min(1.6, 0.5 + Math.log(1 + top.length / (kf.get(id) || 1)) * 0.6);
+  const out = [];
+  for (const e of top) {
+    const d = e.d || {}, gids = (d.genres || []).map(g => g.id).concat(e.x.genre_ids || []);
+    const gShared = [...new Set(gids.filter(id => G.has(id)))]; if (G.size && !gShared.length) continue;
+    // Animación, documental o infantil solo si el original también lo es
+    const mism = [16, 99, 10751, 10762].some(id => G.has(id) !== gids.includes(id) && (id !== 10751 || !G.has(16)));
+    if ([99].some(id => G.has(id) !== gids.includes(id))) continue;
+    const kObj = (d.keywords?.keywords || d.keywords?.results || []).filter(k => KS.has(k.id)), kShared = kObj.map(k => k.name), kScore = kObj.reduce((a, k) => a + kw(k.id), 0);
+    const dShared = (T === 'movie' ? (d.credits?.crew || []).filter(c => c.job === 'Director') : (d.created_by || [])).some(c => dirs.has(c.id));
+    const cShared = (d.credits?.cast || []).slice(0, 10).filter(c => castIds.has(c.id)).map(c => c.name);
+    const y = +(d.release_date || d.first_air_date || e.x.release_date || e.x.first_air_date || '').slice(0, 4) || 0;
+    if (coll && d.belongs_to_collection?.id === coll) continue; // las de la misma saga ya están en la saga
+    const votes = d.vote_count || e.x.vote_count || 0;
+    let sc = 3 * gShared.length / Math.max(1, G.size) + Math.min(6, kScore) + (dShared ? 2 : 0) + 0.7 * Math.min(3, cShared.length)
+      + (year && y ? (Math.abs(y - year) <= 8 ? 1 : Math.abs(y - year) <= 15 ? 0.5 : 0) : 0) + (lang && (d.original_language || e.x.original_language) === lang ? 0.4 : 0)
+      + (e.src.has('rec') ? 1.5 : 0) + (e.src.has('sim') ? 0.3 : 0) + Math.max(-1, Math.min(1, ((d.vote_average || e.x.vote_average || 6) - 6.3) * 0.5))
+      + Math.min(2.2, Math.log10(1 + votes) * 0.6) - (mism ? 2.5 : 0);
+    if (!kShared.length && !dShared && !cShared.length && !e.src.has('rec')) sc -= 1.5;
+    const why = [];
+    if (dShared) why.push(T === 'movie' ? 'Mismo director' : 'Mismos creadores');
+    const kEs = kShared.map(k => KW_ES[k.toLowerCase()]).filter(Boolean);
+    const more = kShared.length - Math.min(2, kEs.length);
+    if (kEs.length) why.push(kEs.slice(0, 2).join(', ') + (more > 0 ? ` y ${more} ${more === 1 ? 'tema' : 'temas'} más` : ''));
+    else if (kShared.length) why.push(gShared.map(id => GN.get(id)).filter(Boolean).slice(0, 2).join(' y ').toLowerCase() + ` · ${kShared.length} ${kShared.length === 1 ? 'tema' : 'temas'} en común`);
+    if (cShared.length) why.push('Con ' + cShared.slice(0, 2).join(' y '));
+    if (year && y && Math.abs(y - year) <= 8 && why.length < 2) why.push('misma época');
+    if (!why.length && gShared.length) why.push(gShared.map(id => GN.get(id)).filter(Boolean).slice(0, 2).join(' y ').toLowerCase());
+    out.push({ ...tmdbRec(d.id ? d : e.x, T), poster: img((d.poster_path || e.x.poster_path)), why: why.join(' · '), sc });
   }
-  // Si no hay temas, otros libros del mismo autor
-  if (res.length < 4 && me) { try { res.push(...(await authorBooks(it.creator || f.creator))) } catch (e) { } }
+  return out.sort((a, b) => b.sc - a.sc);
+}
+// Libros: temas concretos en común (Open Library), dando más peso a los temas poco frecuentes
+const SUBJ_ES = { magic: 'magia', witches: 'brujas', wizards: 'magos', witchcraft: 'brujería', monsters: 'monstruos', ghosts: 'fantasmas', dragons: 'dragones', fantasy: 'fantasía', 'fantasy fiction': 'fantasía', dystopia: 'distopía', dystopias: 'distopía', survival: 'supervivencia', 'survival skills': 'supervivencia', adventure: 'aventura', 'adventure and adventurers': 'aventuras', assassins: 'asesinos', quests: 'misiones', 'quests (expeditions)': 'misiones', rulers: 'reyes y reinos', kings: 'reyes', 'kings and rulers': 'reyes y reinos', 'fathers and sons': 'padres e hijos', 'mothers and daughters': 'madres e hijas', 'horror tales': 'terror', horror: 'terror', prisoners: 'prisioneros', apocalypse: 'apocalipsis', 'heroes and heroines': 'héroes', heroes: 'héroes', 'gods and goddesses': 'dioses', friendship: 'amistad', schools: 'escuelas', 'boarding schools': 'internados', 'school stories': 'colegios', orphans: 'huérfanos', 'time travel': 'viajes en el tiempo', space: 'espacio', 'outer space': 'espacio', 'interplanetary voyages': 'viajes espaciales', 'life on other planets': 'vida extraterrestre', 'science fiction': 'ciencia ficción', robots: 'robots', 'artificial intelligence': 'inteligencia artificial', 'serial murderers': 'asesinos en serie', murder: 'asesinatos', detectives: 'detectives', 'private investigators': 'detectives privados', police: 'policía', 'missing persons': 'desapariciones', revenge: 'venganza', love: 'amor', 'man-woman relationships': 'relaciones de pareja', families: 'familias', family: 'familia', marriage: 'matrimonio', war: 'guerra', 'world war, 1939-1945': 'II Guerra Mundial', history: 'historia', vampires: 'vampiros', werewolves: 'hombres lobo', zombies: 'zombis', 'supernatural': 'sobrenatural', mystery: 'misterio', suspense: 'suspense', 'coming of age': 'hacerse mayor', teenagers: 'adolescentes', 'voyages and travels': 'viajes', 'description and travel': 'viajes', islands: 'islas', 'shipwrecks': 'naufragios', pirates: 'piratas', 'imaginary places': 'mundos imaginarios', 'good and evil': 'el bien y el mal', 'magicians': 'magos', 'princesses': 'princesas', 'animals': 'animales', 'dogs': 'perros', 'cats': 'gatos', 'humorous stories': 'humor', 'humor': 'humor', 'spies': 'espías', 'espionage': 'espionaje', 'conspiracies': 'conspiraciones', 'politics': 'política', 'social classes': 'clases sociales', 'religion': 'religión', 'death': 'muerte', 'grief': 'duelo', 'writers': 'escritores', 'authors': 'escritores', 'books and reading': 'libros y lectura' };
+const GENERIC_SUBJ = /award|winner|prize|^(fiction|ficción|novela|novels?|literature|literatura|english|american|british|spanish|juvenile|young adult|accessible book|protected daisy|in library|large type|lending library|open library|reading level|nyt|new york times|bestseller|translations?|fiction in english|general|long now|internet archive|award|staff picks|ficción juvenil|literatura juvenil)/i;
+async function similarBooks(it) {
+  const f = fichaOf(it), title = String(it.title || '').split(/[:(]/)[0].trim(), author = it.creator || f?.creator || '';
+  let subj = [], workKey = '';
+  try {
+    const j = await vcache('olsrc:' + norm(title + author), () => fetch(`https://openlibrary.org/search.json?q=${enc(title + ' ' + (norm(author).split(' ').filter(Boolean).pop() || ''))}&fields=key,title,subject,author_name&limit=3`).then(r => r.json()));
+    const d = (j.docs || [])[0]; workKey = d?.key || ''; subj = (d?.subject || []).filter(x => x.length < 40 && !GENERIC_SUBJ.test(x) && !/fiction|--|\(|\d|:|language|materials|translat|romans|audience|works|stories|novelas|literatura|ficci/i.test(x) && !/[A-ZÁÉÍÓÚ]{4,}/.test(x)).slice(0, 10);
+  } catch (e) { }
+  const res = [];
+  if (subj.length) {
+    const qs = subj.slice(0, 8).map(x => `subject:"${x.replace(/"/g, '')}"`).join(' OR ');
+    try {
+      const j = await vcache('olsim:' + qs, () => fetch(`https://openlibrary.org/search.json?q=${enc(qs)}&fields=key,title,author_name,first_publish_year,cover_i,subject,ratings_count,ratings_average,language&limit=80`).then(r => r.json()));
+      const docs = (j.docs || []).filter(d => d.key !== workKey && d.cover_i && d.title && /^[\p{Script=Latin}\d\s\p{P}\p{S}]+$/u.test(d.title));
+      const S0 = new Set(subj.map(x => x.toLowerCase())), freq = new Map();
+      for (const d of docs) for (const x of new Set((d.subject || []).map(x => x.toLowerCase()))) if (S0.has(x)) freq.set(x, (freq.get(x) || 0) + 1);
+      const me = norm(author).split(' ').pop(), perAuthor = new Map();
+      for (const d of docs) {
+        const sh = [...new Set((d.subject || []).map(x => x.toLowerCase()))].filter(x => S0.has(x)); if (sh.length < 2) continue;
+        const au = (d.author_name || [])[0] || '', sameAu = me && norm(au).includes(me);
+        let sc = sh.reduce((a, x) => a + Math.log(1 + docs.length / (freq.get(x) || 1)), 0) + Math.log10(1 + (d.ratings_count || 0)) * 0.8 + ((d.ratings_average || 0) >= 4 ? 0.5 : 0) + ((d.language || []).includes('spa') ? 0.6 : 0) - (sameAu ? 3 : 0);
+        const why = sh.sort((a, b) => (!!SUBJ_ES[b] - !!SUBJ_ES[a]) || (freq.get(a) || 0) - (freq.get(b) || 0)).slice(0, 3).map(x => SUBJ_ES[x] || SUBJ[x] || x);
+        res.push({ kind: 'libro', ref: { src: 'ol', id: String(d.key).split('/').pop() }, title: d.title, creator: (d.author_name || []).slice(0, 2).join(', '), year: d.first_publish_year ? String(d.first_publish_year) : '', poster: olCover(d.cover_i), why: 'Temas en común: ' + why.join(', '), sc, au: norm(au) });
+      }
+      res.sort((a, b) => b.sc - a.sc);
+      // Como mucho uno del mismo autor en la primera tanda
+      const out = []; for (const r of res) { const n = perAuthor.get(r.au) || 0; if (n >= 1) continue; perAuthor.set(r.au, n + 1); out.push(r) }
+      if (out.length >= 4) return out;
+      res.length = 0; res.push(...out);
+    } catch (e) { }
+  }
+  // Si no hay temas en Open Library, otros libros del mismo autor
+  if (res.length < 4 && author) { try { res.push(...(await authorBooks(author)).map(b => ({ ...b, why: 'Del mismo autor' }))) } catch (e) { } }
   const seen = new Set(); return res.filter(r => { const k = core(r.title); if (seen.has(k)) return false; seen.add(k); return true });
 }
 
@@ -1463,7 +1533,7 @@ function renderPerson() {
   const rows = (P2.list || []).map((r, i) => {
     const mine = inMyLists(r), fut = r.date && r.date > hoy;
     const st = mine ? `<button class="sm" data-act="personopen" data-v="${esc(mine.id)}">${mine.status === 'terminado' ? '✓ ' + (lib ? 'Leído' : 'Vista') : 'En tu lista'}</button>` : `<span class="pbtns"><button class="sm" data-act="personview" data-v="${i}" aria-label="Ver ${esc(r.title)}">Ver</button><button class="sm ghost" data-act="personadd" data-v="${i}" aria-label="Añadir ${esc(r.title)} a tu lista">＋ Mi lista</button></span>`;
-    return `<li>${r.poster ? `<img src="${esc(r.poster)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : '<span class="ph"></span>'}<span class="st"><b>${esc(r.title)}</b><span>${esc(fut ? 'Próximamente · ' + fechaES(r.date) : (r.year || ''))}${r.kind === 'serie' ? ' · Serie' : ''}${r.roles?.length ? ' · ' + esc(P2.act ? r.roles[0] : r.roles.join(', ')) : ''}</span></span>${st}</li>`;
+    return `<li>${r.poster ? `<img src="${esc(r.poster)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : '<span class="ph"></span>'}<span class="st"><b>${esc(r.title)}</b><span>${esc(fut ? 'Próximamente · ' + fechaES(r.date) : (r.year || ''))}${r.kind === 'serie' ? ' · Serie' : ''}${r.roles?.length ? ' · ' + esc(P2.act ? r.roles[0] : r.roles.join(', ')) : ''}</span>${P2.sim && r.why ? `<em class="swhy">${esc(r.why)}</em>` : ''}</span>${st}</li>`;
   }).join('');
   const ph = P2.photo ? img(P2.photo, 'w185') : P2.photoUrl || '';
   openSheet(`<div class="phead">${ph ? `<img class="pav" src="${esc(ph)}" alt="" referrerpolicy="no-referrer">` : ''}<div><h2 style="padding-right:40px">${P2.sim ? '✨ Similares' : esc(P2.name)}</h2>
