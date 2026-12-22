@@ -9,7 +9,7 @@ const K = { libro: { n: 'Libro', c: 'Autor/a', s: ['Por leer', 'Leyendo', 'Leíd
 const ST = ['pendiente', 'empezado', 'terminado'];
 const PAL = [['#2b2d6e', '#ffc145'], ['#d7263d', '#fff1d6'], ['#0f5257', '#f6d8ae'], ['#3d1f4f', '#ff9fb6'], ['#1d3557', '#a8dadc'], ['#e85d04', '#1b1a2e'], ['#5e2bff', '#f1f0ff'], ['#1b1a2e', '#ff6b6b']];
 const ICON = { libro: '<path d="M3 5h6a3 3 0 0 1 3 3v12a2 2 0 0 0-2-2H3z"/><path d="M21 5h-6a3 3 0 0 0-3 3v12a2 2 0 0 1 2-2h7z"/>', serie: '<rect x="3" y="7" width="18" height="12" rx="2"/><path d="M8 3l4 4 4-3"/>', peli: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 4v16M17 4v16M3 9h4M3 15h4M17 9h4M17 15h4"/>' };
-const TABS = ['mi-lista', 'familia', 'recibidas', 'descubrir'];
+const TABS = ['mi-lista', 'grupo', 'recibidas', 'descubrir'];
 const WEEK = 7 * 864e5;
 
 const S = { famView: 'comun', otherId: null, other: [], otherUnsub: null, statsSent: '', tab: 'mi-lista', kind: 'todo', status: 'todos', q: '', box: 'in', mine: [], fam: [], inbox: [], sent: [], mem: {}, fichas: {}, sugg: [], hidden: {}, uid: null, perfil: null, g: null, groups: {}, gv: {}, busyK: new Set(), lerr: {}, sheet: '', cur: null, form: null, loaded: false };
@@ -749,14 +749,14 @@ function render() {
   $$('.tabs a').forEach(a => a.setAttribute('aria-current', a.getAttribute('href').slice(1) === S.tab ? 'page' : 'false'));
   const n = S.inbox.filter(x => x.state === 'nueva').length; $('#badge').textContent = n || ''; $('#badge').hidden = !n;
   { const hg = $('#hg'), gn = S.g ? gName(S.g) : ''; hg.textContent = gn; hg.hidden = !gn; hg.title = gn ? 'Cambiar de grupo (ahora: ' + gn + ')' : ''; document.title = gn ? 'Recomendados · ' + gn : 'Recomendados' }
-  $('#agr').setAttribute('aria-pressed', S.agrupar); $('#agr').hidden = S.kind === 'saga' || (S.tab !== 'mi-lista' && S.tab !== 'familia'); $('#hello').textContent = S.perfil?.alias ? 'Hola, ' + S.perfil.alias : 'Perfil'; $('#tabg').textContent = S.g ? gName(S.g) : 'Grupo'; { const sb = $('#shareapp'), on = !!S.mem[S.uid]?.publico; sb.hidden = !S.mem[S.uid]; sb.classList.toggle('on', on); sb.querySelector('span').textContent = on ? 'Lista compartida' : 'Compartir mi lista'; sb.setAttribute('aria-pressed', on) }
+  $('#agr').setAttribute('aria-pressed', S.agrupar); $('#agr').hidden = S.kind === 'saga' || (S.tab !== 'mi-lista' && S.tab !== 'grupo'); $('#hello').textContent = S.perfil?.alias ? 'Hola, ' + S.perfil.alias : 'Perfil'; $('#tabg').textContent = S.g ? gName(S.g) : 'Grupo'; { const sb = $('#shareapp'), on = !!S.mem[S.uid]?.publico; sb.hidden = !S.mem[S.uid]; sb.classList.toggle('on', on); sb.querySelector('span').textContent = on ? 'Lista compartida' : 'Compartir mi lista'; sb.setAttribute('aria-pressed', on) }
   $$('.chips button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === S.kind)));
   $('#status').value = S.status; $('#orden').value = S.orden; $('#orden').hidden = S.tab === 'recibidas' || S.tab === 'descubrir';
   $('#status').hidden = S.tab === 'recibidas' || S.tab === 'descubrir'; $('#q').hidden = S.tab === 'descubrir';
   $('#fab').hidden = S.tab === 'recibidas' || S.tab === 'descubrir';
   const v = $('#view');
   if (!S.loaded && S.tab !== 'descubrir') { v.innerHTML = '<p class="mut">Cargando…</p>'; return }
-  v.innerHTML = installBar() + (S.tab === 'mi-lista' ? dupBar(S.mine, 'mine') + grid(S.mine, 'mine') : S.tab === 'familia' ? famView() : S.tab === 'recibidas' ? inboxView() : discoverView());
+  v.innerHTML = installBar() + (S.tab === 'mi-lista' ? dupBar(S.mine, 'mine') + grid(S.mine, 'mine') : S.tab === 'grupo' ? famView() : S.tab === 'recibidas' ? inboxView() : discoverView());
 }
 
 /* ---------- hojas ---------- */
@@ -1212,7 +1212,7 @@ async function together(f) {
 const onbKey = () => 'rec.onb.' + S.uid;
 function maybeOnboard() {
   // ?bienvenida en el enlace la abre siempre (para probarla)
-  if (S.uid && !S.onbShown && new URLSearchParams(location.search).has('bienvenida')) { if ($('#app').hidden || S.sheet) { setTimeout(maybeOnboard, 1500); return } S.onbShown = true; openOnboard(false); return }
+  if (S.uid && !S.onbShown && new URLSearchParams(location.search).has('bienvenida')) { if ($('#app').hidden || S.sheet) { setTimeout(maybeOnboard, 1500); return } S.onbShown = true; openOnboard(false); try { const u = new URL(location.href); u.searchParams.delete('bienvenida'); history.replaceState(history.state, '', u.pathname + u.search + u.hash) } catch (e) { } return }
   if (!S.uid || S.onbShown || S.mine.length) return;
   // Se ofrece hasta 3 veces (una por visita) mientras la lista siga vacía
   try { const v = localStorage.getItem(onbKey()); if (v === 'done' || +v >= 3) return } catch (e) { }
@@ -1593,7 +1593,7 @@ function openForm(it, ctx) {
    <div class="two"><label><span id="clab">${K[kind].c}</span><input name="creator" maxlength="80" value="${v('creator')}"></label><label>Año<input name="year" inputmode="numeric" maxlength="4" value="${v('year')}"></label></div>
    ${S.form.ctx === 'inbox' ? '' : `<label>¿Quién te lo recomendó?<input name="by" maxlength="60" placeholder="Ej.: mi hermana, un compañero, un podcast…" value="${v('by')}"></label>`}
    <label>Nota<textarea name="note" rows="2" maxlength="400" placeholder="Por qué te lo recomendaron, dónde verlo…">${v('note')}</textarea></label>
-   ${it ? '' : `<div class="destw"><span class="lbl">Guardar en</span><div class="seg" role="radiogroup" aria-label="Guardar en"><label><input type="radio" name="dest" value="mine" ${S.tab !== 'familia' ? 'checked' : ''}><span>Mi lista</span></label><label><input type="radio" name="dest" value="fam" ${S.tab === 'familia' ? 'checked' : ''}><span>Grupo</span></label></div></div>`}
+   ${it ? '' : `<div class="destw"><span class="lbl">Guardar en</span><div class="seg" role="radiogroup" aria-label="Guardar en"><label><input type="radio" name="dest" value="mine" ${S.tab !== 'grupo' ? 'checked' : ''}><span>Mi lista</span></label><label><input type="radio" name="dest" value="fam" ${S.tab === 'grupo' ? 'checked' : ''}><span>Grupo</span></label></div></div>`}
    <button class="pri wide" type="submit">${it ? 'Guardar cambios' : 'Añadir'}</button>
   </form>`, 'form');
 }
@@ -1822,7 +1822,7 @@ function renderImport() {
   openSheet(`<h2 style="padding-right:40px">Revisa la importación</h2>
    <p class="mut small">${busy ? `Reconociendo títulos… ${I.done} de ${total}` : `${total} títulos reconocidos. Corrige el tipo si hace falta, pulsa «Otra» si no es la versión que querías o desmarca lo que no quieras importar.`}</p>
    <div class="imp">${I.rows.map(row).join('')}</div>
-   <form data-form="doimport"><div class="destw"><span class="lbl">Guardar en</span><div class="seg" role="radiogroup" aria-label="Guardar en"><label><input type="radio" name="dest" value="mine" ${S.tab !== 'familia' ? 'checked' : ''}><span>Mi lista</span></label><label><input type="radio" name="dest" value="fam" ${S.tab === 'familia' ? 'checked' : ''}><span>Grupo</span></label></div></div>
+   <form data-form="doimport"><div class="destw"><span class="lbl">Guardar en</span><div class="seg" role="radiogroup" aria-label="Guardar en"><label><input type="radio" name="dest" value="mine" ${S.tab !== 'grupo' ? 'checked' : ''}><span>Mi lista</span></label><label><input type="radio" name="dest" value="fam" ${S.tab === 'grupo' ? 'checked' : ''}><span>Grupo</span></label></div></div>
    <label>¿Quién os lo recomendó? (opcional, para todos)<input name="by" maxlength="60"></label>
    <button class="pri wide" type="submit" ${busy || !n ? 'disabled' : ''}>${busy ? 'Espera un momento…' : `Importar ${n} título${n === 1 ? '' : 's'}`}</button></form>`, 'import', true);
   const nf = $('form[data-form=doimport]'); if (nf) { nf.elements.by.value = keepBy; if (keepDest) nf.querySelector(`[name=dest][value=${keepDest}]`).checked = true }
@@ -1846,7 +1846,7 @@ async function doImport(f) {
     if (ok === true) made.push(base);
   }
   closeSheet(); toast(`${made.length} título${made.length === 1 ? '' : 's'} importado${made.length === 1 ? '' : 's'}` + (dups ? ` · ${dups} ya estaba${dups === 1 ? '' : 'n'}` : ''));
-  setTimeout(() => { location.hash = dest === 'fam' ? 'familia' : 'mi-lista' }, 200);
+  setTimeout(() => { location.hash = dest === 'fam' ? 'grupo' : 'mi-lista' }, 200);
   for (const it of made.slice(0, 60)) await enrich(it, false);
 }
 
@@ -1906,7 +1906,7 @@ const A = {
   prevfam: async () => { const it = S.cur.it; if (await addNew(FAM(), { ...pick(it), note: '', by: it._back?.sim ? '' : it._back?.name || '', addedBy: S.uid, seenBy: [], created: Date.now() }, 'Añadido al grupo') === true) refreshDetail() },
   personback: () => { const c = S.person?.from; S.person = null; if (c) openItem(c.ctx, c.id); else closeSheet() },
   sagalist: () => openSagaList(),
-  sagaopenl: b => { S.saga = null; openSaga(b.dataset.v, S.tab === 'familia' ? 'fam' : 'mine') },
+  sagaopenl: b => { S.saga = null; openSaga(b.dataset.v, S.tab === 'grupo' ? 'fam' : 'mine') },
   sagactx: b => { S.saga.ctx = b.dataset.v; renderSaga() },
   together: () => openTogether(),
   plats: () => openPlats(),
@@ -1983,7 +1983,7 @@ document.addEventListener('input', e => {
   else if (S.form && t.name === 'title') { if (S.form.ref && t.value !== S.form.picked) { S.form.ref = null; S.form.poster = ''; $('#linked').textContent = '' } liveSearch() }
 });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#sheet').hidden) requestClose() });
-function route() { const h = location.hash.slice(1); S.tab = TABS.includes(h) ? h : 'mi-lista'; render(); window.scrollTo(0, 0); autoDiscover() }
+function route() { if (location.hash === '#familia') { history.replaceState(null, '', location.pathname + location.search + '#grupo') } const h = location.hash.slice(1); S.tab = TABS.includes(h) ? h : 'mi-lista'; render(); window.scrollTo(0, 0); autoDiscover() }
 addEventListener('hashchange', route);
 
 /* ---------- arranque ---------- */
@@ -2216,7 +2216,7 @@ async function acceptCode(code) {
     const r = await joinByCode(code, S.perfil.alias);
     S.perfil.grupos = [...new Set([...(S.perfil.grupos || []), r.g])]; syncGroups(); setGroup(r.g);
     closeSheet(); toast(r.ya ? 'Ya estabas en «' + r.nombre + '»' : 'Te has unido a «' + r.nombre + '»');
-    if (location.hash !== '#familia') location.hash = 'familia';
+    if (location.hash !== '#grupo') location.hash = 'grupo';
   } catch (e) { console.warn(e); toast(e?.code === 'no-invite' || e?.code === 'permission-denied' ? 'Ese enlace de invitación no existe o ya no vale.' : 'No se pudo completar.'); closeSheet() }
 }
 /* ---------- estadísticas ---------- */
