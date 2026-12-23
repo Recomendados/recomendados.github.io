@@ -61,6 +61,18 @@ service cloud.firestore {
         && optStr(d(), 'dia', 10) && optNum(d(), 'ultima', 0, 9999999999999);
     }
     // ¿Me ha enseñado su lista personal en alguno de mis grupos? (máximo 5 grupos)
+    // Quien administra la app (para leer el uso de toda la app: solo cifras)
+    function isOwner() { return signedIn() && me() == 'hXs7mlgpJ9cXzJP46vK8Dhn77Ze2'; }
+    function validUso() {
+      return d().keys().hasOnly(['items', 'libros', 'series', 'pelis', 'vistos', 'puntuados', 'enviados', 'dia', 'ultima', 'alta', 'grupos', 'gl', 'disp'])
+        && d().items is int && d().items >= 0 && d().items < 100000
+        && optNum(d(), 'libros', 0, 100000) && optNum(d(), 'series', 0, 100000) && optNum(d(), 'pelis', 0, 100000)
+        && optNum(d(), 'vistos', 0, 100000) && optNum(d(), 'puntuados', 0, 100000) && optNum(d(), 'enviados', 0, 100000)
+        && optStr(d(), 'dia', 10) && optNum(d(), 'ultima', 0, 9999999999999) && optNum(d(), 'alta', 0, 9999999999999)
+        && (!('grupos' in d()) || (d().grupos is list && d().grupos.size() <= 20))
+        && (!('gl' in d()) || (d().gl is map && d().gl.size() <= 20))
+        && (!('disp' in d()) || d().disp in ['movil', 'ordenador']);
+    }
     function sharedWithMe(uid) {
       let v = get(/databases/$(database)/documents/perfiles/$(uid)).data.get('visibleEn', []);
       return (v.size() > 0 && inGroup(v[0])) || (v.size() > 1 && inGroup(v[1])) || (v.size() > 2 && inGroup(v[2]))
@@ -164,6 +176,13 @@ service cloud.firestore {
         allow read: if inGroup(g);
         allow write: if inGroup(g) && me() == uid && validStats();
       }
+    }
+
+    // Uso de la app: cada persona escribe solo sus cifras; las lee ella y quien administra la app.
+    match /uso/{uid} {
+      allow read: if isOwner() || (signedIn() && me() == uid);
+      allow create, update: if signedIn() && me() == uid && validUso();
+      allow delete: if signedIn() && me() == uid;
     }
 
     // Invitaciones: el ID es el código. Se puede abrir sabiendo el código, pero no listar.

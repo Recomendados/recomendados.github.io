@@ -1865,7 +1865,7 @@ function openMe() {
   openSheet(`<h2 style="padding-right:40px">Tu perfil</h2>
   <form data-form="name"><label>Tu nombre (lo ven tus grupos)<input name="alias" maxlength="40" required value="${esc(S.perfil?.alias || '')}"></label><button class="pri" type="submit">Guardar nombre</button></form>
   <label class="toggle sml"><input type="checkbox" data-act="buscable" ${S.perfil?.buscable === false ? '' : 'checked'}> Que otras personas de la app puedan encontrarme por mi correo para enviarme recomendaciones</label>
-  <div class="acts"><button data-act="groups">Tus grupos</button><button data-act="plats">▶ Mis plataformas</button><button data-act="newsopen">🎞️ Novedades</button><button data-act="sagalist">📚 Tus sagas</button><button data-act="stats">Estadísticas de «${esc(gName(S.g))}»</button><a class="btnlink" href="https://galarragadev.featurebase.app/" target="_blank" rel="noopener">💡 Pedir mejoras o avisar de fallos</a></div>
+  <div class="acts"><button data-act="groups">Tus grupos</button><button data-act="plats">▶ Mis plataformas</button><button data-act="newsopen">🎞️ Novedades</button><button data-act="sagalist">📚 Tus sagas</button><button data-act="stats">Estadísticas de «${esc(gName(S.g))}»</button>${isOwner() ? '<button data-act="usage">📊 Uso de toda la app</button>' : ''}<a class="btnlink" href="https://galarragadev.featurebase.app/" target="_blank" rel="noopener">💡 Pedir mejoras o avisar de fallos</a></div>
   <p class="mut small">Has entrado como ${esc(auth.currentUser?.email || '')}</p><button class="ghost sm" data-act="onbopen">Ver la bienvenida de los nuevos usuarios</button><button class="ghost sm" data-act="logout">Cerrar sesión</button>`, 'me');
 }
 async function saveName(f) {
@@ -2094,6 +2094,7 @@ const A = {
   othermine: async () => { const it = S.cur.it; if (await addNew(P.mine(), { ...pickL(it), note: '', by: who(S.otherId), status: 'pendiente', rating: 0, created: Date.now() }, 'Guardado en tu lista')) closeSheet() },
   otherfam: async () => { const it = S.cur.it; if (await addNew(FAM(), { ...pickL(it), note: '', by: who(S.otherId), addedBy: S.uid, seenBy: [], created: Date.now() }, 'Añadido al grupo')) closeSheet() },
   stats: () => openStats(),
+  usage: () => openUsage(),
   groups: () => openGroups(),
   buscable: async b => { const on = b.checked; if (await run(() => F.setDoc(D('perfiles', S.uid), { buscable: on }, { merge: true }), on ? 'Te pueden encontrar por tu correo' : 'Ya no te encontrarán por tu correo')) { S.perfil.buscable = on; syncDirectory() } },
   agrupar: () => { S.agrupar = !S.agrupar; savePrefs(); render(); if (S.agrupar) { loadCols(); loadBookSeries() } toast(S.agrupar ? 'Sagas agrupadas' : 'Sagas sin agrupar') },
@@ -2407,6 +2408,11 @@ function queueStats() {
     const st = { items: S.mine.length, libros: c('libro'), series: c('serie'), pelis: c('peli'), vistos: S.mine.filter(x => x.status === 'terminado').length, puntuados: S.mine.filter(x => myNota(x) > 0).length, enviados: S.sent.length, dia: day };
     const key = JSON.stringify(st); if (key === S.statsSent) return;
     try { await Promise.all((S.perfil?.grupos || []).map(g => F.setDoc(D('grupos', g, 'estad', S.uid), { ...st, ultima: Date.now() }))); S.statsSent = key } catch (e) { console.warn(e) }
+    // Uso de la app (para el panel de quien la administra): solo cifras, nunca títulos ni nombres
+    try {
+      const gl = S.g ? { [S.g]: S.fam.length } : {}, alta = Date.parse(auth.currentUser?.metadata?.creationTime || '') || Number(S.perfil?.creado) || Date.now();
+      await F.setDoc(D('uso', S.uid), { ...st, ultima: Date.now(), alta, grupos: (S.perfil?.grupos || []).slice(0, 20), gl, disp: matchMedia('(pointer:coarse)').matches ? 'movil' : 'ordenador' });
+    } catch (e) { console.warn(e) }
   }, 4000);
 }
 async function openStats() {
@@ -2434,6 +2440,41 @@ async function openStats() {
    ${rated.length ? `<h3 class="sth">Mejor valorados en el grupo</h3><ol class="top">${rated.map(x => `<li>${esc(x.f.title)} <span class="mut">${x.a.a}/10 · ${x.a.n} voto${x.a.n > 1 ? 's' : ''}</span></li>`).join('')}</ol>` : ''}
    ${most.length ? `<h3 class="sth">Más votados</h3><ol class="top">${most.map(x => `<li>${esc(x.f.title)} <span class="mut">${x.a.n} voto${x.a.n > 1 ? 's' : ''} · ${x.a.a}/10</span></li>`).join('')}</ol>` : ''}
    <p class="mut small">Lista común: ${S.fam.length} títulos, ${famSeen} ya vistos o leídos por alguien. Las cifras de cada persona se actualizan cuando abre la app; quien aún no la ha abierto con esta versión sale a cero. Solo se comparten números, nunca los títulos de las listas privadas.</p>`, 'stats');
+}
+// ---------- uso de toda la app (solo para quien la administra) ----------
+const OWNER_UID = 'hXs7mlgpJ9cXzJP46vK8Dhn77Ze2';   // cuenta de quien administra la app (UID de Firebase)
+const isOwner = () => auth.currentUser?.uid === OWNER_UID;
+async function openUsage() {
+  if (!isOwner()) return;
+  openSheet('<h2 style="padding-right:40px">Uso de la app</h2><p class="mut">Cargando…</p>', 'usage');
+  let us = [], fi = [];
+  try { us = (await F.getDocs(F.collection(db, 'uso'))).docs.map(d => d.data()) } catch (e) { console.warn(e); if (S.sheet === 'usage') openSheet('<h2 style="padding-right:40px">Uso de la app</h2><p class="err">No se pudieron leer los datos de uso.</p>', 'usage'); return }
+  try { fi = (await F.getDocs(F.collection(db, 'fichas'))).docs.map(d => d.data()) } catch (e) { console.warn(e) }
+  if (S.sheet !== 'usage') return;
+  const now = Date.now(), D1 = 864e5, n = v => Number(v || 0), sum = k => us.reduce((t, u) => t + n(u[k]), 0);
+  const act = d => us.filter(u => u.ultima && now - u.ultima < d * D1).length, nuevos = d => us.filter(u => u.alta && now - u.alta < d * D1).length;
+  const grupos = new Set(us.flatMap(u => u.grupos || []));
+  const gl = {}; us.forEach(u => Object.entries(u.gl || {}).forEach(([g, c]) => { gl[g] = Math.max(gl[g] || 0, n(c)) }));
+  const enGrupos = Object.values(gl).reduce((t, c) => t + c, 0);
+  const tile = (v, l) => `<div class="tile"><b>${esc(String(v))}</b><span>${esc(l)}</span></div>`;
+  const bars = (rows) => { const mx = Math.max(1, ...rows.map(r => r[1])); return `<div class="bars">${rows.map(([l, v]) => `<div class="bar"><span>${esc(l)}</span><i style="width:${Math.round(v / mx * 100)}%"></i><b>${v}</b></div>`).join('')}</div>` };
+  // Altas por semana (últimas 8)
+  const wk = [...Array(8)].map((_, i) => { const a = now - (8 - i) * 7 * D1, b = a + 7 * D1; return [new Date(a + D1).toLocaleDateString('es-ES', { day: 'numeric', month: 'short' }), us.filter(u => u.alta >= a && u.alta < b).length] });
+  const disp = [['Móvil', us.filter(u => u.disp === 'movil').length], ['Ordenador', us.filter(u => u.disp === 'ordenador').length]];
+  // Títulos más puntuados de toda la app (de las fichas compartidas; solo notas, sin saber quién)
+  const top = fi.map(f => { const v = Object.values(f.notas || {}).map(Number).filter(x => x > 0); return { t: f.title, k: f.kind, c: v.length, a: v.length ? Math.round(v.reduce((x, y) => x + y, 0) / v.length * 10) / 10 : 0 } }).filter(x => x.c && x.t);
+  const most = [...top].sort((a, b) => b.c - a.c || b.a - a.a).slice(0, 10), best = top.filter(x => x.c >= 2).sort((a, b) => b.a - a.a || b.c - a.c).slice(0, 10);
+  const last = us.reduce((m, u) => Math.max(m, n(u.ultima)), 0);
+  openSheet(`<h2 style="padding-right:40px">Uso de toda la app</h2>
+   <div class="tiles">${tile(us.length, 'usuarios')}${tile(act(1), 'activos hoy')}${tile(act(7), 'activos 7 días')}${tile(act(30), 'activos 30 días')}${tile(nuevos(7), 'nuevos 7 días')}${tile(nuevos(30), 'nuevos 30 días')}${tile(grupos.size, 'grupos')}</div>
+   <h3 class="sth">Contenido</h3>
+   <div class="tiles">${tile(sum('items'), 'en listas personales')}${tile(enGrupos, 'en listas de grupo')}${tile(sum('vistos'), 'vistos o leídos')}${tile(sum('puntuados'), 'puntuados')}${tile(sum('enviados'), 'recomendaciones enviadas')}</div>
+   <h3 class="sth">Por tipo (listas personales)</h3>${bars([['Libros', sum('libros')], ['Series', sum('series')], ['Pelis', sum('pelis')]])}
+   <h3 class="sth">Altas por semana</h3>${bars(wk)}
+   <h3 class="sth">Último dispositivo usado</h3>${bars(disp)}
+   ${most.length ? `<h3 class="sth">Más puntuados</h3><ol class="top">${most.map(x => `<li>${esc(x.t)} <span class="mut">${x.c} nota${x.c > 1 ? 's' : ''} · ${x.a}/10</span></li>`).join('')}</ol>` : ''}
+   ${best.length ? `<h3 class="sth">Mejor valorados (2 notas o más)</h3><ol class="top">${best.map(x => `<li>${esc(x.t)} <span class="mut">${x.a}/10 · ${x.c} notas</span></li>`).join('')}</ol>` : ''}
+   <p class="mut small">Última actividad: ${last ? esc(ago(last)) : '—'}. Cada persona actualiza sus cifras al abrir la app (como mucho una vez al día si no cambia nada), así que quien no la ha abierto desde esta versión aún no cuenta. Solo se guardan números: ni títulos de las listas privadas ni nombres. Solo tu cuenta puede ver este panel.</p>`, 'usage');
 }
 async function init() {
   if (!CONFIG.firebase?.apiKey || CONFIG.firebase.apiKey.startsWith('PON')) { showSetup(); return }
