@@ -60,7 +60,6 @@ service cloud.firestore {
         && optNum(d(), 'vistos', 0, 100000) && optNum(d(), 'puntuados', 0, 100000) && optNum(d(), 'enviados', 0, 100000)
         && optStr(d(), 'dia', 10) && optNum(d(), 'ultima', 0, 9999999999999);
     }
-    // ¿Me ha enseñado su lista personal en alguno de mis grupos? (máximo 5 grupos)
     // Quien administra la app (para leer el uso de toda la app: solo cifras)
     function isOwner() { return signedIn() && me() == 'hXs7mlgpJ9cXzJP46vK8Dhn77Ze2'; }
     function validUso() {
@@ -73,6 +72,7 @@ service cloud.firestore {
         && (!('gl' in d()) || (d().gl is map && d().gl.size() <= 20))
         && (!('disp' in d()) || d().disp in ['movil', 'ordenador']);
     }
+    // ¿Me ha enseñado su lista personal en alguno de mis grupos? (máximo 5 grupos)
     function sharedWithMe(uid) {
       let v = get(/databases/$(database)/documents/perfiles/$(uid)).data.get('visibleEn', []);
       return (v.size() > 0 && inGroup(v[0])) || (v.size() > 1 && inGroup(v[1])) || (v.size() > 2 && inGroup(v[2]))
