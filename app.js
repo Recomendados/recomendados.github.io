@@ -841,6 +841,14 @@ function vPaint() {
   const r = box.querySelector('.vseek'); if (r && !r.matches(':active')) { r.max = Math.max(1, Math.round(VP.d)); r.value = Math.round(VP.t) }
   const tm = box.querySelector('.vtime'); if (tm) tm.textContent = vClock(VP.t) + ' / ' + vClock(VP.d);
 }
+// El vídeo se ve justo en la caja; el reproductor de YouTube se hace más alto por arriba y por abajo para que su barra de
+// título, el logo y las sugerencias queden fuera de la vista (la caja recorta lo que sobresale).
+function vFit() {
+  const box = $('#shv .vbox'), f = box?.querySelector('iframe'); if (!f) return;
+  const W = box.clientWidth, H = box.clientHeight; if (!W || !H) return;
+  const vh = Math.min(H, W * 9 / 16), vw = vh * 16 / 9, pad = Math.round(Math.max(72, vh * .2));
+  Object.assign(f.style, { left: (W - vw) / 2 + 'px', top: (H - vh) / 2 - pad + 'px', width: vw + 'px', height: vh + 2 * pad + 'px' });
+}
 function vShowUI(ms = 3000) {
   const box = $('#shv .vbox'); if (!box) return; box.classList.add('ui'); clearTimeout(VP.hideT);
   VP.hideT = setTimeout(() => { if (VP.st === 1) box.classList.remove('ui') }, ms);
@@ -868,8 +876,9 @@ function playVideo(id, label) {
   f.addEventListener('load', () => { const hi = () => { try { f.contentWindow.postMessage(JSON.stringify({ event: 'listening', id: 1, channel: 'widget' }), 'https://www.youtube-nocookie.com') } catch (e) { } }; hi(); setTimeout(hi, 400); setTimeout(hi, 1200) });
   v.querySelector('.vseek').addEventListener('input', e => { VP.t = +e.target.value; vCmd('seekTo', [VP.t, true]); vShowUI() });
   // Si el navegador no deja arrancar solo (algunos iPhone), se quita nuestra capa para usar el botón de YouTube
-  VP.tryT = setTimeout(() => { if (VP.st === -1 || VP.st === 5) v.querySelector('.vbox')?.classList.add('native') }, 4000);
-  v.hidden = false; v.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); vRotate();
+  VP.tryT = setTimeout(() => { if (VP.st === -1 || VP.st === 5) v.querySelector('.vbox')?.classList.add('blocked') }, 2500);
+  try { new ResizeObserver(vFit).observe(v.querySelector('.vbox')) } catch (e) { }
+  v.hidden = false; vFit(); v.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); vRotate();
 }
 async function vFull(on) {
   const v = $('#shv'), box = v?.querySelector('.vbox'); if (!box) return;
@@ -883,9 +892,9 @@ async function vFull(on) {
 }
 // Al girar el móvil con un vídeo puesto: en horizontal ocupa toda la pantalla; al volver a vertical, vuelve a su sitio
 const vLand = matchMedia('(orientation: landscape) and (pointer: coarse)');
-function vRotate() { const v = $('#shv'); if (!v || v.hidden || !v.querySelector('iframe')) return; if (!document.fullscreenElement) v.classList.toggle('vfs', vLand.matches); vPaint() }
+function vRotate() { const v = $('#shv'); if (!v || v.hidden || !v.querySelector('iframe')) return; if (!document.fullscreenElement) v.classList.toggle('vfs', vLand.matches); vPaint(); setTimeout(vFit, 50) }
 try { vLand.addEventListener('change', vRotate) } catch (e) { vLand.addListener?.(vRotate) }
-document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) { try { screen.orientation?.unlock?.() } catch (e) { } } vPaint() });
+document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) { try { screen.orientation?.unlock?.() } catch (e) { } } vPaint(); setTimeout(vFit, 50) });
 function closeVideo() { const v = $('#shv'); clearTimeout(VP.tryT); clearTimeout(VP.hideT); if (document.fullscreenElement) { try { document.exitFullscreen() } catch (e) { } } if (v) { v.hidden = true; v.innerHTML = ''; v.classList.remove('vfs') } }
 // Filas horizontales (reparto, clips, filas de Descubrir): flechas a los lados en vez de barra de desplazamiento.
 // Solo sale la flecha hacia donde queda contenido. En pantallas táctiles se sigue deslizando con el dedo.
@@ -2205,7 +2214,7 @@ const A = {
   vpp: () => { const playing = VP.st === 1 || VP.st === 3; vCmd(playing ? 'pauseVideo' : 'playVideo'); VP.st = playing ? 2 : 3; vPaint(); vShowUI(playing ? 6e4 : 3000);
     if (!playing) { clearTimeout(VP.tryT); VP.tryT = setTimeout(() => { if (VP.st !== 1) $('#shv .vbox')?.classList.add('native') }, 2500) } },
   vmute: () => { vCmd(VP.muted ? 'unMute' : 'mute'); VP.muted = !VP.muted; vPaint(); vShowUI() },
-  vfs: () => { vFull(!(document.fullscreenElement || $('#shv')?.classList.contains('vfs'))); vShowUI() },
+  vfs: () => { vFull(!(document.fullscreenElement || $('#shv')?.classList.contains('vfs'))).then(() => setTimeout(vFit, 50)); vShowUI() },
   hscroll: b => { const el = b.parentElement.querySelector(':scope > .hsc'); if (el) el.scrollBy({ left: +b.dataset.v * Math.max(160, el.clientWidth * .8), behavior: 'smooth' }) },
   del: async b => {
     if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = '¿Seguro? Toca otra vez'; return }

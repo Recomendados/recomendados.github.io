@@ -503,8 +503,8 @@ header .nclose:hover,header .nitem:hover{background:transparent}
 /* Reproductor propio: sin la interfaz de YouTube encima; los controles salen al tocar */
 #shv .vbox .vtap{all:unset;position:absolute;inset:0;z-index:2;cursor:pointer}
 #shv .vbox .vui{position:absolute;inset:0;z-index:3;display:grid;place-items:center;pointer-events:none;opacity:0;transition:opacity .2s;background:linear-gradient(to top,rgba(0,0,0,.65),transparent 45%,transparent 70%,rgba(0,0,0,.35))}
-#shv .vbox.ui .vui,#shv .vbox:not(.started) .vui{opacity:1}
-#shv .vbox.ui .vui button,#shv .vbox.ui .vui input,#shv .vbox:not(.started) .vbig{pointer-events:auto}
+#shv .vbox.ui .vui,#shv .vbox.blocked:not(.started) .vui{opacity:1}
+#shv .vbox.ui .vui button,#shv .vbox.ui .vui input,#shv .vbox.blocked:not(.started) .vbig{pointer-events:auto}
 #shv .vbox:not(.started) .vctl{visibility:hidden}
 #shv .vbox:not(.started) .vui{background:rgba(0,0,0,.25)}
 #shv .vbig{all:unset;cursor:pointer;width:68px;height:68px;border-radius:50%;background:rgba(0,0,0,.55);color:#fff;display:grid;place-items:center;box-shadow:0 2px 14px rgba(0,0,0,.4)}
@@ -520,3 +520,11 @@ header .nclose:hover,header .nitem:hover{background:transparent}
 #shv .vbox:fullscreen{border-radius:0;aspect-ratio:auto;width:100vw;height:100vh}
 #shv.vfs .vbox{position:fixed;inset:0;z-index:1000;width:100vw;height:100vh;height:100dvh;aspect-ratio:auto;border-radius:0}
 body:has(#shv.vfs){overflow:hidden}
+
+/* El reproductor de YouTube sobresale por arriba y por abajo (lo coloca vFit) y la caja lo recorta */
+#shv .vbox{overflow:hidden}
+#shv .vbox iframe{inset:auto}
+#shv .vbox:not(.started) iframe{opacity:0;transition:opacity .25s}
+#shv .vbox.started iframe,#shv .vbox.native iframe,#shv .vbox.blocked iframe{opacity:1}
+/* Si ni así arranca, se usan los controles de YouTube con el reproductor entero a la vista */
+#shv .vbox.native iframe{left:0!important;top:0!important;width:100%!important;height:100%!important}
