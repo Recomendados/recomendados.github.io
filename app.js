@@ -770,7 +770,16 @@ function openSheet(html, kind, keep) {
   S.sheet = kind || ''; $('#shb').innerHTML = html; $('#sheet').hidden = false; document.body.classList.add('lock');
   sh.scrollTop = keep ? y : 0; if (!keep) sh.focus({ preventScroll: true });
 }
-function hideSheet() { $('#sheet').hidden = true; $('#shb').innerHTML = ''; S.sheet = ''; S.dirty = false; document.body.classList.remove('lock'); S.form = null }
+// Vídeos (tráiler y clips) dentro de la ficha. El reproductor vive en #shv, encima del contenido de la ficha y fuera
+// de lo que se repinta, así que sigue sonando aunque la ficha se actualice (notas, votos, comentarios…).
+const ytId = u => { const m = String(u || '').trim().match(/(?:youtu\.be\/|[?&]v=|\/(?:embed|shorts|live|v)\/)([\w-]{11})(?![\w-])/) || String(u || '').trim().match(/^([\w-]{11})$/); return m ? m[1] : '' };
+function playVideo(id, label) {
+  if (!/^[\w-]{11}$/.test(id || '')) return; const v = $('#shv'), it = S.cur?.it;
+  v.innerHTML = `<div class="vbox"><iframe src="https://www.youtube-nocookie.com/embed/${id}?autoplay=1&rel=0&playsinline=1" title="${esc(label + (it ? ' · ' + it.title : ''))}" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div><div class="vbar"><span>${esc(label)}</span><a href="https://www.youtube.com/watch?v=${id}" target="_blank" rel="noopener">Abrir en YouTube</a><button class="sm ghost" data-act="vidclose">Cerrar vídeo</button></div>`;
+  v.hidden = false; $('.sh').scrollTo({ top: 0, behavior: 'smooth' });
+}
+function closeVideo() { const v = $('#shv'); if (v) { v.hidden = true; v.innerHTML = '' } }
+function hideSheet() { closeVideo(); $('#sheet').hidden = true; $('#shb').innerHTML = ''; S.sheet = ''; S.dirty = false; document.body.classList.remove('lock'); S.form = null }
 function closeSheet() { const h = S.hist; hideSheet(); if (h) { S.hist = false; S.popping = true; history.back() } }
 function askDiscard() {
   if ($('#discard')) return;
@@ -804,18 +813,9 @@ function openZoom() {
   try { z.requestFullscreen?.({ navigationUI: 'hide' }).catch(() => { }) } catch (e) { }
   z.querySelector('.zx').focus({ preventScroll: true });
 }
-function openTrailer() {
-  const it = S.cur?.it, t = it && trailerOf(it); if (!t) return;
-  const z = $('#zoom'), im = z.querySelector('img'), yt = 'https://www.youtube.com/watch?v=' + encodeURIComponent(t.key);
-  im.hidden = true; z.classList.add('vid'); z.setAttribute('aria-label', 'Tráiler de ' + (it.title || ''));
-  z.querySelector('.zv').innerHTML = `<div class="vbox"><iframe src="https://www.youtube-nocookie.com/embed/${encodeURIComponent(t.key)}?autoplay=1&rel=0&playsinline=1" title="${esc('Tráiler de ' + (it.title || ''))}" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div><p class="vcap">${t.es ? '' : 'Solo en inglés · '}<a href="${esc(yt)}" data-act="ytopen" target="_blank" rel="noopener">Abrir en YouTube</a></p>`;
-  z.hidden = false; document.body.classList.add('zooming');
-  try { history.pushState({ zoom: 1 }, ''); S.zoomHist = true } catch (e) { S.zoomHist = false }
-  z.querySelector('.zx').focus({ preventScroll: true });
-}
 function hideZoom() {
   const z = $('#zoom'); if (z.hidden) return false;
-  z.hidden = true; z.querySelector('img').removeAttribute('src'); z.querySelector('img').hidden = false; z.querySelector('.zv').innerHTML = ''; z.classList.remove('vid'); z.setAttribute('aria-label', 'Portada a pantalla completa'); document.body.classList.remove('zooming');
+  z.hidden = true; z.querySelector('img').removeAttribute('src'); document.body.classList.remove('zooming');
   if (document.fullscreenElement) document.exitFullscreen?.().catch(() => { });
   $('.cvbtn')?.focus({ preventScroll: true });
   return true;
@@ -851,9 +851,14 @@ function infoHTML(it) {
 // (Los títulos antiguos sin autor siguen abiertos a todos.)
 const famMine = it => !it.addedBy || it.addedBy === S.uid;
 const famAdmin = () => S.groups?.[S.g]?.doc?.admin === S.uid;
+const clipsOf = it => (Array.isArray(it?.clips) ? it.clips : []).filter(x => /^[\w-]{11}$/.test(x)).slice(0, 5);
+function clipsHTML(it) {
+  const c = clipsOf(it); if (!c.length || it.kind === 'libro') return '';
+  return `<div class="clips"><h4>Clips</h4><div class="clrow">${c.map((id, i) => `<button class="clipb" data-act="clip" data-v="${id}" data-t="Clip ${i + 1}" aria-label="Ver el clip ${i + 1}"><img src="https://i.ytimg.com/vi/${id}/mqdefault.jpg" alt="" loading="lazy" referrerpolicy="no-referrer"><span class="pl" aria-hidden="true">▶</span></button>`).join('')}</div></div>`;
+}
 function openItem(ctx, id, keep) {
   const it = srcOf(ctx).find(x => x.id === id); if (!it) { closeSheet(); return }
-  if (!keep) { S.synOpen = false; S.listenOpen = false }
+  if (!keep) { S.synOpen = false; S.listenOpen = false; closeVideo() }
   S.cur = { ctx, id, it }; const k = K[it.kind] || K.peli, lib = it.kind === 'libro', f = fichaOf(it);
   const line = [it.by && ctx !== 'inbox' && ctx !== 'sent' ? 'Recomendado por ' + it.by : '', ctx === 'fam' && it.addedBy ? 'Añadido por ' + who(it.addedBy) : '', ctx === 'other' ? 'En la lista de ' + who(S.otherId) + ' · ' + ((K[it.kind] || K.peli).s[ST.indexOf(it.status || 'pendiente')] || '') + (myNota(it) ? ' · ' + starsTxt(myNota(it)) + ' (' + myNota(it) + '/10)' : '') : '', ctx === 'inbox' ? 'Te lo envió ' + whoEnv(it, it.from) : '', ctx === 'sent' ? 'Enviado a ' + whoEnv(it, it.to) : '', ctx === 'sugg' && it.why ? it.why : '', ctx === 'prev' && it._back ? (it._back.sim ? `Parecida a «${it._back.name}»` : (it.kind === 'libro' ? 'De los libros de ' : 'De la filmografía de ') + it._back.name) : ''].filter(Boolean).join(' · ');
   const stars = halfStars;
@@ -870,7 +875,7 @@ function openItem(ctx, id, keep) {
   if (ctx === 'other') c = `<div class="acts"><button class="pri" data-act="othermine">Guardar en mi lista</button><button data-act="otherfam">Añadir al grupo</button></div>`;
   if (ctx === 'sugg') c = `<div class="acts"><button class="pri" data-act="savesugg">Guardar en mi lista</button><button data-act="suggfam">Añadir al grupo</button><button data-act="sgseen" data-id="${esc(id)}">✓ ${lib ? 'Ya lo leí' : 'Ya la vi'}</button><button class="ghost" data-act="sgno" data-id="${esc(id)}">✕ Descartar</button></div>`;
   openSheet(`<div class="det">${posterOf(it) ? `<button class="cvbtn" data-act="zoom" aria-label="Ver la portada a pantalla completa">${coverHTML(it)}</button>` : coverHTML(it)}<div><span class="kind">${edadHTML(it)}${k.n}${(it.year || f?.year) ? ' · ' + esc(it.year || f.year) : ''}</span>${it.kind !== 'libro' && edadOf(it) != null ? `<span class="mut small">${edadOf(it) ? esc(EDAD_T[edadOf(it)] || '') : 'Sin calificación por edades en España'}</span>` : ''}<h2>${esc(it.title)}</h2>${(it.creator || f?.creator) ? `<p class="m">${creatorLinks(it, String(it.creator || f.creator))}</p>` : ''}${line ? `<p class="by">${esc(line)}</p>` : ''}</div></div><div class="dlinks">${sagaLinkOrAdd(it, ctx)}${trailerOf(it) ? `<button class="dlink" data-act="trailer">${DI.play}<span>Tráiler</span></button>` : ''}<button class="dlink" data-act="similar">${DI.sim}<span>Similares</span></button></div>
-   ${it.note ? `<p class="note">${esc(it.note)}</p>` : ''}${top ? `<div class="mine">${top}</div>` : ''}${infoHTML(it)}${ctx === 'fam' ? commentsHTML(it) : ''}${castHTML(it)}${c}
+   ${it.note ? `<p class="note">${esc(it.note)}</p>` : ''}${top ? `<div class="mine">${top}</div>` : ''}${clipsHTML(it)}${infoHTML(it)}${ctx === 'fam' ? commentsHTML(it) : ''}${castHTML(it)}${c}
    <p class="mut small">Ver en: ${links(it).map(([n, u]) => `<a href="${esc(safeUrl(u))}" target="_blank" rel="noopener">${esc(n)}</a>`).join(' · ')}</p>`, 'item', keep);
   if (!keep) enrich(it, false);
 }
@@ -1692,6 +1697,7 @@ function openForm(it, ctx) {
    <div class="two"><label><span id="clab">${K[kind].c}</span><input name="creator" maxlength="80" value="${v('creator')}"></label><label>Año<input name="year" inputmode="numeric" maxlength="4" value="${v('year')}"></label></div>
    ${S.form.ctx === 'inbox' ? '' : `<label>¿Quién te lo recomendó?<input name="by" maxlength="60" placeholder="Ej.: mi hermana, un compañero, un podcast…" value="${v('by')}"></label>`}
    <label>Nota<textarea name="note" rows="2" maxlength="400" placeholder="Por qué te lo recomendaron, dónde verlo…">${v('note')}</textarea></label>
+   <label id="clipsl" ${kind === 'libro' ? 'hidden' : ''}>Clips de YouTube <span class="mut small">(opcional, hasta 5; el tráiler sale solo)</span><textarea name="clips" rows="2" maxlength="1200" placeholder="Pega uno o varios enlaces de YouTube, uno por línea">${esc(clipsOf(it).map(x => 'https://youtu.be/' + x).join('\n'))}</textarea></label>
    ${it ? '' : `<div class="destw"><span class="lbl">Guardar en</span><div class="seg" role="radiogroup" aria-label="Guardar en"><label><input type="radio" name="dest" value="mine" ${S.tab !== 'grupo' ? 'checked' : ''}><span>Mi lista</span></label><label><input type="radio" name="dest" value="fam" ${S.tab === 'grupo' ? 'checked' : ''}><span>Grupo</span></label></div></div>`}
    <button class="pri wide" type="submit">${it ? 'Guardar cambios' : 'Añadir'}</button>
   </form>`, 'form');
@@ -1715,6 +1721,10 @@ async function saveItem(f) {
   const btn = f.querySelector('[type=submit]'); btn.disabled = true; btn.textContent = 'Guardando…';
   const base = { kind: K[g('kind')] ? g('kind') : 'libro', title, creator: g('creator'), year: g('year').replace(/\D/g, ''), note: g('note'), ref: S.form.ref || null, poster: S.form.poster || '' };
   if (d.has('by')) base.by = g('by');
+  // Clips: se guardan solo los identificadores de YouTube, sin repetir, como mucho 5
+  const raw = g('clips'), clips = base.kind === 'libro' ? [] : [...new Set(raw.split(/[\s,]+/).map(ytId).filter(Boolean))].slice(0, 5);
+  if (raw && base.kind !== 'libro' && !clips.length) { toast('No reconozco esos enlaces de YouTube'); btn.disabled = false; btn.textContent = S.form.id ? 'Guardar cambios' : 'Añadir'; return }
+  if (S.form.id || clips.length) base.clips = clips;
   let ok;
   if (S.form.id) ok = await run(() => patch(S.form.ctx === 'fam' ? FAM() : P.mine(), S.form.id, base), 'Guardado');
   else {
@@ -2062,8 +2072,9 @@ const A = {
   savesugg: async () => { const it = S.cur.it; if (await addNew(P.mine(), { ...pick(it), note: '', by: 'Sugerencias', status: 'pendiente', rating: 0, created: Date.now() }, 'Guardado en tu lista')) closeSheet() },
   suggfam: async () => { const it = S.cur.it; if (await addNew(FAM(), { ...pick(it), note: '', by: 'Sugerencias', addedBy: S.uid, seenBy: [], created: Date.now() }, 'Añadido al grupo')) closeSheet() },
   edit: () => { if (S.cur.ctx === 'fam' && !famMine(S.cur.it)) return; openForm(S.cur.it, S.cur.ctx) },
-  trailer: () => openTrailer(),
-  ytopen: b => { try { window.open(b.getAttribute('href'), '_blank', 'noopener') } catch (e) { } closeZoom() },
+  trailer: () => { const t = S.cur?.it && trailerOf(S.cur.it); if (t) playVideo(t.key, t.es ? 'Tráiler' : 'Tráiler (en inglés)') },
+  clip: b => playVideo(b.dataset.v, b.dataset.t || 'Clip'),
+  vidclose: () => closeVideo(),
   del: async b => {
     if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = '¿Seguro? Toca otra vez'; return }
     const { ctx, id } = S.cur; if (ctx === 'fam' && !famMine(S.cur.it) && !famAdmin()) return; if (await run(() => del(ctx === 'fam' ? FAM() : P.mine(), id), 'Borrado')) closeSheet()
@@ -2078,7 +2089,7 @@ document.addEventListener('change', e => {
   if (t.dataset?.imp === 'inc') { S.imp.rows[+t.dataset.i].inc = t.checked; renderImport() }
   if (t.dataset?.imp === 'kind') { impKind(+t.dataset.i, t.value) }
   if (S.sheet === 'import' && t.name === 'file' && t.files?.[0]) { const fr = new FileReader(); fr.onload = () => { const ta = $('form[data-form=import] textarea'); if (ta) ta.value = String(fr.result || '') }; fr.readAsText(t.files[0]) }
-  if (S.form && t.name === 'kind') { S.form.kind = t.value; S.form.ref = null; S.form.poster = ''; $('#clab').textContent = K[t.value].c; $('#linked').textContent = ''; liveSearch() }
+  if (S.form && t.name === 'kind') { S.form.kind = t.value; S.form.ref = null; S.form.poster = ''; $('#clab').textContent = K[t.value].c; $('#clipsl').hidden = t.value === 'libro'; $('#linked').textContent = ''; liveSearch() }
 });
 document.addEventListener('input', e => {
   const t = e.target;

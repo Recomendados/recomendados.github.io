@@ -38,9 +38,13 @@ service cloud.firestore {
         && optNum(m, 'created', 0, 9999999999999);
     }
     function validCode(c) { return c is string && c.matches('^[A-Za-z0-9_-]{4,60}$'); }
+    // Clips de YouTube de un título: solo sus identificadores, como mucho 5
+    function validClips() {
+      return !('clips' in d()) || (d().clips is list && d().clips.size() <= 5);
+    }
     function validList() {
-      return d().keys().hasOnly(['kind', 'title', 'creator', 'year', 'note', 'by', 'ref', 'poster', 'addedBy', 'seenBy', 'created'])
-        && validTitle(d())
+      return d().keys().hasOnly(['kind', 'title', 'creator', 'year', 'note', 'by', 'ref', 'poster', 'addedBy', 'seenBy', 'created', 'clips'])
+        && validTitle(d()) && validClips()
         && d().seenBy is list && d().seenBy.size() <= 100;
     }
     function validGroupSaga() {
@@ -211,8 +215,8 @@ service cloud.firestore {
         || (exists(/databases/$(database)/documents/perfiles/$(uid)) && sharedWithMe(uid)));
       allow delete: if signedIn() && me() == uid;
       allow create, update: if signedIn() && me() == uid
-        && d().keys().hasOnly(['kind', 'title', 'creator', 'year', 'note', 'by', 'ref', 'poster', 'status', 'rating', 'nota', 'created'])
-        && validTitle(d())
+        && d().keys().hasOnly(['kind', 'title', 'creator', 'year', 'note', 'by', 'ref', 'poster', 'status', 'rating', 'nota', 'created', 'clips'])
+        && validTitle(d()) && validClips()
         && (!('status' in d()) || d().status in ['pendiente', 'empezado', 'terminado'])
         && optNum(d(), 'rating', 0, 5) && optNum(d(), 'nota', 0, 10);
     }

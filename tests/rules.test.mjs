@@ -211,6 +211,12 @@ await yes('ana borra el suyo', deleteDoc(doc(db('ana'), 'grupos', 'g-cine', 'com
 
 console.log('Datos personales');
 await yes('cualquier usuario guarda en su propia lista', setDoc(doc(db('nuevo'), 'usuarios', 'nuevo', 'items', 'n1'), item));
+// Clips de YouTube
+await yes('clips en la lista personal', setDoc(doc(db('nuevo'), 'usuarios', 'nuevo', 'items', 'n2'), { ...item, clips: ['dQw4w9WgXcQ', 'RV9L7ui9Cn8'] }));
+await no('como mucho 5 clips', setDoc(doc(db('nuevo'), 'usuarios', 'nuevo', 'items', 'n3'), { ...item, clips: ['a', 'b', 'c', 'd', 'e', 'f'] }));
+await no('los clips van en una lista', setDoc(doc(db('nuevo'), 'usuarios', 'nuevo', 'items', 'n4'), { ...item, clips: 'dQw4w9WgXcQ' }));
+await yes('clips en la lista del grupo', setDoc(doc(db('ana'), 'grupos', 'g-cine', 'lista', 'cl1'), { kind: 'peli', title: 'Origen', addedBy: 'ana', seenBy: [], created: 1, clips: ['RV9L7ui9Cn8'] }));
+await no('tampoco más de 5 en el grupo', setDoc(doc(db('ana'), 'grupos', 'g-cine', 'lista', 'cl2'), { kind: 'peli', title: 'Origen', addedBy: 'ana', seenBy: [], created: 1, clips: ['a', 'b', 'c', 'd', 'e', 'f'] }));
 await yes('cualquier usuario descarta sugerencias', setDoc(doc(db('nuevo'), 'usuarios', 'nuevo', 'ocultas', 'tmdb-movie-1'), { title: 'X', kind: 'peli', motivo: 'descartada', at: 1 }));
 await no('nadie lee lo descartado por otro', getDocs(collection(db('ana'), 'usuarios', 'nuevo', 'ocultas')));
 
