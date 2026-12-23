@@ -485,7 +485,7 @@ function renderSaga(fresh) {
   const missing = all.filter(e => !e.it && released(e));
   const ro = ctx === 'other', where = ctx === 'fam' ? 'la lista del grupo' : ro ? 'la lista de ' + who(S.otherId) : 'tu lista';
   const row = e => {
-    const st = e.it ? (isSeen(e.it, ctx) ? '<em class="ok">✓ Vista</em>' : ctx === 'mine' && e.it.status === 'empezado' ? '<em>Viendo</em>' : '<em>Pendiente</em>') : '';
+    const st = e.it ? (isSeen(e.it, ctx) ? `<em class="ok">✓ ${e.it.kind === 'libro' ? 'Leído' : 'Vista'}</em>` : ctx === 'mine' && e.it.status === 'empezado' ? `<em>${e.it.kind === 'libro' ? 'Leyendo' : 'Viendo'}</em>` : '<em>Pendiente</em>') : '';
     const n = ctx === 'mine' && e.it ? myNota(e.it) : 0;
     const i = (info.entries || []).findIndex(x => x.k === e.k), last = (info.entries || []).length - 1;
     const act = S.saga.edit ? `<span class="eda"><button class="sm ghost" data-act="sgmove" data-v="${i}" data-d="-1" ${i === 0 ? 'disabled' : ''} aria-label="Subir ${esc(e.title)}">↑</button><button class="sm ghost" data-act="sgmove" data-v="${i}" data-d="1" ${i === last ? 'disabled' : ''} aria-label="Bajar ${esc(e.title)}">↓</button><button class="sm ghost" data-act="sgdrop" data-v="${i}" aria-label="Quitar ${esc(e.title)} de la saga">✕</button></span>`
@@ -1305,7 +1305,7 @@ let newsI = 0, newsT = null;
 function newsBar() {
   const list = NOVEDADES.slice(0, 8); if (!list.length || newsSeen() >= list[0].id) return '';
   const fresh = list.filter(n => n.id > newsSeen()).length;
-  return `<div class="news" role="region" aria-label="Novedades"><span class="ntag">Nuevo${fresh > 1 ? ` · ${fresh}` : ''}</span><div class="nvp" aria-live="polite"><div class="ntrack" style="transform:translateX(-${newsI * 100}%)">${list.map((n, i) => `<button class="nitem" data-act="newsopen" data-v="${i}" tabindex="${i === newsI ? 0 : -1}">${esc(n.t)}</button>`).join('')}</div></div><button class="nx" data-act="newsclose" aria-label="Ocultar novedades">✕</button></div>`;
+  return `<div class="news" role="region" aria-label="Novedades"><span class="ntag">Nuevo${fresh > 1 ? ` · ${fresh}` : ''}</span><div class="nvp" aria-live="polite"><div class="ntrack" style="transform:translateX(-${newsI * 100}%)">${list.map((n, i) => `<button class="nitem" data-act="newsopen" data-v="${i}" tabindex="${i === newsI ? 0 : -1}">${esc(n.t)}</button>`).join('')}</div></div><button class="nclose" data-act="newsclose" aria-label="Ocultar novedades">✕</button></div>`;
 }
 // Avanza de derecha a izquierda cada 5 s (sin movimiento si el sistema pide reducirlo)
 function newsTick() {
