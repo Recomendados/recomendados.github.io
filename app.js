@@ -814,7 +814,7 @@ function armScrollers() {
   document.querySelectorAll(HSEL).forEach(el => {
     if (el.classList.contains('hsc')) return;
     const w = document.createElement('div'); w.className = 'hsw'; el.before(w); w.append(el); el.classList.add('hsc');
-    w.insertAdjacentHTML('beforeend', '<button class="hsa l" data-act="hscroll" data-v="-1" aria-label="Anterior" tabindex="-1">‹</button><button class="hsa r" data-act="hscroll" data-v="1" aria-label="Siguiente" tabindex="-1">›</button>');
+    w.insertAdjacentHTML('beforeend', '<button class="hsa l" data-act="hscroll" data-v="-1" aria-label="Anterior" tabindex="-1"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><button class="hsa r" data-act="hscroll" data-v="1" aria-label="Siguiente" tabindex="-1"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>');
     const u = () => hsUpd(w); el.addEventListener('scroll', u, { passive: true }); el.addEventListener('load', u, true);
     try { new ResizeObserver(u).observe(el) } catch (e) { } u();
   });

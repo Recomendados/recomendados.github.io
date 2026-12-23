@@ -437,8 +437,17 @@ header .nitem:focus-visible,header .nclose:focus-visible{outline-color:#fff}
 .hsc::-webkit-scrollbar{display:none}
 .hsa{display:none}
 @media(hover:hover) and (pointer:fine){
-  .hsa{position:absolute;top:calc(50% - 26px);z-index:2;width:40px;height:40px;padding:0;border:0;border-radius:50%;background:var(--bg);color:var(--ink);box-shadow:0 2px 10px rgba(0,0,0,.25);font-size:26px;line-height:1;cursor:pointer;display:grid;place-items:center;opacity:0;pointer-events:none;transition:opacity .15s}
-  .hsa.l{left:-6px}.hsa.r{right:-6px}
+  .hsa{position:absolute;top:calc(50% - 30px);z-index:2;width:52px;height:52px;padding:0;border:1px solid var(--line);border-radius:50%;background:var(--bg);color:var(--ink);box-shadow:0 4px 16px rgba(0,0,0,.3);cursor:pointer;display:grid;place-items:center;opacity:0;pointer-events:none;transition:opacity .15s,transform .15s}
+  .hsa:hover{transform:scale(1.08)}
+  .hsa.l{left:-10px}.hsa.r{right:-10px}
   .hsw.can-l .hsa.l,.hsw.can-r .hsa.r{opacity:1;pointer-events:auto}
   .hsa:hover{background:var(--card)}
 }
+
+/* Botón de cerrar más grande y visible */
+.x,.sh>.x{width:48px;height:48px;display:grid;place-items:center;color:var(--ink)}
+.x svg,.zx svg{display:block}
+.sh>.x{box-shadow:0 2px 12px rgba(0,0,0,.28);border:1px solid var(--line);margin-bottom:-64px}
+.sh>.x:hover{background:var(--card)}
+#zoom .zx{width:56px;height:56px;display:grid;place-items:center}
+@media(min-width:900px){.sh>.x{width:56px;height:56px;margin-bottom:-72px}.sh>.x svg{width:26px;height:26px}}
