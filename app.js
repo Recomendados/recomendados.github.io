@@ -1,6 +1,6 @@
 import { CONFIG } from './config.js';
 import { UNIVERSOS } from './sagas.js?v=20261221a';
-import { NOVEDADES } from './novedades.js?v=20261223l';
+import { NOVEDADES } from './novedades.js?v=20261224a';
 
 const FB = 'https://www.gstatic.com/firebasejs/13.4.0/';
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
@@ -816,12 +816,77 @@ function openSheet(html, kind, keep) {
 // Vídeos (tráiler y clips) dentro de la ficha, debajo del título. El reproductor (#shv) no se toca al repintar la ficha
 // (ver fillSheet), así que sigue sonando aunque la ficha se actualice (notas, votos, comentarios…).
 const ytId = u => { const m = String(u || '').trim().match(/(?:youtu\.be\/|[?&]v=|\/(?:embed|shorts|live|v)\/)([\w-]{11})(?![\w-])/) || String(u || '').trim().match(/^([\w-]{11})$/); return m ? m[1] : '' };
+// Reproductor propio sobre el de YouTube: el vídeo arranca solo y sin la interfaz de YouTube encima; al tocarlo salen
+// nuestros controles (pausa, sonido, avance, pantalla completa) y se esconden a los 3 s. Se manda con la API de mensajes del
+// reproductor (enablejsapi), sin cargar scripts de YouTube. Si el móvil se pone en horizontal, el vídeo ocupa toda la pantalla.
+const VI = {
+  play: '<svg viewBox="0 0 24 24" width="30" height="30" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z"/></svg>',
+  pause: '<svg viewBox="0 0 24 24" width="30" height="30" fill="currentColor" aria-hidden="true"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/></svg>',
+  vol: '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5h3.5L12 6v12l-4.5-3.5H4z" fill="currentColor"/><path d="M15.5 9a4 4 0 010 6M18 6.5a7.5 7.5 0 010 11" stroke-linecap="round"/></svg>',
+  mute: '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5h3.5L12 6v12l-4.5-3.5H4z" fill="currentColor"/><path d="M16 9.5l5 5M21 9.5l-5 5" stroke-linecap="round"/></svg>',
+  fs: '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>',
+  fsx: '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>'
+};
+const VP = { st: -1, t: 0, d: 0, muted: false, hideT: 0, tryT: 0 };
+const vFrame = () => $('#shv iframe');
+function vCmd(func, args = []) { try { vFrame()?.contentWindow.postMessage(JSON.stringify({ event: 'command', func, args }), 'https://www.youtube-nocookie.com') } catch (e) { } }
+const vClock = s => { s = Math.max(0, Math.floor(s || 0)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0') };
+function vPaint() {
+  const v = $('#shv'); if (!v || v.hidden) return; const box = v.querySelector('.vbox'); if (!box) return;
+  const playing = VP.st === 1 || VP.st === 3;
+  box.classList.toggle('playing', playing); box.classList.toggle('started', VP.st !== -1 && VP.st !== 5);
+  const pp = box.querySelector('[data-act=vpp]'); if (pp) { pp.innerHTML = playing ? VI.pause : VI.play; pp.setAttribute('aria-label', playing ? 'Pausa' : 'Reproducir') }
+  const mu = box.querySelector('[data-act=vmute]'); if (mu) { mu.innerHTML = VP.muted ? VI.mute : VI.vol; mu.setAttribute('aria-label', VP.muted ? 'Activar sonido' : 'Silenciar') }
+  const fsOn = !!document.fullscreenElement || v.classList.contains('vfs'), fb = box.querySelector('[data-act=vfs]'); if (fb) { fb.innerHTML = fsOn ? VI.fsx : VI.fs; fb.setAttribute('aria-label', fsOn ? 'Salir de pantalla completa' : 'Pantalla completa') }
+  const r = box.querySelector('.vseek'); if (r && !r.matches(':active')) { r.max = Math.max(1, Math.round(VP.d)); r.value = Math.round(VP.t) }
+  const tm = box.querySelector('.vtime'); if (tm) tm.textContent = vClock(VP.t) + ' / ' + vClock(VP.d);
+}
+function vShowUI(ms = 3000) {
+  const box = $('#shv .vbox'); if (!box) return; box.classList.add('ui'); clearTimeout(VP.hideT);
+  VP.hideT = setTimeout(() => { if (VP.st === 1) box.classList.remove('ui') }, ms);
+}
+addEventListener('message', e => {
+  if (e.origin !== 'https://www.youtube-nocookie.com' || !vFrame() || e.source !== vFrame().contentWindow) return;
+  let m; try { m = typeof e.data === 'string' ? JSON.parse(e.data) : e.data } catch (x) { return }
+  const i = m?.info; if (m?.event === 'onReady') vCmd('playVideo');
+  if (i && typeof i === 'object') {
+    if ('playerState' in i) VP.st = i.playerState; if ('currentTime' in i) VP.t = i.currentTime; if ('duration' in i) VP.d = i.duration; if ('muted' in i) VP.muted = !!i.muted;
+    if (VP.st === 0) $('#shv .vbox')?.classList.add('ui');
+    vPaint();
+  }
+});
 function playVideo(id, label) {
   if (!/^[\w-]{11}$/.test(id || '')) return; const v = $('#shv'), it = S.cur?.it;
-  v.innerHTML = `<div class="vbox"><iframe src="https://www.youtube-nocookie.com/embed/${id}?autoplay=1&rel=0&playsinline=1" title="${esc(label + (it ? ' · ' + it.title : ''))}" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div><div class="vbar"><span>${esc(label)}</span><a href="https://www.youtube.com/watch?v=${id}" target="_blank" rel="noopener">Abrir en YouTube</a><button class="sm ghost" data-act="vidclose">Cerrar vídeo</button></div>`;
-  v.hidden = false; v.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  Object.assign(VP, { st: -1, t: 0, d: 0, muted: false }); clearTimeout(VP.tryT); clearTimeout(VP.hideT);
+  const q = new URLSearchParams({ autoplay: 1, controls: 0, rel: 0, playsinline: 1, iv_load_policy: 3, disablekb: 1, fs: 0, enablejsapi: 1, origin: location.origin, widget_referrer: location.href });
+  v.innerHTML = `<div class="vbox"><iframe src="https://www.youtube-nocookie.com/embed/${id}?${q}" title="${esc(label + (it ? ' · ' + it.title : ''))}" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>
+    <button class="vtap" data-act="vtap" aria-label="Mostrar controles"></button>
+    <div class="vui"><button class="vbig" data-act="vpp" aria-label="Reproducir">${VI.play}</button>
+      <div class="vctl"><button data-act="vmute" aria-label="Silenciar">${VI.vol}</button><input class="vseek" type="range" min="0" max="1" step="1" value="0" aria-label="Avanzar o retroceder"><span class="vtime">0:00 / 0:00</span><button data-act="vfs" aria-label="Pantalla completa">${VI.fs}</button></div></div></div>
+   <div class="vbar"><span>${esc(label)}</span><a href="https://www.youtube.com/watch?v=${id}" target="_blank" rel="noopener">Abrir en YouTube</a><button class="sm ghost" data-act="vidclose">Cerrar vídeo</button></div>`;
+  const f = v.querySelector('iframe');
+  f.addEventListener('load', () => { const hi = () => { try { f.contentWindow.postMessage(JSON.stringify({ event: 'listening', id: 1, channel: 'widget' }), 'https://www.youtube-nocookie.com') } catch (e) { } }; hi(); setTimeout(hi, 400); setTimeout(hi, 1200) });
+  v.querySelector('.vseek').addEventListener('input', e => { VP.t = +e.target.value; vCmd('seekTo', [VP.t, true]); vShowUI() });
+  // Si el navegador no deja arrancar solo (algunos iPhone), se quita nuestra capa para usar el botón de YouTube
+  VP.tryT = setTimeout(() => { if (VP.st === -1 || VP.st === 5) v.querySelector('.vbox')?.classList.add('native') }, 4000);
+  v.hidden = false; v.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); vRotate();
 }
-function closeVideo() { const v = $('#shv'); if (v) { v.hidden = true; v.innerHTML = '' } }
+async function vFull(on) {
+  const v = $('#shv'), box = v?.querySelector('.vbox'); if (!box) return;
+  if (on) {
+    try { await (box.requestFullscreen || box.webkitRequestFullscreen).call(box); try { await screen.orientation?.lock?.('landscape') } catch (e) { } }
+    catch (e) { v.classList.add('vfs') }   // sin pantalla completa real, la imitamos
+  } else {
+    v.classList.remove('vfs'); try { if (document.fullscreenElement) await document.exitFullscreen(); screen.orientation?.unlock?.() } catch (e) { }
+  }
+  vPaint();
+}
+// Al girar el móvil con un vídeo puesto: en horizontal ocupa toda la pantalla; al volver a vertical, vuelve a su sitio
+const vLand = matchMedia('(orientation: landscape) and (pointer: coarse)');
+function vRotate() { const v = $('#shv'); if (!v || v.hidden || !v.querySelector('iframe')) return; if (!document.fullscreenElement) v.classList.toggle('vfs', vLand.matches); vPaint() }
+try { vLand.addEventListener('change', vRotate) } catch (e) { vLand.addListener?.(vRotate) }
+document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) { try { screen.orientation?.unlock?.() } catch (e) { } } vPaint() });
+function closeVideo() { const v = $('#shv'); clearTimeout(VP.tryT); clearTimeout(VP.hideT); if (document.fullscreenElement) { try { document.exitFullscreen() } catch (e) { } } if (v) { v.hidden = true; v.innerHTML = ''; v.classList.remove('vfs') } }
 // Filas horizontales (reparto, clips, filas de Descubrir): flechas a los lados en vez de barra de desplazamiento.
 // Solo sale la flecha hacia donde queda contenido. En pantallas táctiles se sigue deslizando con el dedo.
 const HSEL = '.srow, .cast, .clrow';
@@ -2136,6 +2201,11 @@ const A = {
   trailer: () => { const t = S.cur?.it && trailerOf(S.cur.it); if (t) playVideo(t.key, t.es ? 'Tráiler' : 'Tráiler (en inglés)') },
   clip: b => playVideo(b.dataset.v, b.dataset.t || 'Clip'),
   vidclose: () => closeVideo(),
+  vtap: () => { const box = $('#shv .vbox'); if (!box) return; if (box.classList.contains('ui')) { box.classList.remove('ui'); clearTimeout(VP.hideT) } else vShowUI() },
+  vpp: () => { const playing = VP.st === 1 || VP.st === 3; vCmd(playing ? 'pauseVideo' : 'playVideo'); VP.st = playing ? 2 : 3; vPaint(); vShowUI(playing ? 6e4 : 3000);
+    if (!playing) { clearTimeout(VP.tryT); VP.tryT = setTimeout(() => { if (VP.st !== 1) $('#shv .vbox')?.classList.add('native') }, 2500) } },
+  vmute: () => { vCmd(VP.muted ? 'unMute' : 'mute'); VP.muted = !VP.muted; vPaint(); vShowUI() },
+  vfs: () => { vFull(!(document.fullscreenElement || $('#shv')?.classList.contains('vfs'))); vShowUI() },
   hscroll: b => { const el = b.parentElement.querySelector(':scope > .hsc'); if (el) el.scrollBy({ left: +b.dataset.v * Math.max(160, el.clientWidth * .8), behavior: 'smooth' }) },
   del: async b => {
     if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = '¿Seguro? Toca otra vez'; return }
