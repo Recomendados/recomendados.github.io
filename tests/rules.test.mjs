@@ -220,8 +220,6 @@ await no('tampoco más de 5 en el grupo', setDoc(doc(db('ana'), 'grupos', 'g-cin
 await yes('cualquier usuario descarta sugerencias', setDoc(doc(db('nuevo'), 'usuarios', 'nuevo', 'ocultas', 'tmdb-movie-1'), { title: 'X', kind: 'peli', motivo: 'descartada', at: 1 }));
 await no('nadie lee lo descartado por otro', getDocs(collection(db('ana'), 'usuarios', 'nuevo', 'ocultas')));
 
-await env.cleanup();
-
 console.log('Uso de la app');
 const uso = { items: 3, libros: 1, series: 1, pelis: 1, vistos: 1, puntuados: 1, enviados: 0, dia: '2026-12-23', ultima: 1, alta: 1, grupos: ['g1'], gl: { g1: 4 }, disp: 'movil' };
 await yes('cada uno escribe su uso', setDoc(doc(db('koldo'), 'uso', 'koldo'), uso));
@@ -232,6 +230,9 @@ await yes('cada uno lee su uso', getDoc(doc(db('koldo'), 'uso', 'koldo')));
 await no('un usuario normal no lee el uso de todos', getDocs(collection(db('jokin'), 'uso')));
 await no('otra cuenta no es administradora', getDocs(collection(db('otro'), 'uso')));
 await yes('el administrador lee el uso de todos', getDocs(collection(db('hXs7mlgpJ9cXzJP46vK8Dhn77Ze2'), 'uso')));
+
+await env.cleanup();
+
 
 console.log(`\n${ok} correctas, ${bad} fallidas`);
 process.exit(bad ? 1 : 0);
