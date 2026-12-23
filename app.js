@@ -624,7 +624,15 @@ function dupOf(path, it) {
 // Añade a una lista si no está ya. Devuelve true si lo añade, 'dup' si ya estaba, false si falla.
 async function addNew(path, data, msg) {
   const d = dupOf(path, data);
-  if (d) { toast((isMinePath(path) ? 'Ya está en tu lista: ' : 'Ya está en la lista del grupo: ') + (d.title || data.title)); return 'dup' }
+  if (d) {
+    // Si el título ya estaba, al menos no se pierden sus clips: se juntan con los que ya tenía
+    const have = clipsOf(d), add = clipsOf(data).filter(x => !have.includes(x)), merged = [...have, ...add].slice(0, 5);
+    if (add.length && merged.length > have.length && d.id && !(path[0] === 'grupos' && d.addedBy && d.addedBy !== S.uid)) {
+      await run(() => patch(path, d.id, { clips: merged }), (isMinePath(path) ? 'Ya estaba en tu lista: ' : 'Ya estaba en la lista del grupo: ') + (d.title || data.title) + ' · clips añadidos');
+      return 'dup';
+    }
+    toast((isMinePath(path) ? 'Ya está en tu lista: ' : 'Ya está en la lista del grupo: ') + (d.title || data.title)); return 'dup'
+  }
   S.pend.push({ path: path.join('/'), it: data, t: Date.now() });
   const ok = await run(() => put(path, nid(), data), msg);
   if (!ok) S.pend = S.pend.filter(x => x.it !== data);
@@ -1817,6 +1825,8 @@ function openSend(obj) {
   <details class="fu" ${ppl.length ? '' : 'open'}><summary>Enviar a otra persona de la app</summary><form data-form="finduser" class="furow"><input name="email" type="email" placeholder="Su correo" autocomplete="off" required><button class="sm" type="submit">Buscar</button></form><div id="fuout"></div><p class="mut small">Solo encuentras a quien ya usa la app y no ha desactivado que le encuentren por correo.</p></details>`, 'send');
 }
 const pick = it => ({ kind: it.kind, title: it.title, creator: it.creator || '', year: it.year || '', note: it.note || '', ref: it.ref || null, poster: it.poster || '' });
+// Para pasar un título de una lista a otra (mi lista ⇄ grupo): lo mismo y además sus clips
+const pickL = it => { const c = clipsOf(it); return c.length ? { ...pick(it), clips: c } : pick(it) };
 async function sendItem(f) {
   const d = new FormData(f), boxes = [...f.querySelectorAll('input[name=to]:checked')], tos = boxes.map(b => [...String(b.value).split('|'), b.dataset.alias || '']); if (!tos.length) { toast('Elige al menos una persona'); return }
   const it = S.sendObj || S.cur.it, msg = String(d.get('msg') || '').trim(), btn = f.querySelector('[type=submit]'); btn.disabled = true; btn.textContent = 'Enviando…';
@@ -2068,12 +2078,12 @@ const A = {
   sgshare: b => shareSaga(b.dataset.v === 'on'),
   keepsaga: b => keepSaga(b.dataset.id),
   envsaga: b => openSaga('e-' + b.dataset.id, 'mine'),
-  copyfam: async () => { const it = S.cur.it; if (await addNew(FAM(), { ...pick(it), by: it.by || '', addedBy: S.uid, seenBy: it.status === 'terminado' ? [S.uid] : [], created: Date.now() }, 'Añadido al grupo')) closeSheet() },
-  copymine: async () => { const it = S.cur.it; if (await addNew(P.mine(), { ...pick(it), by: it.by || '', status: (it.seenBy || []).includes(S.uid) ? 'terminado' : 'pendiente', rating: 0, created: Date.now() }, 'Guardado en tu lista')) closeSheet() },
+  copyfam: async () => { const it = S.cur.it; if (await addNew(FAM(), { ...pickL(it), by: it.by || '', addedBy: S.uid, seenBy: it.status === 'terminado' ? [S.uid] : [], created: Date.now() }, 'Añadido al grupo')) closeSheet() },
+  copymine: async () => { const it = S.cur.it; if (await addNew(P.mine(), { ...pickL(it), by: it.by || '', status: (it.seenBy || []).includes(S.uid) ? 'terminado' : 'pendiente', rating: 0, created: Date.now() }, 'Guardado en tu lista')) closeSheet() },
   famview: b => { S.famView = b.dataset.v; render() },
   otherpick: b => { watchOther(b.dataset.v); render() },
-  othermine: async () => { const it = S.cur.it; if (await addNew(P.mine(), { ...pick(it), note: '', by: who(S.otherId), status: 'pendiente', rating: 0, created: Date.now() }, 'Guardado en tu lista')) closeSheet() },
-  otherfam: async () => { const it = S.cur.it; if (await addNew(FAM(), { ...pick(it), note: '', by: who(S.otherId), addedBy: S.uid, seenBy: [], created: Date.now() }, 'Añadido al grupo')) closeSheet() },
+  othermine: async () => { const it = S.cur.it; if (await addNew(P.mine(), { ...pickL(it), note: '', by: who(S.otherId), status: 'pendiente', rating: 0, created: Date.now() }, 'Guardado en tu lista')) closeSheet() },
+  otherfam: async () => { const it = S.cur.it; if (await addNew(FAM(), { ...pickL(it), note: '', by: who(S.otherId), addedBy: S.uid, seenBy: [], created: Date.now() }, 'Añadido al grupo')) closeSheet() },
   stats: () => openStats(),
   groups: () => openGroups(),
   buscable: async b => { const on = b.checked; if (await run(() => F.setDoc(D('perfiles', S.uid), { buscable: on }, { merge: true }), on ? 'Te pueden encontrar por tu correo' : 'Ya no te encontrarán por tu correo')) { S.perfil.buscable = on; syncDirectory() } },
