@@ -1,6 +1,6 @@
 import { CONFIG } from './config.js';
 import { UNIVERSOS } from './sagas.js?v=20261221a';
-import { NOVEDADES } from './novedades.js?v=20261223g';
+import { NOVEDADES } from './novedades.js?v=20261223l';
 
 const FB = 'https://www.gstatic.com/firebasejs/13.4.0/';
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
@@ -55,7 +55,15 @@ const gCache = (g, n) => { try { if (n) localStorage.setItem('rec.gn.' + g, n); 
 const gName = (g, fb = 'Grupo') => { const n = S.groups[g]?.doc?.nombre; if (n) return n; return gCache(g) || fb };
 const match = it => !S.q || norm([it.title, it.creator, it.by, it.note].join(' ')).includes(norm(S.q));
 const clean = o => JSON.parse(JSON.stringify(o, (k, v) => v === undefined ? null : v));
-function ago(ms) { if (!ms) return ''; const d = new Date(ms), t = new Date(); const days = Math.round((new Date(t.getFullYear(), t.getMonth(), t.getDate()) - new Date(d.getFullYear(), d.getMonth(), d.getDate())) / 864e5); return days <= 0 ? 'hoy' : days === 1 ? 'ayer' : days < 7 ? `hace ${days} días` : d.toLocaleDateString('es-ES', { day: 'numeric', month: 'short' }) }
+// Fecha relativa y siempre con la hora: «hoy, 14:05», «ayer, 21:30», «lunes, 18:02», «12 dic, 14:05» («12 dic 2025, 14:05» si es de otro año)
+function ago(ms) {
+  if (!ms) return ''; const d = new Date(ms), t = new Date();
+  const days = Math.round((new Date(t.getFullYear(), t.getMonth(), t.getDate()) - new Date(d.getFullYear(), d.getMonth(), d.getDate())) / 864e5);
+  const h = d.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
+  const day = days <= 0 ? 'hoy' : days === 1 ? 'ayer' : days < 7 ? d.toLocaleDateString('es-ES', { weekday: 'long' })
+    : d.toLocaleDateString('es-ES', { day: 'numeric', month: 'short', ...(d.getFullYear() !== t.getFullYear() ? { year: 'numeric' } : {}) });
+  return day + ', ' + h;
+}
 document.addEventListener('error', e => { if (e.target?.tagName === 'IMG') e.target.remove() }, true);
 function toast(m) { const t = $('#toast'); t.textContent = m; clearTimeout(S.tt); S.tt = setTimeout(() => t.textContent = '', 2600) }
 function note(m) { $('#note').textContent = m }
@@ -1151,7 +1159,8 @@ function canWatch(provs) {
   for (const p of provs || []) { const n = platOf(p.n); if (p.t === 'gratis') out.push(n || p.n); else if (p.t === 'suscripción' && n && mine.has(n)) out.push(n) }
   return [...new Set(out)];
 }
-const fechaES = d => { try { return new Date(d + 'T12:00:00').toLocaleDateString('es-ES', { day: 'numeric', month: 'short', year: 'numeric' }) } catch (e) { return d } };
+// Fecha de una novedad con su hora (en la hora de quien la lee)
+const fechaES = d => { try { const x = new Date(d.includes('T') ? d : d + 'T12:00:00'); return x.toLocaleDateString('es-ES', { day: 'numeric', month: 'short', year: 'numeric' }) + (d.includes('T') ? ', ' + x.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' }) : '') } catch (e) { return d } };
 const WP = (() => { try { return JSON.parse(localStorage.getItem('rec.wp') || '{}') } catch (e) { return {} } })();
 let wpT = null;
 const saveWP = () => { clearTimeout(wpT); wpT = setTimeout(() => { try { const now = Date.now(); for (const k in WP) if (now - WP[k].at > 3 * 864e5) delete WP[k]; localStorage.setItem('rec.wp', JSON.stringify(WP)) } catch (e) { } }, 600) };
