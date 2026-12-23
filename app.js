@@ -1,6 +1,6 @@
 import { CONFIG } from './config.js';
 import { UNIVERSOS } from './sagas.js?v=20261221a';
-import { NOVEDADES } from './novedades.js?v=20261223d';
+import { NOVEDADES } from './novedades.js?v=20261223g';
 
 const FB = 'https://www.gstatic.com/firebasejs/13.4.0/';
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
@@ -764,15 +764,25 @@ function render() {
 
 /* ---------- hojas ---------- */
 // Al repintar una ficha con un vídeo en marcha, se cambia todo menos el reproductor (#shv), para que no se corte:
-// lo que va antes del hueco del vídeo se pone delante y lo que va después, detrás.
+// se baja por el camino que lleva hasta él y, en cada nivel, se cambian sus hermanos y se copian los atributos.
 function fillSheet(shb, html, keep) {
-  const live = keep && shb.querySelector(':scope > #shv:not([hidden])');
+  const live = keep && shb.querySelector('#shv:not([hidden])');
   if (live) {
-    const t = document.createElement('template'); t.innerHTML = html; const slot = [...t.content.children].find(e => e.id === 'shv');
+    const t = document.createElement('template'); t.innerHTML = html; const slot = t.content.querySelector('#shv');
     if (slot) {
-      [...shb.childNodes].forEach(n => { if (n !== live) n.remove() });
-      const kids = [...t.content.childNodes], i = kids.indexOf(slot);
-      live.before(...kids.slice(0, i)); live.after(...kids.slice(i + 1)); return;
+      const path = n => { const p = []; for (; n && n !== shb && n !== t.content; n = n.parentNode) p.unshift(n); return p };
+      const po = path(live), pn = path(slot);
+      if (po.length === pn.length && po.every((n, i) => n.tagName === pn[i].tagName)) {
+        let o = shb, nw = t.content;
+        for (let i = 0; i < po.length; i++) {
+          const keepN = po[i], kids = [...nw.childNodes], at = kids.indexOf(pn[i]);
+          [...o.childNodes].forEach(c => { if (c !== keepN) c.remove() });
+          keepN.before(...kids.slice(0, at)); keepN.after(...kids.slice(at + 1));
+          if (i < po.length - 1) { [...keepN.attributes].forEach(a => keepN.removeAttribute(a.name)); [...pn[i].attributes].forEach(a => keepN.setAttribute(a.name, a.value)) }
+          o = keepN; nw = pn[i];
+        }
+        return;
+      }
     }
   }
   shb.innerHTML = html;
@@ -781,7 +791,7 @@ function openSheet(html, kind, keep) {
   const sh = $('.sh'), y = sh.scrollTop, wasOpen = !$('#sheet').hidden;
   if (!wasOpen && !S.hist) { try { history.pushState({ sheet: 1 }, ''); S.hist = true } catch (e) { } }
   if (!keep) S.dirty = false;
-  S.sheet = kind || ''; fillSheet($('#shb'), html, keep); $('#sheet').hidden = false; document.body.classList.add('lock');
+  S.sheet = kind || ''; $('#sheet').dataset.kind = S.sheet; fillSheet($('#shb'), html, keep); $('#sheet').hidden = false; document.body.classList.add('lock');
   sh.scrollTop = keep ? y : 0; if (!keep) sh.focus({ preventScroll: true });
 }
 // Vídeos (tráiler y clips) dentro de la ficha, debajo del título. El reproductor (#shv) no se toca al repintar la ficha
@@ -793,6 +803,20 @@ function playVideo(id, label) {
   v.hidden = false; v.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
 }
 function closeVideo() { const v = $('#shv'); if (v) { v.hidden = true; v.innerHTML = '' } }
+// Filas horizontales (reparto, clips, filas de Descubrir): flechas a los lados en vez de barra de desplazamiento.
+// Solo sale la flecha hacia donde queda contenido. En pantallas táctiles se sigue deslizando con el dedo.
+const HSEL = '.srow, .cast, .clrow';
+function hsUpd(w) { const el = w.querySelector(':scope > .hsc'); if (!el) return; const m = el.scrollWidth - el.clientWidth; w.classList.toggle('can-l', el.scrollLeft > 4); w.classList.toggle('can-r', m > 4 && el.scrollLeft < m - 4) }
+function armScrollers() {
+  document.querySelectorAll(HSEL).forEach(el => {
+    if (el.classList.contains('hsc')) return;
+    const w = document.createElement('div'); w.className = 'hsw'; el.before(w); w.append(el); el.classList.add('hsc');
+    w.insertAdjacentHTML('beforeend', '<button class="hsa l" data-act="hscroll" data-v="-1" aria-label="Anterior" tabindex="-1">‹</button><button class="hsa r" data-act="hscroll" data-v="1" aria-label="Siguiente" tabindex="-1">›</button>');
+    const u = () => hsUpd(w); el.addEventListener('scroll', u, { passive: true }); el.addEventListener('load', u, true);
+    try { new ResizeObserver(u).observe(el) } catch (e) { } u();
+  });
+}
+{ let q = 0; new MutationObserver(() => { if (!q) q = requestAnimationFrame(() => { q = 0; armScrollers() }) }).observe(document.body, { childList: true, subtree: true }) }
 function hideSheet() { closeVideo(); $('#sheet').hidden = true; $('#shb').innerHTML = ''; S.sheet = ''; S.dirty = false; document.body.classList.remove('lock'); S.form = null }
 function closeSheet() { const h = S.hist; hideSheet(); if (h) { S.hist = false; S.popping = true; history.back() } }
 function askDiscard() {
@@ -888,8 +912,8 @@ function openItem(ctx, id, keep) {
   if (ctx === 'prev') { const mineIt = inMyLists(it); c = `<div class="acts">${mineIt ? `<button class="pri" data-act="personopen" data-v="${esc(mineIt.id)}">Ya está en tu lista: abrir</button>` : '<button class="pri" data-act="prevmine">＋ Mi lista</button>'}<button data-act="prevfam">Añadir al grupo</button></div>${it._back ? `<div class="acts"><button class="sm ghost" data-act="prevback">‹ Volver a ${it._back.sim ? 'los similares' : esc(it._back.name)}</button></div>` : ''}` }
   if (ctx === 'other') c = `<div class="acts"><button class="pri" data-act="othermine">Guardar en mi lista</button><button data-act="otherfam">Añadir al grupo</button></div>`;
   if (ctx === 'sugg') c = `<div class="acts"><button class="pri" data-act="savesugg">Guardar en mi lista</button><button data-act="suggfam">Añadir al grupo</button><button data-act="sgseen" data-id="${esc(id)}">✓ ${lib ? 'Ya lo leí' : 'Ya la vi'}</button><button class="ghost" data-act="sgno" data-id="${esc(id)}">✕ Descartar</button></div>`;
-  openSheet(`<div class="det">${posterOf(it) ? `<button class="cvbtn" data-act="zoom" aria-label="Ver la portada a pantalla completa">${coverHTML(it)}</button>` : coverHTML(it)}<div><span class="kind">${edadHTML(it)}${k.n}${(it.year || f?.year) ? ' · ' + esc(it.year || f.year) : ''}</span>${it.kind !== 'libro' && edadOf(it) != null ? `<span class="mut small">${edadOf(it) ? esc(EDAD_T[edadOf(it)] || '') : 'Sin calificación por edades en España'}</span>` : ''}<h2>${esc(it.title)}</h2>${(it.creator || f?.creator) ? `<p class="m">${creatorLinks(it, String(it.creator || f.creator))}</p>` : ''}${line ? `<p class="by">${esc(line)}</p>` : ''}</div></div><div id="shv" hidden></div><div class="dlinks">${sagaLinkOrAdd(it, ctx)}${trailerOf(it) ? `<button class="dlink" data-act="trailer">${DI.play}<span>Tráiler</span></button>` : ''}<button class="dlink" data-act="similar">${DI.sim}<span>Similares</span></button></div>
-   ${it.note ? `<p class="note">${esc(it.note)}</p>` : ''}${top ? `<div class="mine">${top}</div>` : ''}${clipsHTML(it)}${infoHTML(it)}${ctx === 'fam' ? commentsHTML(it) : ''}${castHTML(it)}${c}
+  openSheet(`<div class="det">${posterOf(it) ? `<button class="cvbtn" data-act="zoom" aria-label="Ver la portada a pantalla completa">${coverHTML(it)}</button>` : coverHTML(it)}<div><span class="kind">${edadHTML(it)}${k.n}${(it.year || f?.year) ? ' · ' + esc(it.year || f.year) : ''}</span>${it.kind !== 'libro' && edadOf(it) != null ? `<span class="mut small">${edadOf(it) ? esc(EDAD_T[edadOf(it)] || '') : 'Sin calificación por edades en España'}</span>` : ''}<h2>${esc(it.title)}</h2>${(it.creator || f?.creator) ? `<p class="m">${creatorLinks(it, String(it.creator || f.creator))}</p>` : ''}${line ? `<p class="by">${esc(line)}</p>` : ''}</div><div class="drest"><div id="shv" hidden></div><div class="dlinks">${sagaLinkOrAdd(it, ctx)}${trailerOf(it) ? `<button class="dlink" data-act="trailer">${DI.play}<span>Tráiler</span></button>` : ''}<button class="dlink" data-act="similar">${DI.sim}<span>Similares</span></button></div>
+   ${it.note ? `<p class="note">${esc(it.note)}</p>` : ''}${top ? `<div class="mine">${top}</div>` : ''}</div></div>${clipsHTML(it)}${infoHTML(it)}${ctx === 'fam' ? commentsHTML(it) : ''}${castHTML(it)}${c}
    <p class="mut small">Ver en: ${links(it).map(([n, u]) => `<a href="${esc(safeUrl(u))}" target="_blank" rel="noopener">${esc(n)}</a>`).join(' · ')}</p>`, 'item', keep);
   if (!keep) enrich(it, false);
 }
@@ -2089,6 +2113,7 @@ const A = {
   trailer: () => { const t = S.cur?.it && trailerOf(S.cur.it); if (t) playVideo(t.key, t.es ? 'Tráiler' : 'Tráiler (en inglés)') },
   clip: b => playVideo(b.dataset.v, b.dataset.t || 'Clip'),
   vidclose: () => closeVideo(),
+  hscroll: b => { const el = b.parentElement.querySelector(':scope > .hsc'); if (el) el.scrollBy({ left: +b.dataset.v * Math.max(160, el.clientWidth * .8), behavior: 'smooth' }) },
   del: async b => {
     if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = '¿Seguro? Toca otra vez'; return }
     const { ctx, id } = S.cur; if (ctx === 'fam' && !famMine(S.cur.it) && !famAdmin()) return; if (await run(() => del(ctx === 'fam' ? FAM() : P.mine(), id), 'Borrado')) closeSheet()

@@ -416,3 +416,29 @@ header .nitem:focus-visible,header .nclose:focus-visible{outline-color:#fff}
 /* Con tres botones (saga, tráiler y similares), la saga ocupa su propia fila */
 .dlinks{flex-wrap:wrap}
 .dlinks:has(> :nth-child(3)) > :first-child{flex-basis:100%}
+
+/* Ficha: columna derecha con el vídeo, los botones, la nota y lo tuyo */
+.det .drest{grid-column:1/-1;display:grid;gap:16px;margin-right:-36px}
+/* Ficha a página completa en pantallas anchas: carátula a la izquierda y todo lo demás a la derecha */
+@media(min-width:900px){
+  #sheet[data-kind=item]{align-items:stretch;background:var(--bg)}
+  #sheet[data-kind=item] .sh{width:100%;max-width:none;max-height:none;height:100%;border-radius:0;padding:28px 32px 48px}
+  #sheet[data-kind=item] #shb{width:100%;max-width:1180px;margin:0 auto}
+  #sheet[data-kind=item] .det{grid-template-columns:300px minmax(0,1fr);gap:20px 36px;padding-right:0}
+  #sheet[data-kind=item] .det>div:nth-child(2){padding-right:56px}
+  #sheet[data-kind=item] .det>:first-child{grid-row:1/span 2}
+  #sheet[data-kind=item] .det .drest{grid-column:2;align-content:start;margin-right:0}
+  #sheet[data-kind=item] .det h2{font-size:clamp(36px,4vw,56px)}
+  #sheet[data-kind=item] .det .cv,#sheet[data-kind=item] .det .cvbtn{width:100%}
+}
+/* Filas horizontales con flechas */
+.hsw{position:relative;min-width:0}
+.hsc{scrollbar-width:none}
+.hsc::-webkit-scrollbar{display:none}
+.hsa{display:none}
+@media(hover:hover) and (pointer:fine){
+  .hsa{position:absolute;top:calc(50% - 26px);z-index:2;width:40px;height:40px;padding:0;border:0;border-radius:50%;background:var(--bg);color:var(--ink);box-shadow:0 2px 10px rgba(0,0,0,.25);font-size:26px;line-height:1;cursor:pointer;display:grid;place-items:center;opacity:0;pointer-events:none;transition:opacity .15s}
+  .hsa.l{left:-6px}.hsa.r{right:-6px}
+  .hsw.can-l .hsa.l,.hsw.can-r .hsa.r{opacity:1;pointer-events:auto}
+  .hsa:hover{background:var(--card)}
+}

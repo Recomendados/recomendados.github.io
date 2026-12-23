@@ -1,6 +1,7 @@
 // Últimas novedades de la app (la primera es la más reciente). Se muestran en la cinta de la parte de arriba.
 // id: único y creciente; t: texto corto (cabe en una línea del móvil); d: fecha; tab/act: a dónde lleva al tocarla.
 export const NOVEDADES = [
+  { id: 17, d: '2026-12-23', t: '🖥️ En el ordenador, la ficha ocupa toda la página; flechas para pasar el reparto', tab: 'mi-lista' },
   { id: 16, d: '2026-12-23', t: '🎬 Añade clips de YouTube a tus títulos; el tráiler se ve en la misma ficha', tab: 'mi-lista' },
   { id: 15, d: '2026-12-23', t: '▶️ Tráiler en la ficha de cada peli y serie', tab: 'mi-lista' },
   { id: 14, d: '2026-12-23', t: '💬 Ya hay comentarios en la lista del grupo: opinad sobre cada título', tab: 'grupo' },
