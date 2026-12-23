@@ -400,7 +400,7 @@ header .nitem:focus-visible,header .nclose:focus-visible{outline-color:#fff}
 .nfoot .acts{justify-content:flex-start}
 .btnlink.sm{min-height:40px;font-size:14px;padding:0 14px}
 /* Tráiler y clips dentro de la ficha */
-#shv{display:grid;gap:8px;margin-top:40px}
+#shv{display:grid;gap:8px}
 #shv[hidden]{display:none}
 #shv .vbox{position:relative;width:100%;aspect-ratio:16/9;background:#000;border-radius:var(--r);overflow:hidden}
 #shv .vbox iframe{position:absolute;inset:0;width:100%;height:100%;border:0}

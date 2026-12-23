@@ -763,20 +763,34 @@ function render() {
 }
 
 /* ---------- hojas ---------- */
+// Al repintar una ficha con un vídeo en marcha, se cambia todo menos el reproductor (#shv), para que no se corte:
+// lo que va antes del hueco del vídeo se pone delante y lo que va después, detrás.
+function fillSheet(shb, html, keep) {
+  const live = keep && shb.querySelector(':scope > #shv:not([hidden])');
+  if (live) {
+    const t = document.createElement('template'); t.innerHTML = html; const slot = [...t.content.children].find(e => e.id === 'shv');
+    if (slot) {
+      [...shb.childNodes].forEach(n => { if (n !== live) n.remove() });
+      const kids = [...t.content.childNodes], i = kids.indexOf(slot);
+      live.before(...kids.slice(0, i)); live.after(...kids.slice(i + 1)); return;
+    }
+  }
+  shb.innerHTML = html;
+}
 function openSheet(html, kind, keep) {
   const sh = $('.sh'), y = sh.scrollTop, wasOpen = !$('#sheet').hidden;
   if (!wasOpen && !S.hist) { try { history.pushState({ sheet: 1 }, ''); S.hist = true } catch (e) { } }
   if (!keep) S.dirty = false;
-  S.sheet = kind || ''; $('#shb').innerHTML = html; $('#sheet').hidden = false; document.body.classList.add('lock');
+  S.sheet = kind || ''; fillSheet($('#shb'), html, keep); $('#sheet').hidden = false; document.body.classList.add('lock');
   sh.scrollTop = keep ? y : 0; if (!keep) sh.focus({ preventScroll: true });
 }
-// Vídeos (tráiler y clips) dentro de la ficha. El reproductor vive en #shv, encima del contenido de la ficha y fuera
-// de lo que se repinta, así que sigue sonando aunque la ficha se actualice (notas, votos, comentarios…).
+// Vídeos (tráiler y clips) dentro de la ficha, debajo del título. El reproductor (#shv) no se toca al repintar la ficha
+// (ver fillSheet), así que sigue sonando aunque la ficha se actualice (notas, votos, comentarios…).
 const ytId = u => { const m = String(u || '').trim().match(/(?:youtu\.be\/|[?&]v=|\/(?:embed|shorts|live|v)\/)([\w-]{11})(?![\w-])/) || String(u || '').trim().match(/^([\w-]{11})$/); return m ? m[1] : '' };
 function playVideo(id, label) {
   if (!/^[\w-]{11}$/.test(id || '')) return; const v = $('#shv'), it = S.cur?.it;
   v.innerHTML = `<div class="vbox"><iframe src="https://www.youtube-nocookie.com/embed/${id}?autoplay=1&rel=0&playsinline=1" title="${esc(label + (it ? ' · ' + it.title : ''))}" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div><div class="vbar"><span>${esc(label)}</span><a href="https://www.youtube.com/watch?v=${id}" target="_blank" rel="noopener">Abrir en YouTube</a><button class="sm ghost" data-act="vidclose">Cerrar vídeo</button></div>`;
-  v.hidden = false; $('.sh').scrollTo({ top: 0, behavior: 'smooth' });
+  v.hidden = false; v.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
 }
 function closeVideo() { const v = $('#shv'); if (v) { v.hidden = true; v.innerHTML = '' } }
 function hideSheet() { closeVideo(); $('#sheet').hidden = true; $('#shb').innerHTML = ''; S.sheet = ''; S.dirty = false; document.body.classList.remove('lock'); S.form = null }
@@ -874,7 +888,7 @@ function openItem(ctx, id, keep) {
   if (ctx === 'prev') { const mineIt = inMyLists(it); c = `<div class="acts">${mineIt ? `<button class="pri" data-act="personopen" data-v="${esc(mineIt.id)}">Ya está en tu lista: abrir</button>` : '<button class="pri" data-act="prevmine">＋ Mi lista</button>'}<button data-act="prevfam">Añadir al grupo</button></div>${it._back ? `<div class="acts"><button class="sm ghost" data-act="prevback">‹ Volver a ${it._back.sim ? 'los similares' : esc(it._back.name)}</button></div>` : ''}` }
   if (ctx === 'other') c = `<div class="acts"><button class="pri" data-act="othermine">Guardar en mi lista</button><button data-act="otherfam">Añadir al grupo</button></div>`;
   if (ctx === 'sugg') c = `<div class="acts"><button class="pri" data-act="savesugg">Guardar en mi lista</button><button data-act="suggfam">Añadir al grupo</button><button data-act="sgseen" data-id="${esc(id)}">✓ ${lib ? 'Ya lo leí' : 'Ya la vi'}</button><button class="ghost" data-act="sgno" data-id="${esc(id)}">✕ Descartar</button></div>`;
-  openSheet(`<div class="det">${posterOf(it) ? `<button class="cvbtn" data-act="zoom" aria-label="Ver la portada a pantalla completa">${coverHTML(it)}</button>` : coverHTML(it)}<div><span class="kind">${edadHTML(it)}${k.n}${(it.year || f?.year) ? ' · ' + esc(it.year || f.year) : ''}</span>${it.kind !== 'libro' && edadOf(it) != null ? `<span class="mut small">${edadOf(it) ? esc(EDAD_T[edadOf(it)] || '') : 'Sin calificación por edades en España'}</span>` : ''}<h2>${esc(it.title)}</h2>${(it.creator || f?.creator) ? `<p class="m">${creatorLinks(it, String(it.creator || f.creator))}</p>` : ''}${line ? `<p class="by">${esc(line)}</p>` : ''}</div></div><div class="dlinks">${sagaLinkOrAdd(it, ctx)}${trailerOf(it) ? `<button class="dlink" data-act="trailer">${DI.play}<span>Tráiler</span></button>` : ''}<button class="dlink" data-act="similar">${DI.sim}<span>Similares</span></button></div>
+  openSheet(`<div class="det">${posterOf(it) ? `<button class="cvbtn" data-act="zoom" aria-label="Ver la portada a pantalla completa">${coverHTML(it)}</button>` : coverHTML(it)}<div><span class="kind">${edadHTML(it)}${k.n}${(it.year || f?.year) ? ' · ' + esc(it.year || f.year) : ''}</span>${it.kind !== 'libro' && edadOf(it) != null ? `<span class="mut small">${edadOf(it) ? esc(EDAD_T[edadOf(it)] || '') : 'Sin calificación por edades en España'}</span>` : ''}<h2>${esc(it.title)}</h2>${(it.creator || f?.creator) ? `<p class="m">${creatorLinks(it, String(it.creator || f.creator))}</p>` : ''}${line ? `<p class="by">${esc(line)}</p>` : ''}</div></div><div id="shv" hidden></div><div class="dlinks">${sagaLinkOrAdd(it, ctx)}${trailerOf(it) ? `<button class="dlink" data-act="trailer">${DI.play}<span>Tráiler</span></button>` : ''}<button class="dlink" data-act="similar">${DI.sim}<span>Similares</span></button></div>
    ${it.note ? `<p class="note">${esc(it.note)}</p>` : ''}${top ? `<div class="mine">${top}</div>` : ''}${clipsHTML(it)}${infoHTML(it)}${ctx === 'fam' ? commentsHTML(it) : ''}${castHTML(it)}${c}
    <p class="mut small">Ver en: ${links(it).map(([n, u]) => `<a href="${esc(safeUrl(u))}" target="_blank" rel="noopener">${esc(n)}</a>`).join(' · ')}</p>`, 'item', keep);
   if (!keep) enrich(it, false);
