@@ -1469,13 +1469,13 @@ function openNews() {
   const seen = newsSeen();
   openSheet(`<h2 style="padding-right:40px">🎞️ Novedades</h2>
   <ol class="nlist">${NOVEDADES.map(n => `<li${n.id > seen ? ' class="nnew"' : ''}><span>${esc(n.t)}</span><em>${esc(fechaES(n.d))}${n.id > seen ? ' · nuevo' : ''}</em></li>`).join('')}</ol>
-  <div class="acts"><a class="btnlink" href="${FEATUREBASE}/changelog" target="_blank" rel="noopener">Ver todas las novedades</a><a class="btnlink" href="${FEATUREBASE}/" target="_blank" rel="noopener">💡 Pedir una mejora</a></div>
+  <div class="acts"><a class="btnlink" href="${FEATUREBASE}/" target="_blank" rel="noopener">💡 Pedir una mejora</a></div>
   <div class="acts"><button class="pri" data-act="newsdone">Entendido</button></div>`, 'news');
 }
 // Al final de la página: las últimas novedades, siempre a mano
 function renderNewsFoot() {
   const el = $('#newsfoot'); if (!el || !NOVEDADES.length) return;
-  el.innerHTML = `<h3>🎞️ Últimas novedades</h3><ul>${NOVEDADES.slice(0, 6).map(n => `<li><span>${esc(n.t)}</span><em>${esc(fechaES(n.d))}</em></li>`).join('')}</ul><div class="acts"><button class="sm" data-act="newsopen">Ver todas</button><a class="sm btnlink" href="${FEATUREBASE}/changelog" target="_blank" rel="noopener">Historial completo</a></div>`;
+  el.innerHTML = `<h3>🎞️ Últimas novedades</h3><ul>${NOVEDADES.slice(0, 6).map(n => `<li><span>${esc(n.t)}</span><em>${esc(fechaES(n.d))}</em></li>`).join('')}</ul><div class="acts"><button class="sm" data-act="newsopen">Ver todas</button></div>`;
 }
 setTimeout(renderNewsFoot, 0);
 const newsDone = () => { try { localStorage.setItem('rec.news', String(NOVEDADES[0]?.id || 0)) } catch (e) { } newsI = 0 };
