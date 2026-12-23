@@ -1,6 +1,7 @@
 // Últimas novedades de la app (la primera es la más reciente). Se muestran en la cinta de la parte de arriba.
 // id: único y creciente; t: texto corto (cabe en una línea del móvil); d: fecha; tab/act: a dónde lleva al tocarla.
 export const NOVEDADES = [
+  { id: 15, d: '2026-12-23', t: '▶️ Tráiler en la ficha de cada peli y serie', tab: 'mi-lista' },
   { id: 14, d: '2026-12-23', t: '💬 Ya hay comentarios en la lista del grupo: opinad sobre cada título', tab: 'grupo' },
   { id: 12, d: '2026-12-22', t: '🎞️ Novedades en esta cinta: lo último de la app, sin salir de ella' },
   { id: 11, d: '2026-12-22', t: '✨ «Similares» en cada ficha: títulos parecidos y por qué', tab: 'mi-lista' },

@@ -1,6 +1,6 @@
 import { CONFIG } from './config.js';
 import { UNIVERSOS } from './sagas.js?v=20261221a';
-import { NOVEDADES } from './novedades.js?v=20261223b';
+import { NOVEDADES } from './novedades.js?v=20261223c';
 
 const FB = 'https://www.gstatic.com/firebasejs/13.4.0/';
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
@@ -406,7 +406,7 @@ function sagaCard(key, items, ctx) {
 }
 // Iconos de los accesos de la ficha (mismo trazo para todos)
 const dico = d => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
-const DI = { add: dico('<path d="M12 5v14M5 12h14"/>'), saga: dico('<path d="M12 3 3 8l9 5 9-5-9-5ZM3 12.5l9 5 9-5M3 17l9 5 9-5"/>'), sim: dico('<path d="M11 4l1.9 5.1L18 11l-5.1 1.9L11 18l-1.9-5.1L4 11l5.1-1.9L11 4ZM19 16v5M16.5 18.5h5"/>') };
+const DI = { add: dico('<path d="M12 5v14M5 12h14"/>'), saga: dico('<path d="M12 3 3 8l9 5 9-5-9-5ZM3 12.5l9 5 9-5M3 17l9 5 9-5"/>'), play: dico('<path d="M8 5.5v13l10.5-6.5L8 5.5Z"/>'), sim: dico('<path d="M11 4l1.9 5.1L18 11l-5.1 1.9L11 18l-1.9-5.1L4 11l5.1-1.9L11 4ZM19 16v5M16.5 18.5h5"/>') };
 function sagaLink(it, ctx) {
   const key = sagaKeyOf(it); if (!key) return '';
   const info = sagaInfo(key), n = info.entries?.length;
@@ -804,9 +804,18 @@ function openZoom() {
   try { z.requestFullscreen?.({ navigationUI: 'hide' }).catch(() => { }) } catch (e) { }
   z.querySelector('.zx').focus({ preventScroll: true });
 }
+function openTrailer() {
+  const it = S.cur?.it, t = it && trailerOf(it); if (!t) return;
+  const z = $('#zoom'), im = z.querySelector('img'), yt = 'https://www.youtube.com/watch?v=' + encodeURIComponent(t.key);
+  im.hidden = true; z.classList.add('vid'); z.setAttribute('aria-label', 'Tráiler de ' + (it.title || ''));
+  z.querySelector('.zv').innerHTML = `<div class="vbox"><iframe src="https://www.youtube-nocookie.com/embed/${encodeURIComponent(t.key)}?autoplay=1&rel=0&playsinline=1" title="${esc('Tráiler de ' + (it.title || ''))}" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div><p class="vcap">${t.es ? '' : 'Solo en inglés · '}<a href="${esc(yt)}" data-act="ytopen" target="_blank" rel="noopener">Abrir en YouTube</a></p>`;
+  z.hidden = false; document.body.classList.add('zooming');
+  try { history.pushState({ zoom: 1 }, ''); S.zoomHist = true } catch (e) { S.zoomHist = false }
+  z.querySelector('.zx').focus({ preventScroll: true });
+}
 function hideZoom() {
   const z = $('#zoom'); if (z.hidden) return false;
-  z.hidden = true; z.querySelector('img').removeAttribute('src'); document.body.classList.remove('zooming');
+  z.hidden = true; z.querySelector('img').removeAttribute('src'); z.querySelector('img').hidden = false; z.querySelector('.zv').innerHTML = ''; z.classList.remove('vid'); z.setAttribute('aria-label', 'Portada a pantalla completa'); document.body.classList.remove('zooming');
   if (document.fullscreenElement) document.exitFullscreen?.().catch(() => { });
   $('.cvbtn')?.focus({ preventScroll: true });
   return true;
@@ -838,6 +847,10 @@ function infoHTML(it) {
   return `<div class="info"><div class="scores">${notas}</div>${f?.sinopsis ? `<p class="syn${S.synOpen ? ' open' : ''}">${esc(f.sinopsis)}</p>${f.sinopsis.length > 220 && !S.synOpen ? '<button class="ghost sm" data-act="synmore" style="justify-self:start">Ver más</button>' : ''}` : ''}${plat}${state}
    <p class="mut small">${f?.act ? 'Actualizado ' + esc(ago(f.act)) : ''} ${busy ? '' : `<button class="ghost sm" data-act="lookup">${f?.act ? 'Actualizar' : 'Buscar datos'}</button>`}</p></div>`;
 }
+// En la lista del grupo, solo quien añadió un título puede editarlo; borrarlo, también quien administra el grupo.
+// (Los títulos antiguos sin autor siguen abiertos a todos.)
+const famMine = it => !it.addedBy || it.addedBy === S.uid;
+const famAdmin = () => S.groups?.[S.g]?.doc?.admin === S.uid;
 function openItem(ctx, id, keep) {
   const it = srcOf(ctx).find(x => x.id === id); if (!it) { closeSheet(); return }
   if (!keep) { S.synOpen = false; S.listenOpen = false }
@@ -850,13 +863,13 @@ function openItem(ctx, id, keep) {
   if (ctx === 'fam') {
     const seen = it.seenBy || [], me = seen.includes(S.uid);
     top = `${stars('vote', myVote(fkey(it)))}<button class="wide ${me ? 'ok' : ''}" data-act="seen">${me ? '✓ ' + (lib ? 'Lo he leído' : 'Lo he visto') : (lib ? 'Marcar como leído' : 'Marcar como visto')}</button>${seen.length ? `<p class="mut">${lib ? 'Leído' : 'Visto'} por: ${esc(seen.map(who).join(', '))}</p>` : ''}`; c = `
-    <div class="acts"><button class="pri" data-act="send">Enviar a…</button><button data-act="copymine">Guardar en mi lista</button><button data-act="edit">Editar</button><button class="ghost danger" data-act="del">Borrar</button></div>`;
+    <div class="acts"><button class="pri" data-act="send">Enviar a…</button><button data-act="copymine">Guardar en mi lista</button>${famMine(it) ? '<button data-act="edit">Editar</button>' : ''}${famMine(it) || famAdmin() ? '<button class="ghost danger" data-act="del">Borrar</button>' : ''}</div>`;
   }
   if (ctx === 'inbox') c = it.state === 'nueva' ? `<div class="acts"><button class="pri" data-act="keep" data-id="${esc(id)}">Guardar en mi lista</button><button data-act="tofam" data-id="${esc(id)}">Añadir al grupo</button><button class="ghost" data-act="discard" data-id="${esc(id)}">Descartar</button></div>` : `<p class="mut">${it.state === 'guardada' ? 'Ya la guardaste.' : 'La descartaste.'}</p>`;
   if (ctx === 'prev') { const mineIt = inMyLists(it); c = `<div class="acts">${mineIt ? `<button class="pri" data-act="personopen" data-v="${esc(mineIt.id)}">Ya está en tu lista: abrir</button>` : '<button class="pri" data-act="prevmine">＋ Mi lista</button>'}<button data-act="prevfam">Añadir al grupo</button></div>${it._back ? `<div class="acts"><button class="sm ghost" data-act="prevback">‹ Volver a ${it._back.sim ? 'los similares' : esc(it._back.name)}</button></div>` : ''}` }
   if (ctx === 'other') c = `<div class="acts"><button class="pri" data-act="othermine">Guardar en mi lista</button><button data-act="otherfam">Añadir al grupo</button></div>`;
   if (ctx === 'sugg') c = `<div class="acts"><button class="pri" data-act="savesugg">Guardar en mi lista</button><button data-act="suggfam">Añadir al grupo</button><button data-act="sgseen" data-id="${esc(id)}">✓ ${lib ? 'Ya lo leí' : 'Ya la vi'}</button><button class="ghost" data-act="sgno" data-id="${esc(id)}">✕ Descartar</button></div>`;
-  openSheet(`<div class="det">${posterOf(it) ? `<button class="cvbtn" data-act="zoom" aria-label="Ver la portada a pantalla completa">${coverHTML(it)}</button>` : coverHTML(it)}<div><span class="kind">${edadHTML(it)}${k.n}${(it.year || f?.year) ? ' · ' + esc(it.year || f.year) : ''}</span>${it.kind !== 'libro' && edadOf(it) != null ? `<span class="mut small">${edadOf(it) ? esc(EDAD_T[edadOf(it)] || '') : 'Sin calificación por edades en España'}</span>` : ''}<h2>${esc(it.title)}</h2>${(it.creator || f?.creator) ? `<p class="m">${creatorLinks(it, String(it.creator || f.creator))}</p>` : ''}${line ? `<p class="by">${esc(line)}</p>` : ''}</div></div><div class="dlinks">${sagaLinkOrAdd(it, ctx)}<button class="dlink" data-act="similar">${DI.sim}<span>Similares</span></button></div>
+  openSheet(`<div class="det">${posterOf(it) ? `<button class="cvbtn" data-act="zoom" aria-label="Ver la portada a pantalla completa">${coverHTML(it)}</button>` : coverHTML(it)}<div><span class="kind">${edadHTML(it)}${k.n}${(it.year || f?.year) ? ' · ' + esc(it.year || f.year) : ''}</span>${it.kind !== 'libro' && edadOf(it) != null ? `<span class="mut small">${edadOf(it) ? esc(EDAD_T[edadOf(it)] || '') : 'Sin calificación por edades en España'}</span>` : ''}<h2>${esc(it.title)}</h2>${(it.creator || f?.creator) ? `<p class="m">${creatorLinks(it, String(it.creator || f.creator))}</p>` : ''}${line ? `<p class="by">${esc(line)}</p>` : ''}</div></div><div class="dlinks">${sagaLinkOrAdd(it, ctx)}${trailerOf(it) ? `<button class="dlink" data-act="trailer">${DI.play}<span>Tráiler</span></button>` : ''}<button class="dlink" data-act="similar">${DI.sim}<span>Similares</span></button></div>
    ${it.note ? `<p class="note">${esc(it.note)}</p>` : ''}${top ? `<div class="mine">${top}</div>` : ''}${infoHTML(it)}${ctx === 'fam' ? commentsHTML(it) : ''}${castHTML(it)}${c}
    <p class="mut small">Ver en: ${links(it).map(([n, u]) => `<a href="${esc(safeUrl(u))}" target="_blank" rel="noopener">${esc(n)}</a>`).join(' · ')}</p>`, 'item', keep);
   if (!keep) enrich(it, false);
@@ -1405,7 +1418,19 @@ function castHTML(it) {
   if (!c) return c === null ? '<div class="castw"><h4>Reparto principal</h4><p class="mut small">Cargando…</p></div>' : '';
   return musicHTML(it, c.music || []) + (!c.cast?.length ? '' : `<div class="castw"><h4>Reparto principal</h4><div class="cast">${c.cast.map(a => `<button class="actor" data-act="actor" data-id="${a.id}" data-v="${esc(a.name)}">${a.photo ? `<img src="${esc(img(a.photo, 'w185'))}" alt="" loading="lazy" referrerpolicy="no-referrer">` : `<span class="ini" aria-hidden="true">${esc(a.name.split(' ').map(x => x[0]).slice(0, 2).join(''))}</span>`}<b>${esc(a.name)}</b>${a.ch ? `<span>${esc(a.ch)}</span>` : ''}</button>`).join('')}</div></div>`);
 }
+// Tráiler de TMDB (YouTube): en castellano si lo hay; si no, en inglés. Tráiler antes que teaser; oficial antes que no oficial.
+async function loadTrailer(r) {
+  const j = await vcache('vid:' + r.type + r.id, () => tmdb(`/${r.type}/${r.id}/videos`, { include_video_language: 'es,en' }));
+  const sc = v => (v.iso_639_1 === 'es' ? (v.iso_3166_1 === 'ES' ? 0 : 10) : 20) + (v.type === 'Trailer' ? 0 : 5) + (v.official ? 0 : 2);
+  const v = (j.results || []).filter(v => v.site === 'YouTube' && /^[\w-]{6,20}$/.test(v.key || '') && ['Trailer', 'Teaser'].includes(v.type) && ['es', 'en'].includes(v.iso_639_1)).sort((a, b) => sc(a) - sc(b))[0];
+  return v ? { key: v.key, name: v.name || '', es: v.iso_639_1 === 'es' } : null;
+}
+const trailerOf = it => { if (it.kind === 'libro') return null; const r = tmdbRefOf(it); return r ? CAST[r.type + r.id]?.trailer || null : null };
 async function loadCast(r) {
+  const [c, trailer] = await Promise.all([loadCast0(r), loadTrailer(r).catch(() => null)]);
+  return { ...c, trailer };
+}
+async function loadCast0(r) {
   if (r.type === 'tv') {
     const j = await vcache('tvac:' + r.id, () => tmdb(`/tv/${r.id}/aggregate_credits`));
     const MJ = ['Original Music Composer', 'Main Title Theme Composer', 'Music'];
@@ -2036,10 +2061,12 @@ const A = {
   sharelist: b => setShare(b.dataset.v === 'on'),
   savesugg: async () => { const it = S.cur.it; if (await addNew(P.mine(), { ...pick(it), note: '', by: 'Sugerencias', status: 'pendiente', rating: 0, created: Date.now() }, 'Guardado en tu lista')) closeSheet() },
   suggfam: async () => { const it = S.cur.it; if (await addNew(FAM(), { ...pick(it), note: '', by: 'Sugerencias', addedBy: S.uid, seenBy: [], created: Date.now() }, 'Añadido al grupo')) closeSheet() },
-  edit: () => openForm(S.cur.it, S.cur.ctx),
+  edit: () => { if (S.cur.ctx === 'fam' && !famMine(S.cur.it)) return; openForm(S.cur.it, S.cur.ctx) },
+  trailer: () => openTrailer(),
+  ytopen: b => { try { window.open(b.getAttribute('href'), '_blank', 'noopener') } catch (e) { } closeZoom() },
   del: async b => {
     if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = '¿Seguro? Toca otra vez'; return }
-    const { ctx, id } = S.cur; if (await run(() => del(ctx === 'fam' ? FAM() : P.mine(), id), 'Borrado')) closeSheet()
+    const { ctx, id } = S.cur; if (ctx === 'fam' && !famMine(S.cur.it) && !famAdmin()) return; if (await run(() => del(ctx === 'fam' ? FAM() : P.mine(), id), 'Borrado')) closeSheet()
   }
 };
 document.addEventListener('click', e => { if (e.target.id === 'sheet') { requestClose(); return } const b = e.target.closest('[data-act]'); if (b && A[b.dataset.act]) { if (b.tagName !== 'INPUT') e.preventDefault(); A[b.dataset.act](b) } });
