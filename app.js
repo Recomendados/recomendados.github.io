@@ -856,7 +856,7 @@ function vShowUI(ms = 3000) {
 addEventListener('message', e => {
   if (e.origin !== 'https://www.youtube-nocookie.com' || !vFrame() || e.source !== vFrame().contentWindow) return;
   let m; try { m = typeof e.data === 'string' ? JSON.parse(e.data) : e.data } catch (x) { return }
-  const i = m?.info; if (m?.event === 'onReady') vCmd('playVideo');
+  const i = m?.info;   // (no se manda «play» al estar listo: ya arranca solo y YouTube pintaría su icono de pausa en medio)
   if (i && typeof i === 'object') {
     if ('playerState' in i) VP.st = i.playerState; if ('currentTime' in i) VP.t = i.currentTime; if ('duration' in i) VP.d = i.duration; if ('muted' in i) VP.muted = !!i.muted;
     if (VP.st === 0) $('#shv .vbox')?.classList.add('ui');
