@@ -49,7 +49,10 @@ const halfStars = (act, cur) => `<div class="rate" role="group" aria-label="Tu n
 const meta = it => [K[it.kind]?.n, it.creator || fichaOf(it)?.creator, it.year || fichaOf(it)?.year].filter(Boolean).join(' · ');
 const who = id => id === S.uid ? 'ti' : (S.mem[id]?.alias || Object.values(S.groups).map(x => x.mem?.[id]?.alias).find(Boolean) || S.legacyMem?.[id]?.alias || 'alguien');
 const whoEnv = (x, id) => { const w = who(id); return w !== 'alguien' ? w : (id === x.from ? x.fromAlias : x.toAlias) || 'alguien' };
-const gName = g => S.groups[g]?.doc?.nombre || (isLegacy(g) ? 'Familia' : 'Grupo');
+// Nombre del grupo. Mientras llega de la base de datos se usa el último que se vio en este dispositivo
+// (así, al cargar, la cabecera no enseña unos segundos un nombre que no es, como «Familia»).
+const gCache = (g, n) => { try { if (n) localStorage.setItem('rec.gn.' + g, n); else return localStorage.getItem('rec.gn.' + g) || '' } catch (e) { return '' } };
+const gName = (g, fb = 'Grupo') => { const n = S.groups[g]?.doc?.nombre; if (n) return n; return gCache(g) || fb };
 const match = it => !S.q || norm([it.title, it.creator, it.by, it.note].join(' ')).includes(norm(S.q));
 const clean = o => JSON.parse(JSON.stringify(o, (k, v) => v === undefined ? null : v));
 function ago(ms) { if (!ms) return ''; const d = new Date(ms), t = new Date(); const days = Math.round((new Date(t.getFullYear(), t.getMonth(), t.getDate()) - new Date(d.getFullYear(), d.getMonth(), d.getDate())) / 864e5); return days <= 0 ? 'hoy' : days === 1 ? 'ayer' : days < 7 ? `hace ${days} días` : d.toLocaleDateString('es-ES', { day: 'numeric', month: 'short' }) }
@@ -750,7 +753,7 @@ function render() {
   if ($('#app').hidden) return;
   $$('.tabs a').forEach(a => a.setAttribute('aria-current', a.getAttribute('href').slice(1) === S.tab ? 'page' : 'false'));
   const n = S.inbox.filter(x => x.state === 'nueva').length; $('#badge').textContent = n || ''; $('#badge').hidden = !n;
-  { const hg = $('#hg'), gn = S.g ? gName(S.g) : ''; hg.textContent = gn; hg.hidden = !gn; hg.title = gn ? 'Cambiar de grupo (ahora: ' + gn + ')' : ''; document.title = gn ? 'Recomendados · ' + gn : 'Recomendados' }
+  { const hg = $('#hg'), gn = S.g ? gName(S.g, '') : ''; hg.textContent = gn; hg.hidden = !gn; hg.title = gn ? 'Cambiar de grupo (ahora: ' + gn + ')' : ''; document.title = gn ? 'Recomendados · ' + gn : 'Recomendados' }
   $('#agr').setAttribute('aria-pressed', S.agrupar); $('#agr').hidden = S.kind === 'saga' || (S.tab !== 'mi-lista' && S.tab !== 'grupo'); $('#hello').textContent = S.perfil?.alias ? 'Hola, ' + S.perfil.alias : 'Perfil'; $('#tabg').textContent = S.g ? gName(S.g) : 'Grupo'; { const sb = $('#shareapp'), on = !!S.mem[S.uid]?.publico; sb.hidden = !S.mem[S.uid]; sb.classList.toggle('on', on); sb.querySelector('span').textContent = on ? 'Lista compartida' : 'Compartir mi lista'; sb.setAttribute('aria-pressed', on) }
   $$('.chips button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === S.kind)));
   $('#status').value = S.status; $('#orden').value = S.orden; $('#orden').hidden = S.tab === 'recomendaciones' || S.tab === 'descubrir';
@@ -2172,7 +2175,7 @@ function syncGroups() {
     S.groups[g] = S.groups[g] || { doc: null, mem: {} };
     const gone = e => { if (e?.code === 'permission-denied') dropGroup(g) };
     gsubs[g] = [
-      F.onSnapshot(D('grupos', g), s => { S.groups[g].doc = s.exists() ? s.data() : null; if (s.exists()) ensureInvite(g); render() }, gone),
+      F.onSnapshot(D('grupos', g), s => { S.groups[g].doc = s.exists() ? s.data() : null; if (s.exists()) { gCache(g, s.data().nombre); ensureInvite(g) } render() }, gone),
       F.onSnapshot(F.collection(db, 'grupos', g, 'miembros'), s => {
         S.groups[g].mem = Object.fromEntries(s.docs.map(d => [d.id, d.data()]));
         if (!s.metadata.fromCache && !S.groups[g].mem[S.uid]) { dropGroup(g); return }
@@ -2355,7 +2358,7 @@ async function renewCode() {
 async function renameGroup(f) {
   const nombre = String(new FormData(f).get('nombre') || '').trim(), g = S.g, d = S.groups[g]?.doc; if (!nombre || !d) return;
   const b = F.writeBatch(db); b.update(D('grupos', g), { nombre }); b.set(D('invitaciones', d.codigo), { g, nombre });
-  if (await run(() => b.commit(), 'Nombre cambiado')) { S.groups[g].doc = { ...d, nombre }; openManage(); render() }
+  if (await run(() => b.commit(), 'Nombre cambiado')) { S.groups[g].doc = { ...d, nombre }; gCache(g, nombre); openManage(); render() }
 }
 async function newGroup(f) {
   const nombre = String(new FormData(f).get('nombre') || '').trim(); if (!nombre) return;
