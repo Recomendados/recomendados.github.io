@@ -1,6 +1,6 @@
 import { CONFIG } from './config.js';
 import { UNIVERSOS } from './sagas.js?v=20261221a';
-import { NOVEDADES } from './novedades.js?v=20261224i';
+import { NOVEDADES } from './novedades.js?v=20261224j';
 
 const FB = 'https://www.gstatic.com/firebasejs/13.4.0/';
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
@@ -984,6 +984,19 @@ const WATCH = [
   [/google play/, 'https://play.google.com/store/search?c=movies&q='],
   [/youtube/, 'https://www.youtube.com/results?search_query='],
 ];
+// En Android, tocar el logo abre la app del servicio (si está instalada) a través de Google Play,
+// y copia el título para pegarlo en su buscador. Si no hay app, se usa el enlace web.
+const APPS = [[/netflix/, 'com.netflix.mediaclient'], [/amazon|prime video/, 'com.amazon.avod.thirdpartyclient'], [/disney/, 'com.disney.disneyplus'], [/^(hbo ?)?max\b|hbo/, 'com.wbd.stream'], [/movistar/, 'es.plus.yomvi'], [/filmin/, 'com.filmin.filmin'], [/skyshowtime/, 'com.skyshowtime.skyshowtime.google'], [/youtube/, 'com.google.android.youtube']];
+const IS_ANDROID = /Android/i.test(navigator.userAgent);
+const appPkg = n => IS_ANDROID ? (APPS.find(([re]) => re.test(norm(n)))?.[1] || '') : '';
+document.addEventListener('click', e => {
+  const a = e.target.closest?.('a.logo[data-pkg]'); if (!a) return;
+  e.preventDefault();
+  const t = a.dataset.t || '', n = a.dataset.n || '';
+  try { navigator.clipboard?.writeText(t) } catch (x) { }
+  if (t) toast(`«${t}» copiado: pégalo en el buscador de ${n}`);
+  location.href = `intent://launch?id=${a.dataset.pkg}#Intent;scheme=market;package=com.android.vending;S.browser_fallback_url=${encodeURIComponent(a.href)};end`;
+}, true);
 function watchUrl(n, title, f) {
   const w = WATCH.find(([re]) => re.test(norm(n)));
   if (w && title) return w[1] + (w[2] ? encodeURIComponent(title.replace(/[\/?#]/g, ' ').trim()) + '?q=' + enc(title) : enc(title));
@@ -1000,7 +1013,7 @@ function infoHTML(it) {
   if (!book && f?.act) {
     const g = {}; (f.plataformas || []).forEach(p => (g[p.t || 'otras'] ??= []).push(p));
     const order = [['suscripción', 'Con suscripción'], ['gratis', 'Gratis'], ['alquiler', 'Alquiler'], ['compra', 'Compra']];
-    plat = `<div class="plat"><h4>Dónde verla en España</h4>${(f.plataformas || []).length ? order.filter(([k]) => g[k]).map(([k, l]) => `<p><span class="mut">${l}:</span> ${g[k].map(p => { const u = watchUrl(p.n, it.title, f); return `<${u ? `a href="${esc(u)}" target="_blank" rel="noopener" title="Abrir en ${esc(p.n)}"` : 'span'} class="logo">${/^\/[\w.-]+$/.test(p.logo || '') ? `<img src="${esc(img(p.logo, 'w92'))}" alt="">` : ''}${esc(p.n)}${u ? '<span class="go" aria-hidden="true">↗</span>' : ''}</${u ? 'a' : 'span'}>` }).join('')}</p>`).join('') : '<p class="mut">Ahora mismo no está en ninguna plataforma de streaming en España.</p>'}<p class="mut small">Datos de JustWatch${f.jw ? ` · <a href="${esc(f.jw)}" target="_blank" rel="noopener">ver en JustWatch</a>` : ''}</p></div>`;
+    plat = `<div class="plat"><h4>Dónde verla en España</h4>${(f.plataformas || []).length ? order.filter(([k]) => g[k]).map(([k, l]) => `<p><span class="mut">${l}:</span> ${g[k].map(p => { const u = watchUrl(p.n, it.title, f), pk = u && appPkg(p.n); return `<${u ? `a href="${esc(u)}" target="_blank" rel="noopener" title="Abrir en ${esc(p.n)}"${pk ? ` data-pkg="${esc(pk)}" data-t="${esc(it.title)}" data-n="${esc(p.n)}"` : ''}` : 'span'} class="logo">${/^\/[\w.-]+$/.test(p.logo || '') ? `<img src="${esc(img(p.logo, 'w92'))}" alt="">` : ''}${esc(p.n)}${u ? '<span class="go" aria-hidden="true">↗</span>' : ''}</${u ? 'a' : 'span'}>` }).join('')}</p>`).join('') : '<p class="mut">Ahora mismo no está en ninguna plataforma de streaming en España.</p>'}<p class="mut small">Datos de JustWatch${f.jw ? ` · <a href="${esc(f.jw)}" target="_blank" rel="noopener">ver en JustWatch</a>` : ''}</p></div>`;
   }
   const state = busy ? '<p class="mut">Buscando datos…</p>' : S.lerr[key] ? `<p class="err">${esc(S.lerr[key])}</p>` : f?.act && !f.ref ? '<p class="mut">No encontré este título en la base de datos. Usa «Editar» para elegir el correcto.</p>' : '';
   return `<div class="info"><div class="scores">${notas}</div>${f?.sinopsis ? `<p class="syn${S.synOpen ? ' open' : ''}">${esc(f.sinopsis)}</p>${f.sinopsis.length > 220 && !S.synOpen ? '<button class="ghost sm" data-act="synmore" style="justify-self:start">Ver más</button>' : ''}` : ''}${plat}${state}
