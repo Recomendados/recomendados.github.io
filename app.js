@@ -1,6 +1,7 @@
 import { CONFIG } from './config.js';
 import { UNIVERSOS } from './sagas.js?v=20261221a';
-import { NOVEDADES } from './novedades.js?v=20261224m';
+import { NOVEDADES } from './novedades.js?v=20261224n';
+import { IS_TV } from './tv.js?v=20261224n';
 
 const FB = 'https://www.gstatic.com/firebasejs/13.4.0/';
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
@@ -208,7 +209,7 @@ const gate = html => { $('#gate').innerHTML = `<div class="box">${html}</div>`; 
 const GLOGO = '<svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.1H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.6-.4-3.9z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.1H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.6-.4-3.9z"/></svg>';
 function showLogin(msg, mode = 'in', email = '', ok = false) {
   gate(`<h2>Entra para empezar</h2><p class="mut">Con tu cuenta de Google o con cualquier email. Solo sirve para saber quién eres: tus listas se guardan a tu nombre.</p>
-  <button class="gbtn" data-act="login">${GLOGO} Entrar con Google</button>
+  ${IS_TV ? '<button class="gbtn" data-act="tvlogin">📱 Entrar con el móvil (cuenta de Google)</button>' : `<button class="gbtn" data-act="login">${GLOGO} Entrar con Google</button>`}
   <p class="mut small">o con email y contraseña</p>
   <form data-form="email" data-mode="${mode}"><label>Email<input name="email" type="email" autocomplete="email" required value="${esc(email)}"></label>
   <label>Contraseña${mode === 'up' ? ' (mínimo 8 caracteres)' : ''}<input name="pass" type="password" minlength="${mode === 'up' ? 8 : 6}" autocomplete="${mode === 'up' ? 'new-password' : 'current-password'}" required></label>
@@ -222,6 +223,35 @@ async function emailAuth(f) {
   const b = f.querySelector('[type=submit]'); b.disabled = true; b.textContent = mode === 'up' ? 'Creando cuenta…' : 'Entrando…';
   try { mode === 'up' ? await F.createUserWithEmailAndPassword(auth, email, pass) : await F.signInWithEmailAndPassword(auth, email, pass) }
   catch (e) { showLogin(AUTH_ERR[e?.code] || 'No se pudo entrar (' + (e?.code || 'error') + ').', mode, email) }
+}
+// En la tele: la persona escribe un código en google.com/device desde el móvil
+let tvPoll = 0;
+async function tvLogin() {
+  clearTimeout(tvPoll);
+  const api = JW_URL.replace(/\/$/, '');
+  gate('<h2>Entrar con el móvil</h2><p class="mut">Pidiendo un código…</p>');
+  let c;
+  try { c = await (await fetch(api + '/tv/code', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })).json() } catch (e) { c = {} }
+  if (!c.user_code) { showLogin('No se pudo pedir el código (' + (c.error || 'sin conexión') + ').'); return }
+  const until = Date.now() + (c.expires_in || 900) * 1000;
+  gate(`<h2>Entrar con el móvil</h2>
+   <ol class="tvsteps"><li>En el móvil, abre <b>${esc(String(c.url || 'google.com/device').replace(/^https?:\/\/(www\.)?/, ''))}</b></li><li>Escribe este código:</li></ol>
+   <p class="tvcode">${esc(c.user_code)}</p>
+   <p class="mut">Elige tu cuenta de Google y acepta. La tele entrará sola.</p>
+   <div class="acts" style="justify-content:center"><button class="ghost" data-act="tvlogin">Pedir otro código</button><button class="ghost" data-act="tvcancel">Volver</button></div>`);
+  const step = async (wait) => {
+    if (Date.now() > until) { showLogin('El código ha caducado. Pide otro.'); return }
+    let t = {};
+    try { t = await (await fetch(api + '/tv/token', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ device_code: c.device_code }) })).json() } catch (e) { }
+    if (t.id_token) {
+      try { await F.signInWithCredential(auth, F.GoogleAuthProvider.credential(t.id_token)) } catch (e) { showLogin('No se pudo entrar: ' + (e?.code || 'error')) }
+      return;
+    }
+    if (t.error === 'access_denied') { showLogin('Has cancelado el acceso en el móvil.'); return }
+    if (t.error === 'expired_token') { showLogin('El código ha caducado. Pide otro.'); return }
+    tvPoll = setTimeout(() => step(t.error === 'slow_down' ? wait + 5 : wait), wait * 1000);
+  };
+  tvPoll = setTimeout(() => step(c.interval || 5), (c.interval || 5) * 1000);
 }
 function showSetup() {
   gate(`<h2>Falta configurar la app</h2><p class="mut">Rellena <code>config.js</code> con los datos de Firebase siguiendo el README del repositorio.</p>`);
@@ -994,9 +1024,12 @@ const APP_LINK = {
   'com.disney.disneyplus': { u: t => 'www.disneyplus.com/es-es/search?q=' + enc(t) },
   'com.netflix.mediaclient': { u: t => 'www.netflix.com/search?q=' + enc(t) },
 };
-const IS_ANDROID = /Android/i.test(navigator.userAgent);
+const IS_ANDROID = /Android/i.test(navigator.userAgent) && !/RecomendadosTV/.test(navigator.userAgent);
 const appPkg = n => IS_ANDROID ? (APPS.find(([re]) => re.test(norm(n)))?.[1] || '') : '';
 document.addEventListener('click', e => {
+  // En la app de Android TV, la propia app abre el servicio de la tele (en la ficha si hay enlace directo)
+  const tvA = window.RecTV && e.target.closest?.('a.logo[data-n]');
+  if (tvA) { e.preventDefault(); e.stopImmediatePropagation(); window.RecTV.open(tvA.dataset.deep ? tvA.href : '', tvA.dataset.n || '', tvA.dataset.t || ''); return }
   const a = e.target.closest?.('a.logo[data-pkg]'); if (!a) return;
   e.preventDefault();
   const t = a.dataset.t || '', n = a.dataset.n || '';
@@ -1040,7 +1073,7 @@ function infoHTML(it) {
   if (!book && f?.act) {
     const g = {}; (f.plataformas || []).forEach(p => (g[p.t || 'otras'] ??= []).push(p));
     const order = [['suscripción', 'Con suscripción'], ['gratis', 'Gratis'], ['alquiler', 'Alquiler'], ['compra', 'Compra']];
-    plat = `<div class="plat"><h4>Dónde verla en España</h4>${(f.plataformas || []).length ? order.filter(([k]) => g[k]).map(([k, l]) => `<p><span class="mut">${l}:</span> ${g[k].map(p => { const u = watchUrl(p.n, it, f), pk = u && appPkg(p.n), dp = !!deepUrl(it, p.n); return `<${u ? `a href="${esc(u)}" target="_blank" rel="noopener" title="Abrir en ${esc(p.n)}"${pk ? ` data-pkg="${esc(pk)}" data-t="${esc(it.title)}" data-n="${esc(p.n)}"${dp ? ' data-deep="1"' : ''}` : ''}` : 'span'} class="logo">${/^\/[\w.-]+$/.test(p.logo || '') ? `<img src="${esc(img(p.logo, 'w92'))}" alt="">` : ''}${esc(p.n)}${u ? '<span class="go" aria-hidden="true">↗</span>' : ''}</${u ? 'a' : 'span'}>` }).join('')}</p>`).join('') : '<p class="mut">Ahora mismo no está en ninguna plataforma de streaming en España.</p>'}<p class="mut small">Datos de JustWatch${f.jw ? ` · <a href="${esc(f.jw)}" target="_blank" rel="noopener">ver en JustWatch</a>` : ''}</p></div>`;
+    plat = `<div class="plat"><h4>Dónde verla en España</h4>${(f.plataformas || []).length ? order.filter(([k]) => g[k]).map(([k, l]) => `<p><span class="mut">${l}:</span> ${g[k].map(p => { const u = watchUrl(p.n, it, f), pk = u && appPkg(p.n), dp = !!deepUrl(it, p.n); return `<${u ? `a href="${esc(u)}" target="_blank" rel="noopener" title="Abrir en ${esc(p.n)}"${` data-t="${esc(it.title)}" data-n="${esc(p.n)}"${pk ? ` data-pkg="${esc(pk)}"` : ''}${dp ? ' data-deep="1"' : ''}`}` : 'span'} class="logo">${/^\/[\w.-]+$/.test(p.logo || '') ? `<img src="${esc(img(p.logo, 'w92'))}" alt="">` : ''}${esc(p.n)}${u ? '<span class="go" aria-hidden="true">↗</span>' : ''}</${u ? 'a' : 'span'}>` }).join('')}</p>`).join('') : '<p class="mut">Ahora mismo no está en ninguna plataforma de streaming en España.</p>'}<p class="mut small">Datos de JustWatch${f.jw ? ` · <a href="${esc(f.jw)}" target="_blank" rel="noopener">ver en JustWatch</a>` : ''}</p></div>`;
   }
   const state = busy ? '<p class="mut">Buscando datos…</p>' : S.lerr[key] ? `<p class="err">${esc(S.lerr[key])}</p>` : f?.act && !f.ref ? '<p class="mut">No encontré este título en la base de datos. Usa «Editar» para elegir el correcto.</p>' : '';
   return `<div class="info"><div class="scores">${notas}</div>${f?.sinopsis ? `<p class="syn${S.synOpen ? ' open' : ''}">${esc(f.sinopsis)}</p>${f.sinopsis.length > 220 && !S.synOpen ? '<button class="ghost sm" data-act="synmore" style="justify-self:start">Ver más</button>' : ''}` : ''}${plat}${state}
@@ -2164,6 +2197,7 @@ async function doImport(f) {
 
 /* ---------- acciones ---------- */
 const A = {
+  tvlogin: () => tvLogin(), tvcancel: () => { clearTimeout(tvPoll); showLogin() },
   login: async () => { try { await F.signInWithPopup(auth, new F.GoogleAuthProvider()) } catch (e) { if (e?.code === 'auth/popup-blocked' || e?.code === 'auth/operation-not-supported-in-this-environment') F.signInWithRedirect(auth, new F.GoogleAuthProvider()); else if (e?.code !== 'auth/popup-closed-by-user' && e?.code !== 'auth/cancelled-popup-request') showLogin('No se pudo entrar: ' + (e?.code || 'error')) } },
   logout: async () => { closeSheet(); await F.signOut(auth) },
   mode: b => { const em = $('form[data-form=email]')?.elements.email.value || ''; showLogin('', b.dataset.v, em) },
