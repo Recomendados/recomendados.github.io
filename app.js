@@ -1,6 +1,6 @@
 import { CONFIG } from './config.js';
 import { UNIVERSOS } from './sagas.js?v=20261221a';
-import { NOVEDADES } from './novedades.js?v=20261224j';
+import { NOVEDADES } from './novedades.js?v=20261224k';
 
 const FB = 'https://www.gstatic.com/firebasejs/13.4.0/';
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
@@ -987,6 +987,7 @@ const WATCH = [
 // En Android, tocar el logo abre la app del servicio (si está instalada) a través de Google Play,
 // y copia el título para pegarlo en su buscador. Si no hay app, se usa el enlace web.
 const APPS = [[/netflix/, 'com.netflix.mediaclient'], [/amazon|prime video/, 'com.amazon.avod.thirdpartyclient'], [/disney/, 'com.disney.disneyplus'], [/^(hbo ?)?max\b|hbo/, 'com.wbd.stream'], [/movistar/, 'es.plus.yomvi'], [/filmin/, 'com.filmin.filmin'], [/skyshowtime/, 'com.skyshowtime.skyshowtime.google'], [/youtube/, 'com.google.android.youtube']];
+const APP_LINK = { 'com.disney.disneyplus': 'www.disneyplus.com/' };
 const IS_ANDROID = /Android/i.test(navigator.userAgent);
 const appPkg = n => IS_ANDROID ? (APPS.find(([re]) => re.test(norm(n)))?.[1] || '') : '';
 document.addEventListener('click', e => {
@@ -995,7 +996,9 @@ document.addEventListener('click', e => {
   const t = a.dataset.t || '', n = a.dataset.n || '';
   try { navigator.clipboard?.writeText(t) } catch (x) { }
   if (t) toast(`«${t}» copiado: pégalo en el buscador de ${n}`);
-  location.href = `intent://launch?id=${a.dataset.pkg}#Intent;scheme=market;package=com.android.vending;S.browser_fallback_url=${encodeURIComponent(a.href)};end`;
+  // Algunas apps (Disney+) no se dejan abrir desde Google Play: se abren con su propio enlace web
+  const own = APP_LINK[a.dataset.pkg], fb = `S.browser_fallback_url=${encodeURIComponent(a.href)};end`;
+  location.href = own ? `intent://${own}#Intent;scheme=https;package=${a.dataset.pkg};${fb}` : `intent://launch?id=${a.dataset.pkg}#Intent;scheme=market;package=com.android.vending;${fb}`;
 }, true);
 function watchUrl(n, title, f) {
   const w = WATCH.find(([re]) => re.test(norm(n)));
