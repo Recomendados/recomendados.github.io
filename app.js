@@ -1,6 +1,6 @@
 import { CONFIG } from './config.js';
 import { UNIVERSOS } from './sagas.js?v=20261221a';
-import { NOVEDADES } from './novedades.js?v=20261224g';
+import { NOVEDADES } from './novedades.js?v=20261224h';
 
 const FB = 'https://www.gstatic.com/firebasejs/13.4.0/';
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
@@ -1952,7 +1952,7 @@ function openMe() {
   openSheet(`<h2 style="padding-right:40px">Tu perfil</h2>
   <form data-form="name"><label>Tu nombre (lo ven tus grupos)<input name="alias" maxlength="40" required value="${esc(S.perfil?.alias || '')}"></label><button class="pri" type="submit">Guardar nombre</button></form>
   <label class="toggle sml"><input type="checkbox" data-act="buscable" ${S.perfil?.buscable === false ? '' : 'checked'}> Que otras personas de la app puedan encontrarme por mi correo para enviarme recomendaciones</label>
-  <div class="acts"><button data-act="groups">Tus grupos</button><button data-act="plats">▶ Mis plataformas</button><button data-act="newsopen">🎞️ Novedades</button><button data-act="sagalist">📚 Tus sagas</button><button data-act="stats">Estadísticas de «${esc(gName(S.g))}»</button>${isOwner() ? '<button data-act="usage">📊 Uso de toda la app</button>' : ''}<a class="btnlink" href="https://galarragadev.featurebase.app/" target="_blank" rel="noopener">💡 Pedir mejoras o avisar de fallos</a></div>
+  <div class="acts"><button data-act="groups">Tus grupos</button><button data-act="plats">▶ Mis plataformas</button><button data-act="newsopen">🎞️ Novedades</button><button data-act="sagalist">📚 Tus sagas</button><button data-act="stats">Estadísticas de «${esc(gName(S.g))}»</button>${isOwner() ? '<button data-act="usage">📊 Uso de toda la app</button>' : ''}<a class="btnlink" href="${FEEDBACK}/" target="_blank" rel="noopener">💡 Pedir mejoras o avisar de fallos</a></div>
   <p class="mut small">Has entrado como ${esc(auth.currentUser?.email || '')}</p><button class="ghost sm" data-act="onbopen">Ver la bienvenida de los nuevos usuarios</button><button class="ghost sm" data-act="logout">Cerrar sesión</button>`, 'me');
 }
 async function saveName(f) {
