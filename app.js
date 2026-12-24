@@ -1,6 +1,6 @@
 import { CONFIG } from './config.js';
 import { UNIVERSOS } from './sagas.js?v=20261221a';
-import { NOVEDADES } from './novedades.js?v=20261224e';
+import { NOVEDADES } from './novedades.js?v=20261224f';
 
 const FB = 'https://www.gstatic.com/firebasejs/13.4.0/';
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
@@ -1841,7 +1841,7 @@ function openForm(it, ctx) {
    <div id="sugs" class="sugs"></div><p id="linked" class="linked">${it?.ref ? '✓ Vinculado: carátula, notas y plataformas automáticas' : ''}</p>
    <div class="two"><label><span id="clab">${K[kind].c}</span><input name="creator" maxlength="80" value="${v('creator')}"></label><label>Año<input name="year" inputmode="numeric" maxlength="4" value="${v('year')}"></label></div>
    ${S.form.ctx === 'inbox' ? '' : `<label>¿Quién te lo recomendó?<input name="by" maxlength="60" placeholder="Ej.: mi hermana, un compañero, un podcast…" value="${v('by')}"></label>`}
-   <label>Por qué lo recomiendas<textarea name="note" rows="2" maxlength="400" placeholder="Qué te gustó, quién te lo recomendó, dónde verlo…">${v('note')}</textarea></label>
+   <label>Tu comentario<textarea name="note" rows="2" maxlength="400" placeholder="Por qué te lo recomendaron, qué te gustó, dónde verlo…">${v('note')}</textarea></label>
    <label id="clipsl" ${kind === 'libro' ? 'hidden' : ''}>Clips de YouTube <span class="mut small">(opcional, hasta 5; el tráiler sale solo)</span><textarea name="clips" rows="2" maxlength="1200" placeholder="Pega uno o varios enlaces de YouTube, uno por línea">${esc(clipsOf(it).map(x => 'https://youtu.be/' + x).join('\n'))}</textarea></label>
    ${it ? '' : `<div class="destw"><span class="lbl">Guardar en</span><div class="seg" role="radiogroup" aria-label="Guardar en"><label><input type="radio" name="dest" value="mine" ${S.tab !== 'grupo' ? 'checked' : ''}><span>Mi lista</span></label><label><input type="radio" name="dest" value="fam" ${S.tab === 'grupo' ? 'checked' : ''}><span>Grupo</span></label></div></div>`}
    <button class="pri wide" type="submit">${it ? 'Guardar cambios' : 'Añadir'}</button>
