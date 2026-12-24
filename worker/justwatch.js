@@ -16,8 +16,8 @@ const QUERY = `query Buscar($filter: TitleFilter!, $country: Country!, $language
 }`;
 
 // Inicio de sesión en la tele («TV y dispositivos de entrada limitada» de Google).
-// En este tipo de credencial el «secreto» no es confidencial: Google lo da para meterlo en la app de la tele.
-const TV_ID = '';
+// El ID es público; el secreto se guarda como secreto del Worker (TV_SECRET), nunca en el código.
+const TV_ID = '410335489398-0v3q70ug4ubtff910n7kgausbd0kptbv.apps.googleusercontent.com';
 const TV_SECRET = '';
 
 const cors = o => ({
