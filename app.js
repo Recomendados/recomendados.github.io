@@ -1,6 +1,6 @@
 import { CONFIG } from './config.js';
 import { UNIVERSOS } from './sagas.js?v=20261221a';
-import { NOVEDADES } from './novedades.js?v=20261224l';
+import { NOVEDADES } from './novedades.js?v=20261224m';
 
 const FB = 'https://www.gstatic.com/firebasejs/13.4.0/';
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
@@ -1007,7 +1007,7 @@ document.addEventListener('click', e => {
   location.href = own ? `intent://${own.u(t)}#Intent;scheme=https;${own.libre ? '' : `package=${a.dataset.pkg};`}${fb}` : `intent://launch?id=${a.dataset.pkg}#Intent;scheme=market;package=com.android.vending;${fb}`;
 }, true);
 // Enlaces directos a la ficha en cada plataforma, a través de nuestro servicio en Cloudflare (que consulta JustWatch)
-const JW_URL = '';
+const JW_URL = 'https://recomendados-jw.recomendados-gdm.workers.dev/';
 const DEEP = {};
 function loadDeep(it) {
   const t = tmdbType(it), k = fkey(it); if (!JW_URL || !t || DEEP[k]) return;
