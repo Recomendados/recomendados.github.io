@@ -7,6 +7,10 @@ import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Bundle;
+import android.speech.RecognizerIntent;
+import android.widget.ImageView;
+import org.json.JSONObject;
+import java.util.ArrayList;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
@@ -44,8 +48,12 @@ public class MainActivity extends Activity {
     {"crunchyroll", "com.crunchyroll.crunchyroid"},
   };
 
+  private static final int VOICE = 7;
   private WebView web;
   private FrameLayout root;
+  private View splash;
+  private boolean loaded;
+  private String pendingItem;
   private View fullView;
   private WebChromeClient.CustomViewCallback fullCb;
 
@@ -55,13 +63,25 @@ public class MainActivity extends Activity {
     root.setBackgroundColor(Color.rgb(21, 19, 31));
     web = new WebView(this);
     root.addView(web, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+    // Pantalla de carga con el logo mientras arranca la web
+    ImageView logo = new ImageView(this);
+    logo.setImageResource(R.drawable.banner);
+    logo.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+    logo.setBackgroundColor(Color.rgb(21, 19, 31));
+    int pad = (int) (getResources().getDisplayMetrics().widthPixels * 0.3);
+    logo.setPadding(pad, 0, pad, 0);
+    splash = logo;
+    root.addView(splash, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
     setContentView(root);
+    web.postDelayed(this::hideSplash, 8000); // por si la web tarda
 
     WebSettings s = web.getSettings();
     s.setJavaScriptEnabled(true);
     s.setDomStorageEnabled(true);
     s.setDatabaseEnabled(true);
     s.setMediaPlaybackRequiresUserGesture(false);
+    s.setCacheMode(WebSettings.LOAD_DEFAULT);
+    web.setLayerType(View.LAYER_TYPE_HARDWARE, null);
     s.setUserAgentString(s.getUserAgentString() + " RecomendadosTV/1");
     CookieManager.getInstance().setAcceptThirdPartyCookies(web, true);
     web.setBackgroundColor(Color.rgb(21, 19, 31));
@@ -74,6 +94,13 @@ public class MainActivity extends Activity {
         if (!sc.startsWith("http")) { tryView(u, null); return true; }
         return false; // las demás páginas se abren dentro (Atrás vuelve)
       }
+      @Override public void onPageFinished(WebView v, String url) {
+        if (url != null && HOST.equals(Uri.parse(url).getHost())) {
+          loaded = true;
+          web.postDelayed(MainActivity.this::hideSplash, 600);
+          if (pendingItem != null) { openItemInWeb(pendingItem); pendingItem = null; }
+        }
+      }
     });
     web.setWebChromeClient(new WebChromeClient() {
       @Override public void onShowCustomView(View view, CustomViewCallback cb) {
@@ -85,6 +112,46 @@ public class MainActivity extends Activity {
       @Override public void onHideCustomView() { exitFull(); }
     });
     if (b != null) web.restoreState(b); else web.loadUrl(HOME);
+    handleIntent(getIntent());
+  }
+
+  private void hideSplash() {
+    if (splash == null) return;
+    View v = splash; splash = null;
+    v.animate().alpha(0f).setDuration(250).withEndAction(() -> root.removeView(v)).start();
+  }
+
+  @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); setIntent(i); handleIntent(i); }
+
+  /** recomendados://item/<id> (desde el canal del inicio): abre la ficha de ese título. */
+  private void handleIntent(Intent i) {
+    Uri d = i == null ? null : i.getData();
+    if (d == null || !"recomendados".equals(d.getScheme())) return;
+    if ("item".equals(d.getHost()) && d.getLastPathSegment() != null) {
+      String id = d.getLastPathSegment();
+      if (loaded) openItemInWeb(id); else pendingItem = id;
+    }
+  }
+
+  private void openItemInWeb(String id) {
+    web.evaluateJavascript("window.tvOpenItem&&window.tvOpenItem(" + JSONObject.quote(id) + ")", null);
+  }
+
+  /** Búsqueda por voz: lo dicho se escribe en el buscador de la app. */
+  private void startVoice() {
+    Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+        .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+        .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "es-ES")
+        .putExtra(RecognizerIntent.EXTRA_PROMPT, "¿Qué título buscas?");
+    try { startActivityForResult(i, VOICE); } catch (ActivityNotFoundException e) { toast("Esta tele no tiene búsqueda por voz"); }
+  }
+
+  @Override protected void onActivityResult(int req, int res, Intent data) {
+    super.onActivityResult(req, res, data);
+    if (req != VOICE || res != RESULT_OK || data == null) return;
+    ArrayList<String> r = data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
+    if (r == null || r.isEmpty()) return;
+    web.evaluateJavascript("window.tvSearch&&window.tvSearch(" + JSONObject.quote(r.get(0)) + ")", null);
   }
 
   private void exitFull() {
@@ -101,6 +168,8 @@ public class MainActivity extends Activity {
     int k = e.getKeyCode();
     if ((k == KeyEvent.KEYCODE_BACK || k == KeyEvent.KEYCODE_ESCAPE) && e.getAction() == KeyEvent.ACTION_UP) { back(); return true; }
     if (k == KeyEvent.KEYCODE_BACK || k == KeyEvent.KEYCODE_ESCAPE) return true;
+    // Botón de búsqueda / micrófono del mando
+    if (k == KeyEvent.KEYCODE_SEARCH || k == KeyEvent.KEYCODE_VOICE_ASSIST) { if (e.getAction() == KeyEvent.ACTION_UP) startVoice(); return true; }
     return super.dispatchKeyEvent(e);
   }
 
@@ -169,6 +238,8 @@ public class MainActivity extends Activity {
     @JavascriptInterface public void open(String url, String name, String title) {
       runOnUiThread(() -> openTitle(url, name == null ? "" : name, title));
     }
-    @JavascriptInterface public String version() { return "1"; }
+    @JavascriptInterface public String version() { return "2"; }
+    @JavascriptInterface public void voice() { runOnUiThread(MainActivity.this::startVoice); }
+    @JavascriptInterface public void setChannel(String json) { HomeChannel.publish(MainActivity.this, json); }
   }
 }

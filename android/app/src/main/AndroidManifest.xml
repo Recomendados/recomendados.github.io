@@ -29,6 +29,9 @@
       <action android:name="android.intent.action.VIEW" />
       <data android:scheme="https" />
     </intent>
+    <intent>
+      <action android:name="android.speech.action.RECOGNIZE_SPEECH" />
+    </intent>
   </queries>
 
   <application
@@ -41,11 +44,19 @@
         android:name=".MainActivity"
         android:exported="true"
         android:configChanges="orientation|screenSize|keyboard|keyboardHidden|navigation|uiMode|screenLayout"
-        android:screenOrientation="landscape">
+        android:screenOrientation="landscape"
+        android:launchMode="singleTask">
       <intent-filter>
         <action android:name="android.intent.action.MAIN" />
         <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
         <category android:name="android.intent.category.LAUNCHER" />
+      </intent-filter>
+      <!-- Enlaces desde el canal de la pantalla de inicio: recomendados://item/<id> -->
+      <intent-filter>
+        <action android:name="android.intent.action.VIEW" />
+        <category android:name="android.intent.category.DEFAULT" />
+        <category android:name="android.intent.category.BROWSABLE" />
+        <data android:scheme="recomendados" />
       </intent-filter>
     </activity>
   </application>

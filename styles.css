@@ -562,3 +562,30 @@ html.tv .tvonly{display:revert}
 html.tv .notv{display:none!important}
 .tvsteps{text-align:left;margin:8px auto;max-width:28em;line-height:1.6}
 .tvcode{font:800 clamp(34px,6vw,64px)/1.1 ui-monospace,monospace;letter-spacing:.12em;margin:10px 0 14px;color:var(--acc)}
+
+/* ===== Tele: diseño de 10 pies ===== */
+html.tv{background:#15131f}
+html.tv body{background:transparent}
+html.tv body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background:linear-gradient(90deg,#15131f 30%,rgba(21,19,31,.82) 60%,rgba(21,19,31,.55)),linear-gradient(0deg,#15131f 8%,transparent 50%),var(--tvbg,none) right top/62% auto no-repeat}
+html.tv header{padding:12px 32px 10px}
+html.tv header .hw{display:flex;align-items:center;justify-content:space-between;gap:18px;max-width:none}
+html.tv header h1{font-size:40px;line-height:1}
+html.tv header p{display:none}
+html.tv #newsw,html.tv #newsfoot,html.tv .nfoot,html.tv .fb{display:none!important}
+html.tv main{max-width:none;padding:10px 32px 60px}
+html.tv .tabs{padding-left:32px;padding-right:32px}
+/* Sin efectos caros: el WebView de la tele va más suelto */
+html.tv *{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+html.tv .cv{box-shadow:none}
+html.tv *:not(.card):not(.cv){transition:none!important}
+html.tv .card .cv{transition:transform .12s ease-out}
+html.tv .card:focus .cv{transform:scale(1.07);box-shadow:0 0 0 4px var(--acc),0 14px 30px -12px #000}
+html.tv .card:focus .cv{outline:none}
+/* Filas horizontales */
+html.tv .tvrow{margin:6px 0 22px}
+html.tv .tvrow h3{font-size:22px;margin:0 0 10px}
+html.tv .tvrow h3 .mut{font-size:15px;font-weight:600}
+html.tv .srow{grid-auto-columns:168px;gap:18px;overflow-x:auto;overflow-y:visible;scrollbar-width:none;padding:12px 24px 14px;margin:0 -24px;scroll-snap-type:none}
+html.tv .srow::-webkit-scrollbar{display:none}
+html.tv .grid{grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:26px 20px;padding-top:8px}
+html.tv .tvmic{white-space:nowrap}

@@ -1,7 +1,7 @@
 import { CONFIG } from './config.js';
 import { UNIVERSOS } from './sagas.js?v=20261221a';
-import { NOVEDADES } from './novedades.js?v=20261224n';
-import { IS_TV } from './tv.js?v=20261224n';
+import { NOVEDADES } from './novedades.js?v=20261225a';
+import { IS_TV } from './tv.js?v=20261225a';
 
 const FB = 'https://www.gstatic.com/firebasejs/13.4.0/';
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
@@ -732,12 +732,17 @@ function grid(arr, ctx) {
   const shared = (grp || S.kind === 'todo') && ctx === 'fam' && S.status === 'todos' ? sharedSagaKeys().filter(k => { const inf = sagaInfo(k); return (S.kind === 'todo' || soloSagas || (inf.entries || []).some(e => (e.kind || 'peli') === S.kind)) && (!S.q || norm(inf.name).includes(norm(S.q)) || f.some(it => sagaKeyOf(it) === k)) }) : [];
   if (!f.length && !shared.length) return soloSagas && arr.length && !S.q && S.status === 'todos' ? '<div class="empty"><h3>Aún no hay sagas</h3><p>Aquí salen las sagas con dos títulos o más en la lista, y las que crees tú desde la ficha de un título con «Añadir a saga».</p></div>' : empty(ctx, arr.length);
   const by = new Map(); for (const it of f) { const k = sagaKeyOf(it); if (k) { if (!by.has(k)) by.set(k, []); by.get(k).push(it) } }
-  const done = new Set(), out = [];
-  for (const k of shared) if (!grp || !by.has(k)) { done.add(k); out.push(sagaCard(k, by.get(k) || [], ctx)) }
+  const done = new Set(), out = [], kinds = [];
+  for (const k of shared) if (!grp || !by.has(k)) { done.add(k); out.push(sagaCard(k, by.get(k) || [], ctx)); kinds.push('saga') }
   for (const it of f) {
     const k = grp && sagaKeyOf(it);
-    if (k && (by.get(k).length > 1 || shared.includes(k) || soloSagas)) { if (!done.has(k)) { done.add(k); out.push(sagaCard(k, by.get(k), ctx)) } }
-    else out.push(card(it, ctx));
+    if (k && (by.get(k).length > 1 || shared.includes(k) || soloSagas)) { if (!done.has(k)) { done.add(k); out.push(sagaCard(k, by.get(k), ctx)); kinds.push('saga') } }
+    else { out.push(card(it, ctx)); kinds.push(it.kind || 'peli') }
+  }
+  // En la tele, «Todo» se ve en filas horizontales por tipo, como en las apps de streaming
+  if (IS_TV && S.kind === 'todo') {
+    const T = [['peli', 'Películas'], ['serie', 'Series'], ['libro', 'Libros'], ['saga', 'Sagas']];
+    return T.map(([k, t]) => { const h = out.filter((_, i) => kinds[i] === k); return h.length ? `<section class="dsec tvrow"><h3>${t} <span class="mut">${h.length}</span></h3><div class="srow">${h.join('')}</div></section>` : '' }).join('');
   }
   return `<div class="grid">${out.join('')}</div>`;
 }
@@ -795,8 +800,31 @@ function discoverView() {
   const sg = it => `<div class="sg">${card(it, 'sugg')}<div class="sga"><button class="sm ghost" data-act="sgno" data-id="${it.id}" aria-label="Descartar ${esc(it.title)}">✕ Descartar</button><button class="sm" data-act="sgseen" data-id="${it.id}">✓ ${it.kind === 'libro' ? 'Ya lo leí' : 'Ya la vi'}</button></div></div>`;
   return head + checking + [...secs.values()].map(x => `<section class="dsec"><h3>${esc(x.t)}</h3><div class="srow">${x.items.map(sg).join('')}</div></section>`).join('') + foot;
 }
+// --- App de Android TV: canal del inicio, abrir una ficha desde fuera y búsqueda por voz ---
+let tvChTimer = 0, tvChLast = '';
+function tvChannel() {
+  if (!window.RecTV?.setChannel) return;
+  clearTimeout(tvChTimer);
+  tvChTimer = setTimeout(() => {
+    const l = (S.mine || []).filter(it => it.status !== 'terminado' && it.kind !== 'libro').sort((a, b) => (b.created || 0) - (a.created || 0)).slice(0, 30)
+      .map(it => ({ id: it.id, t: it.title || '', k: it.kind || 'peli', p: posterOf(it) || '', d: [meta(it), it.note].filter(Boolean).join(' · ').slice(0, 200) }));
+    const j = JSON.stringify(l); if (j === tvChLast) return; tvChLast = j;
+    try { window.RecTV.setChannel(j) } catch (e) { }
+  }, 2500);
+}
+window.tvOpenItem = (id, n = 0) => {
+  if (!S.mine?.some(x => x.id === id)) { if (n < 40) setTimeout(() => window.tvOpenItem(id, n + 1), 250); return }
+  if (location.hash !== '#mi-lista') location.hash = '#mi-lista';
+  setTimeout(() => openItem('mine', id), 150);
+};
+window.tvSearch = text => {
+  if (!$('#sheet').hidden) closeSheet();
+  if (!['#mi-lista', '#grupo'].includes(location.hash)) location.hash = '#mi-lista';
+  setTimeout(() => { const q = $('#q'); if (!q) return; q.value = String(text || '').slice(0, 80); q.dispatchEvent(new Event('input', { bubbles: true })); q.focus() }, 120);
+};
 function render() {
   if ($('#app').hidden) return;
+  tvChannel();
   $$('.tabs a').forEach(a => a.setAttribute('aria-current', a.getAttribute('href').slice(1) === S.tab ? 'page' : 'false'));
   const n = S.inbox.filter(x => x.state === 'nueva').length; $('#badge').textContent = n || ''; $('#badge').hidden = !n;
   { const hg = $('#hg'), gn = S.g ? gName(S.g, '') : ''; hg.textContent = gn; hg.hidden = !gn; hg.title = gn ? 'Cambiar de grupo (ahora: ' + gn + ')' : ''; document.title = gn ? 'Recomendados · ' + gn : 'Recomendados' }
