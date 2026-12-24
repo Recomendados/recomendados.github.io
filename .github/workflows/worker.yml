@@ -49,3 +49,5 @@ jobs:
           U="https://recomendados-jw.$SUB.workers.dev"
           echo "URL del servicio: $U"
           curl -s -H "Origin: https://mgalarraga77.github.io" "$U/?q=Coco&y=2017&tmdb=354912&k=movie" | head -c 1500; echo
+          echo "Código de la tele:"
+          curl -s -X POST -H "Origin: https://mgalarraga77.github.io" -H "Content-Type: application/json" -d '{}' "$U/tv/code" | jq -c '{user_code, url, expires_in, error, tiene_device_code: (.device_code != null)}'
