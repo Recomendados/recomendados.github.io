@@ -1,6 +1,6 @@
 import { CONFIG } from './config.js';
 import { UNIVERSOS } from './sagas.js?v=20261221a';
-import { NOVEDADES } from './novedades.js?v=20261224f';
+import { NOVEDADES } from './novedades.js?v=20261224g';
 
 const FB = 'https://www.gstatic.com/firebasejs/13.4.0/';
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
@@ -1462,7 +1462,7 @@ async function sendComment(f) {
 }
 
 /* ---------- cinta de novedades ---------- */
-const FEATUREBASE = 'https://galarragadev.featurebase.app';
+const FEEDBACK = 'https://recomendados.userjot.com';
 const newsSeen = () => { try { return +localStorage.getItem('rec.news') || 0 } catch (e) { return 0 } };
 let newsI = 0, newsT = null;
 function newsBar() {
@@ -1491,7 +1491,7 @@ function openNews() {
   const seen = newsSeen();
   openSheet(`<h2 style="padding-right:40px">🎞️ Novedades</h2>
   <ol class="nlist">${NOVEDADES.map(n => `<li${n.id > seen ? ' class="nnew"' : ''}><span>${esc(n.t)}</span><em>${esc(fechaES(n.d))}${n.id > seen ? ' · nuevo' : ''}</em></li>`).join('')}</ol>
-  <div class="acts"><a class="btnlink" href="${FEATUREBASE}/" target="_blank" rel="noopener">💡 Pedir una mejora</a></div>
+  <div class="acts"><a class="btnlink" href="${FEEDBACK}/" target="_blank" rel="noopener">💡 Pedir una mejora</a></div>
   <div class="acts"><button class="pri" data-act="newsdone">Entendido</button></div>`, 'news');
 }
 // Al final de la página: las últimas novedades, siempre a mano
