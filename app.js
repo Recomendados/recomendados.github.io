@@ -1001,10 +1001,30 @@ document.addEventListener('click', e => {
   e.preventDefault();
   const t = a.dataset.t || '', n = a.dataset.n || '';
   const own = APP_LINK[a.dataset.pkg], fb = `S.browser_fallback_url=${encodeURIComponent(a.href)};end`;
+  // Con enlace directo a la ficha: se abre la app en ese título (Prime Video, dejando que el móvil elija la app)
+  if (a.dataset.deep) { location.href = `intent://${a.href.replace(/^https:\/\//, '')}#Intent;scheme=https;${own?.libre ? '' : `package=${a.dataset.pkg};`}${fb}`; return }
   if (t && !own?.busca) { try { navigator.clipboard?.writeText(t) } catch (x) { } toast(`«${t}» copiado: si no sale ya buscado, pégalo en el buscador de ${n}`) }
   location.href = own ? `intent://${own.u(t)}#Intent;scheme=https;${own.libre ? '' : `package=${a.dataset.pkg};`}${fb}` : `intent://launch?id=${a.dataset.pkg}#Intent;scheme=market;package=com.android.vending;${fb}`;
 }, true);
-function watchUrl(n, title, f) {
+// Enlaces directos a la ficha en cada plataforma, a través de nuestro servicio en Cloudflare (que consulta JustWatch)
+const JW_URL = '';
+const DEEP = {};
+function loadDeep(it) {
+  const t = tmdbType(it), k = fkey(it); if (!JW_URL || !t || DEEP[k]) return;
+  const f = fichaOf(it); if (!(f?.plataformas || []).length) return;
+  DEEP[k] = 'cargando';
+  const qs = new URLSearchParams({ q: it.title || '', y: f.year || it.year || '', imdb: f.imdbId || '', tmdb: String(it.ref.id), k: t });
+  fetch(JW_URL + '?' + qs).then(r => r.ok ? r.json() : Promise.reject(r.status))
+    .then(j => { DEEP[k] = Array.isArray(j.offers) ? j.offers : []; if (S.cur?.it && fkey(S.cur.it) === k) refreshDetail() })
+    .catch(e => { console.warn('JustWatch', e); DEEP[k] = [] });
+}
+function deepUrl(it, n) {
+  const o = DEEP[fkey(it)]; if (!Array.isArray(o) || !o.length) return '';
+  const nn = norm(n), pn = platOf(n), m = o.find(x => norm(x.n) === nn) || (pn && o.find(x => platOf(x.n) === pn));
+  return m ? safeUrl(m.u) || '' : '';
+}
+function watchUrl(n, it, f) {
+  const title = it.title, d = deepUrl(it, n); if (d) return d;
   const w = WATCH.find(([re]) => re.test(norm(n)));
   if (w && title) return w[1] + (w[2] ? encodeURIComponent(title.replace(/[\/?#]/g, ' ').trim()) + '?q=' + enc(title) : enc(title));
   return f?.jw || '';
@@ -1020,7 +1040,7 @@ function infoHTML(it) {
   if (!book && f?.act) {
     const g = {}; (f.plataformas || []).forEach(p => (g[p.t || 'otras'] ??= []).push(p));
     const order = [['suscripción', 'Con suscripción'], ['gratis', 'Gratis'], ['alquiler', 'Alquiler'], ['compra', 'Compra']];
-    plat = `<div class="plat"><h4>Dónde verla en España</h4>${(f.plataformas || []).length ? order.filter(([k]) => g[k]).map(([k, l]) => `<p><span class="mut">${l}:</span> ${g[k].map(p => { const u = watchUrl(p.n, it.title, f), pk = u && appPkg(p.n); return `<${u ? `a href="${esc(u)}" target="_blank" rel="noopener" title="Abrir en ${esc(p.n)}"${pk ? ` data-pkg="${esc(pk)}" data-t="${esc(it.title)}" data-n="${esc(p.n)}"` : ''}` : 'span'} class="logo">${/^\/[\w.-]+$/.test(p.logo || '') ? `<img src="${esc(img(p.logo, 'w92'))}" alt="">` : ''}${esc(p.n)}${u ? '<span class="go" aria-hidden="true">↗</span>' : ''}</${u ? 'a' : 'span'}>` }).join('')}</p>`).join('') : '<p class="mut">Ahora mismo no está en ninguna plataforma de streaming en España.</p>'}<p class="mut small">Datos de JustWatch${f.jw ? ` · <a href="${esc(f.jw)}" target="_blank" rel="noopener">ver en JustWatch</a>` : ''}</p></div>`;
+    plat = `<div class="plat"><h4>Dónde verla en España</h4>${(f.plataformas || []).length ? order.filter(([k]) => g[k]).map(([k, l]) => `<p><span class="mut">${l}:</span> ${g[k].map(p => { const u = watchUrl(p.n, it, f), pk = u && appPkg(p.n), dp = !!deepUrl(it, p.n); return `<${u ? `a href="${esc(u)}" target="_blank" rel="noopener" title="Abrir en ${esc(p.n)}"${pk ? ` data-pkg="${esc(pk)}" data-t="${esc(it.title)}" data-n="${esc(p.n)}"${dp ? ' data-deep="1"' : ''}` : ''}` : 'span'} class="logo">${/^\/[\w.-]+$/.test(p.logo || '') ? `<img src="${esc(img(p.logo, 'w92'))}" alt="">` : ''}${esc(p.n)}${u ? '<span class="go" aria-hidden="true">↗</span>' : ''}</${u ? 'a' : 'span'}>` }).join('')}</p>`).join('') : '<p class="mut">Ahora mismo no está en ninguna plataforma de streaming en España.</p>'}<p class="mut small">Datos de JustWatch${f.jw ? ` · <a href="${esc(f.jw)}" target="_blank" rel="noopener">ver en JustWatch</a>` : ''}</p></div>`;
   }
   const state = busy ? '<p class="mut">Buscando datos…</p>' : S.lerr[key] ? `<p class="err">${esc(S.lerr[key])}</p>` : f?.act && !f.ref ? '<p class="mut">No encontré este título en la base de datos. Usa «Editar» para elegir el correcto.</p>' : '';
   return `<div class="info"><div class="scores">${notas}</div>${f?.sinopsis ? `<p class="syn${S.synOpen ? ' open' : ''}">${esc(f.sinopsis)}</p>${f.sinopsis.length > 220 && !S.synOpen ? '<button class="ghost sm" data-act="synmore" style="justify-self:start">Ver más</button>' : ''}` : ''}${plat}${state}
@@ -1057,6 +1077,7 @@ function openItem(ctx, id, keep) {
    ${it.note ? `<p class="note">${esc(it.note)}</p>` : ''}${top ? `<div class="mine">${top}</div>` : ''}</div></div>${clipsHTML(it)}${infoHTML(it)}${ctx === 'fam' ? commentsHTML(it) : ''}${castHTML(it)}${c}
    <p class="mut small">Ver en: ${links(it).map(([n, u]) => `<a href="${esc(safeUrl(u))}" target="_blank" rel="noopener">${esc(n)}</a>`).join(' · ')}</p>`, 'item', keep);
   if (!keep) enrich(it, false);
+  loadDeep(it);
 }
 
 /* ---------- datos de cada título ---------- */
