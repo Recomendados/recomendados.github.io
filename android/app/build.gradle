@@ -6,7 +6,7 @@ android {
     applicationId 'io.github.mgalarraga77.recomendados.tv'
     minSdk 23
     targetSdk 34
-    versionCode (System.getenv('VERSION_CODE') ?: '1') as Integer
+    versionCode Integer.parseInt(System.getenv('VERSION_CODE') ?: '1')
     versionName '1.' + (System.getenv('VERSION_CODE') ?: '1')
   }
   signingConfigs {
