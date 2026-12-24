@@ -1,6 +1,6 @@
 import { CONFIG } from './config.js';
 import { UNIVERSOS } from './sagas.js?v=20261221a';
-import { NOVEDADES } from './novedades.js?v=20261224a';
+import { NOVEDADES } from './novedades.js?v=20261224e';
 
 const FB = 'https://www.gstatic.com/firebasejs/13.4.0/';
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
@@ -567,7 +567,7 @@ async function dropEntry(i) {
 }
 async function deleteSaga() {
   const sg = sagaInfo(S.saga.key).own; if (!sg) return;
-  if (!confirm(`¿Borrar la saga «${sg.nombre}»? Los títulos siguen en tus listas.`)) return;
+  if (!await ask(`¿Borrar la saga «${sg.nombre}»? Los títulos siguen en tus listas.`, 'Borrar', true)) return;
   if (await run(async () => { await Promise.all((sg.comp || []).map(g => del(['grupos', g, 'sagas'], sg.id).catch(e => console.warn(e)))); await del(SGP(), sg.id) }, 'Saga borrada')) { S.mySagas = S.mySagas.filter(x => x.id !== sg.id); indexMySagas(); closeSheet(); render() }
 }
 async function customizeSaga() {
@@ -662,7 +662,7 @@ async function mergeDups(ctx) {
   const list = ctx === 'mine' ? S.mine : S.fam, path = ctx === 'mine' ? P.mine() : FAM(), groups = dupGroups(list);
   if (!groups.length) return;
   const extra = groups.reduce((t, g) => t + g.length - 1, 0);
-  if (!confirm(`Hay ${groups.length} título${groups.length === 1 ? '' : 's'} repetido${groups.length === 1 ? '' : 's'}. Se quedará una copia de cada uno (la que tenga tu nota o estado) y se quitarán ${extra}. ¿Seguir?`)) return;
+  if (!await ask(`Hay ${groups.length} título${groups.length === 1 ? '' : 's'} repetido${groups.length === 1 ? '' : 's'}. Se quedará una copia de cada uno (la que tenga tu nota o estado) y se quitarán ${extra}. ¿Seguir?`, 'Quitar repetidos')) return;
   let n = 0;
   for (const g of groups) {
     const keep = [...g].sort((a, b) => keepScore(b, ctx) - keepScore(a, ctx) || (a.created || 0) - (b.created || 0))[0];
@@ -912,6 +912,19 @@ function armScrollers() {
 { let q = 0; new MutationObserver(() => { if (!q) q = requestAnimationFrame(() => { q = 0; armScrollers() }) }).observe(document.body, { childList: true, subtree: true }) }
 function hideSheet() { closeVideo(); $('#sheet').hidden = true; $('#shb').innerHTML = ''; S.sheet = ''; S.dirty = false; document.body.classList.remove('lock'); S.form = null }
 function closeSheet() { const h = S.hist; hideSheet(); if (h) { S.hist = false; S.popping = true; history.back() } }
+// Confirmación propia de la app (en vez de la ventana gris del navegador)
+function ask(msg, ok = 'Aceptar', danger = false) {
+  return new Promise(res => {
+    $('#ask')?.remove();
+    const d = document.createElement('div'); d.id = 'ask'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-modal', 'true');
+    d.innerHTML = `<div class="askc"><p>${esc(msg)}</p><div class="acts"><button class="ghost sm" data-r="0">Cancelar</button><button class="sm ${danger ? 'pri danger-pri' : 'pri'}" data-r="1">${esc(ok)}</button></div></div>`;
+    const done = v => { d.remove(); removeEventListener('keydown', key, true); res(v) };
+    const key = e => { if (e.key === 'Escape') { e.stopPropagation(); e.preventDefault(); done(false) } else if (e.key === 'Enter') { e.preventDefault(); done(true) } };
+    d.addEventListener('click', e => { e.stopPropagation(); const b = e.target.closest('[data-r]'); if (b) done(b.dataset.r === '1'); else if (e.target === d) done(false) });
+    addEventListener('keydown', key, true);
+    document.body.append(d); d.querySelector('[data-r="1"]').focus();
+  });
+}
 function askDiscard() {
   if ($('#discard')) return;
   const d = document.createElement('div'); d.id = 'discard'; d.className = 'confirm';
@@ -1828,7 +1841,7 @@ function openForm(it, ctx) {
    <div id="sugs" class="sugs"></div><p id="linked" class="linked">${it?.ref ? '✓ Vinculado: carátula, notas y plataformas automáticas' : ''}</p>
    <div class="two"><label><span id="clab">${K[kind].c}</span><input name="creator" maxlength="80" value="${v('creator')}"></label><label>Año<input name="year" inputmode="numeric" maxlength="4" value="${v('year')}"></label></div>
    ${S.form.ctx === 'inbox' ? '' : `<label>¿Quién te lo recomendó?<input name="by" maxlength="60" placeholder="Ej.: mi hermana, un compañero, un podcast…" value="${v('by')}"></label>`}
-   <label>Nota<textarea name="note" rows="2" maxlength="400" placeholder="Por qué te lo recomendaron, dónde verlo…">${v('note')}</textarea></label>
+   <label>Por qué lo recomiendas<textarea name="note" rows="2" maxlength="400" placeholder="Qué te gustó, quién te lo recomendó, dónde verlo…">${v('note')}</textarea></label>
    <label id="clipsl" ${kind === 'libro' ? 'hidden' : ''}>Clips de YouTube <span class="mut small">(opcional, hasta 5; el tráiler sale solo)</span><textarea name="clips" rows="2" maxlength="1200" placeholder="Pega uno o varios enlaces de YouTube, uno por línea">${esc(clipsOf(it).map(x => 'https://youtu.be/' + x).join('\n'))}</textarea></label>
    ${it ? '' : `<div class="destw"><span class="lbl">Guardar en</span><div class="seg" role="radiogroup" aria-label="Guardar en"><label><input type="radio" name="dest" value="mine" ${S.tab !== 'grupo' ? 'checked' : ''}><span>Mi lista</span></label><label><input type="radio" name="dest" value="fam" ${S.tab === 'grupo' ? 'checked' : ''}><span>Grupo</span></label></div></div>`}
    <button class="pri wide" type="submit">${it ? 'Guardar cambios' : 'Añadir'}</button>
@@ -2137,7 +2150,7 @@ const A = {
   onbskip: () => { try { const v = localStorage.getItem(onbKey()); if (v !== 'done' && S.onb?.auto) localStorage.setItem(onbKey(), String((+v || 0) + 1)) } catch (e) { } S.onb = null; closeSheet() },
   install: () => openInstall(),
   newsopen: () => openNews(),
-  comdel: async b => { if (!confirm('¿Borrar este comentario?')) return; await run(() => del(['grupos', S.g, 'comentarios'], b.dataset.id), 'Comentario borrado') },
+  comdel: async b => { if (!await ask('¿Borrar este comentario?', 'Borrar', true)) return; await run(() => del(['grupos', S.g, 'comentarios'], b.dataset.id), 'Comentario borrado') },
   newsclose: () => { newsDone(); render() },
   newsdone: () => { newsDone(); closeSheet(); render() },
   instno: () => instLater(),
@@ -2193,8 +2206,8 @@ const A = {
   leavegroup: () => leaveGroup(),
   renewcode: () => renewCode(),
   acceptinvite: () => acceptCode(S.pendingInvite),
-  makeadmin: async b => { const id = b.dataset.v; if (!confirm(`¿Hacer administrador a ${who(id)}? Tú dejarás de serlo.`)) return; if (await run(() => patch('grupos', S.g, { admin: id }), 'Ahora administra ' + who(id))) { S.groups[S.g].doc.admin = id; openManage() } },
-  kick: async b => { const id = b.dataset.v; if (!confirm(`¿Sacar a ${who(id)} de «${gName(S.g)}»?`)) return; if (await run(() => del(['grupos', S.g, 'miembros'], id), 'Fuera del grupo')) { delete S.mem[id]; openManage() } },
+  makeadmin: async b => { const id = b.dataset.v; if (!await ask(`¿Hacer administrador a ${who(id)}? Tú dejarás de serlo.`, 'Hacer administrador')) return; if (await run(() => patch('grupos', S.g, { admin: id }), 'Ahora administra ' + who(id))) { S.groups[S.g].doc.admin = id; openManage() } },
+  kick: async b => { const id = b.dataset.v; if (!await ask(`¿Sacar a ${who(id)} de «${gName(S.g)}»?`, 'Sacar', true)) return; if (await run(() => del(['grupos', S.g, 'miembros'], id), 'Fuera del grupo')) { delete S.mem[id]; openManage() } },
   shareapp: () => openShareList(),
   zoom: () => openZoom(),
   unzoom: () => closeZoom(),
@@ -2221,7 +2234,9 @@ const A = {
     const { ctx, id } = S.cur; if (ctx === 'fam' && !famMine(S.cur.it) && !famAdmin()) return; if (await run(() => del(ctx === 'fam' ? FAM() : P.mine(), id), 'Borrado')) closeSheet()
   }
 };
-document.addEventListener('click', e => { if (e.target.id === 'sheet') { requestClose(); return } const b = e.target.closest('[data-act]'); if (b && A[b.dataset.act]) { if (b.tagName !== 'INPUT') e.preventDefault(); A[b.dataset.act](b) } });
+let downOnBack = false;
+document.addEventListener('pointerdown', e => { downOnBack = e.target.id === 'sheet' }, true);
+document.addEventListener('click', e => { if (e.target.id === 'sheet') { if (downOnBack) requestClose(); downOnBack = false; return } const b = e.target.closest('[data-act]'); if (b && A[b.dataset.act]) { if (b.tagName !== 'INPUT') e.preventDefault(); A[b.dataset.act](b) } });
 document.addEventListener('submit', e => { const f = e.target.closest('form[data-form]'); if (!f) return; e.preventDefault(); ({ item: saveItem, send: sendItem, name: saveName, welcome: x => welcome(x, e.submitter?.value), sgname: renameSaga, newsaga: newSaga, finduser: findUser, together, plats: savePlats, comment: sendComment, newgroup: newGroup, joincode: joinCodeForm, renamegroup: renameGroup, email: emailAuth, import: analyzeImport, doimport: doImport })[f.dataset.form]?.(f) });
 document.addEventListener('change', e => {
   const t = e.target;
@@ -2234,7 +2249,7 @@ document.addEventListener('change', e => {
 });
 document.addEventListener('input', e => {
   const t = e.target;
-  if (t.closest?.('#shb form')) S.dirty = true;
+  if (t.closest?.('#shb form') && !t.closest('form.comf')) S.dirty = true;
   if (t.id === 'q') { S.q = t.value; render() }
   else if (t.id === 'sgq') { onSagaQuery(t.value) }
   else if (S.form && t.name === 'title') { if (S.form.ref && t.value !== S.form.picked) { S.form.ref = null; S.form.poster = ''; $('#linked').textContent = '' } liveSearch() }
@@ -2436,7 +2451,7 @@ function openManage() {
 async function leaveGroup() {
   const g = S.g, d = S.groups[g]?.doc || {}, others = Object.keys(S.mem).filter(id => id !== S.uid);
   if (d.admin === S.uid && others.length) { toast('Antes de salir, haz administrador a otra persona.'); return }
-  if (!confirm(`¿Salir de «${gName(g)}»? Dejarás de ver su lista común. Para volver necesitarás una invitación nueva.`)) return;
+  if (!await ask(`¿Salir de «${gName(g)}»? Dejarás de ver su lista común. Para volver necesitarás una invitación nueva.`, 'Salir', true)) return;
   const gs = (S.perfil.grupos || []).filter(x => x !== g), vis = (S.perfil.visibleEn || []).filter(x => x !== g);
   const ok = await run(async () => {
     await F.setDoc(D('perfiles', S.uid), { grupos: gs, visibleEn: vis, actual: gs[0] || '' }, { merge: true });
@@ -2447,7 +2462,7 @@ async function leaveGroup() {
 }
 async function renewCode() {
   const g = S.g, d = S.groups[g]?.doc; if (!d) return;
-  if (!confirm('El enlace actual dejará de funcionar. ¿Crear uno nuevo?')) return;
+  if (!await ask('El enlace actual dejará de funcionar. ¿Crear uno nuevo?', 'Crear enlace nuevo')) return;
   const code = newCode(), b = F.writeBatch(db);
   b.update(D('grupos', g), { codigo: code }); b.set(D('invitaciones', code), { g, nombre: d.nombre });
   let old = false; try { old = (await F.getDoc(D('invitaciones', d.codigo))).exists() } catch (e) { }
