@@ -1,6 +1,6 @@
 import { CONFIG } from './config.js';
 import { UNIVERSOS } from './sagas.js?v=20261221a';
-import { NOVEDADES } from './novedades.js?v=20261224h';
+import { NOVEDADES } from './novedades.js?v=20261224i';
 
 const FB = 'https://www.gstatic.com/firebasejs/13.4.0/';
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
@@ -974,6 +974,21 @@ function links(it) {
   if (it.kind === 'libro') return [['Goodreads', 'https://www.goodreads.com/search?q=' + enc([it.title, it.creator || f?.creator].filter(Boolean).join(' '))], f?.gbUrl && ['Google Books', f.gbUrl], f?.olUrl && ['Open Library', f.olUrl]].filter(Boolean);
   return [['FilmAffinity', 'https://www.filmaffinity.com/es/search.php?stext=' + enc(it.title)], ['IMDb', /^tt\d{5,12}$/.test(f?.imdbId || '') ? `https://www.imdb.com/title/${f.imdbId}/` : 'https://www.imdb.com/find/?q=' + enc(q)], f?.jw && ['Dónde verla (JustWatch)', f.jw]].filter(Boolean);
 }
+// Enlace para ver el título en cada plataforma: su buscador cuando se ha comprobado que funciona,
+// y si no, la página de JustWatch del título (desde ahí se salta directo a cada servicio)
+const WATCH = [
+  [/netflix/, 'https://www.netflix.com/search?q='],
+  [/amazon|prime video/, 'https://www.primevideo.com/-/es/search/ref=atv_nb_sug?phrase='],
+  [/filmin/, 'https://www.filmin.es/busqueda/texto/', true],
+  [/apple ?tv/, 'https://tv.apple.com/es/search?term='],
+  [/google play/, 'https://play.google.com/store/search?c=movies&q='],
+  [/youtube/, 'https://www.youtube.com/results?search_query='],
+];
+function watchUrl(n, title, f) {
+  const w = WATCH.find(([re]) => re.test(norm(n)));
+  if (w && title) return w[1] + (w[2] ? encodeURIComponent(title.replace(/[\/?#]/g, ' ').trim()) + '?q=' + enc(title) : enc(title));
+  return f?.jw || '';
+}
 function infoHTML(it) {
   const f = fichaOf(it), key = fkey(it), a = avgK(key), busy = S.busyK.has(key), book = it.kind === 'libro';
   const chip = (lab, val, max, sub, url) => val ? `${safeUrl(url) ? `<a class="sc" href="${esc(safeUrl(url))}" target="_blank" rel="noopener">` : '<span class="sc">'}<small>${lab}</small><b>${esc(val)}</b><small>/${max}${sub ? ' · ' + esc(sub) : ''}</small>${safeUrl(url) ? '</a>' : '</span>'}` : '';
@@ -985,7 +1000,7 @@ function infoHTML(it) {
   if (!book && f?.act) {
     const g = {}; (f.plataformas || []).forEach(p => (g[p.t || 'otras'] ??= []).push(p));
     const order = [['suscripción', 'Con suscripción'], ['gratis', 'Gratis'], ['alquiler', 'Alquiler'], ['compra', 'Compra']];
-    plat = `<div class="plat"><h4>Dónde verla en España</h4>${(f.plataformas || []).length ? order.filter(([k]) => g[k]).map(([k, l]) => `<p><span class="mut">${l}:</span> ${g[k].map(p => `<span class="logo">${/^\/[\w.-]+$/.test(p.logo || '') ? `<img src="${esc(img(p.logo, 'w92'))}" alt="">` : ''}${esc(p.n)}</span>`).join('')}</p>`).join('') : '<p class="mut">Ahora mismo no está en ninguna plataforma de streaming en España.</p>'}<p class="mut small">Datos de JustWatch${f.jw ? ` · <a href="${esc(f.jw)}" target="_blank" rel="noopener">ver en JustWatch</a>` : ''}</p></div>`;
+    plat = `<div class="plat"><h4>Dónde verla en España</h4>${(f.plataformas || []).length ? order.filter(([k]) => g[k]).map(([k, l]) => `<p><span class="mut">${l}:</span> ${g[k].map(p => { const u = watchUrl(p.n, it.title, f); return `<${u ? `a href="${esc(u)}" target="_blank" rel="noopener" title="Abrir en ${esc(p.n)}"` : 'span'} class="logo">${/^\/[\w.-]+$/.test(p.logo || '') ? `<img src="${esc(img(p.logo, 'w92'))}" alt="">` : ''}${esc(p.n)}${u ? '<span class="go" aria-hidden="true">↗</span>' : ''}</${u ? 'a' : 'span'}>` }).join('')}</p>`).join('') : '<p class="mut">Ahora mismo no está en ninguna plataforma de streaming en España.</p>'}<p class="mut small">Datos de JustWatch${f.jw ? ` · <a href="${esc(f.jw)}" target="_blank" rel="noopener">ver en JustWatch</a>` : ''}</p></div>`;
   }
   const state = busy ? '<p class="mut">Buscando datos…</p>' : S.lerr[key] ? `<p class="err">${esc(S.lerr[key])}</p>` : f?.act && !f.ref ? '<p class="mut">No encontré este título en la base de datos. Usa «Editar» para elegir el correcto.</p>' : '';
   return `<div class="info"><div class="scores">${notas}</div>${f?.sinopsis ? `<p class="syn${S.synOpen ? ' open' : ''}">${esc(f.sinopsis)}</p>${f.sinopsis.length > 220 && !S.synOpen ? '<button class="ghost sm" data-act="synmore" style="justify-self:start">Ver más</button>' : ''}` : ''}${plat}${state}

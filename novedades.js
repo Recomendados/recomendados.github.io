@@ -1,6 +1,7 @@
 // Últimas novedades de la app (la primera es la más reciente). Se muestran en la cinta de la parte de arriba.
 // id: único y creciente; t: texto corto (cabe en una línea del móvil); d: fecha y hora con zona (AAAA-MM-DDTHH:MM:SS+01:00); tab/act: a dónde lleva al tocarla.
 export const NOVEDADES = [
+  { id: 20, d: '2026-12-24T18:40:00+01:00', t: '▶️ Toca el logo de una plataforma en la ficha para abrir el título en ese servicio', tab: 'mi-lista' },
   { id: 19, d: '2026-12-24T12:25:00+01:00', t: '🛠️ Adiós a los avisos falsos de «cambios sin guardar»; confirmaciones dentro de la app', tab: 'grupo' },
   { id: 18, d: '2026-12-23T23:40:00+01:00', t: '▶️ El tráiler arranca a pantalla limpia; gira el móvil para verlo a pantalla completa', tab: 'mi-lista' },
   { id: 17, d: '2026-12-23T17:46:00+01:00', t: '🖥️ En el ordenador, la ficha ocupa toda la página; flechas para pasar el reparto', tab: 'mi-lista' },
