@@ -1,7 +1,7 @@
 import { CONFIG } from './config.js';
 import { UNIVERSOS } from './sagas.js?v=20261221a';
-import { NOVEDADES } from './novedades.js?v=20261225i';
-import { IS_TV } from './tv.js?v=20261225i';
+import { NOVEDADES } from './novedades.js?v=20261226a';
+import { IS_TV } from './tv.js?v=20261226a';
 
 const FB = 'https://www.gstatic.com/firebasejs/13.4.0/';
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
@@ -921,7 +921,29 @@ function render() {
   const v = $('#view');
   if (!S.loaded && S.tab !== 'descubrir') { v.innerHTML = '<p class="mut">Cargando…</p>'; return }
   { const nw = $('#newsw'), nh = newsBar(); if (nw && nw.dataset.h !== nh) { nw.innerHTML = nh; nw.dataset.h = nh } }
-  v.innerHTML = installBar() + (S.tab === 'mi-lista' ? dupBar(S.mine, 'mine') + grid(S.mine, 'mine') : S.tab === 'grupo' ? famView() : S.tab === 'recomendaciones' ? inboxView() : discoverView());
+  const html = installBar() + (S.tab === 'mi-lista' ? dupBar(S.mine, 'mine') + grid(S.mine, 'mine') : S.tab === 'grupo' ? famView() : S.tab === 'recomendaciones' ? inboxView() : discoverView());
+  if (IS_TV) tvPaint(v, html); else v.innerHTML = html;
+}
+// Tele: al llegar datos nuevos no se redibuja la lista si no ha cambiado nada; y si cambia, se conserva el título
+// seleccionado y la posición de cada fila (antes el foco desaparecía y volvía, y parecía que se atascaba)
+function tvPaint(v, html) {
+  if (v._h === html && v.firstElementChild === v._first) return;
+  const ae = document.activeElement, inV = ae && ae !== v && v.contains(ae);
+  const q = s => (window.CSS?.escape ? CSS.escape(s) : String(s).replace(/"/g, '\\"'));
+  let sel = '';
+  if (inV) {
+    const c = ae.closest('.card'), d = (c || ae).dataset;
+    if (c) sel = d.id != null ? `.card[data-ctx="${q(d.ctx || '')}"][data-id="${q(d.id)}"]` : d.v != null ? `.card[data-v="${q(d.v)}"]` : '';
+    else if (d.act) sel = `[data-act="${q(d.act)}"]` + (d.v != null ? `[data-v="${q(d.v)}"]` : '') + (d.id != null ? `[data-id="${q(d.id)}"]` : '');
+  }
+  const rows = [...v.querySelectorAll('.srow')].map(r => r.scrollLeft);
+  v.innerHTML = html; v._h = html; v._first = v.firstElementChild;
+  v.querySelectorAll('.srow').forEach((r, i) => { if (rows[i]) r.scrollLeft = rows[i] });
+  const t = sel && v.querySelector(sel);
+  if (!t) return;
+  t.focus({ preventScroll: true });
+  const row = t.closest('.srow');
+  if (row) { const rr = row.getBoundingClientRect(), er = t.getBoundingClientRect(); row.scrollLeft = Math.max(0, row.scrollLeft + er.left - rr.left - 24) }
 }
 
 /* ---------- hojas ---------- */
