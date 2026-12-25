@@ -1,7 +1,7 @@
 import { CONFIG } from './config.js';
 import { UNIVERSOS } from './sagas.js?v=20261221a';
-import { NOVEDADES } from './novedades.js?v=20261225a';
-import { IS_TV } from './tv.js?v=20261225a';
+import { NOVEDADES } from './novedades.js?v=20261225b';
+import { IS_TV } from './tv.js?v=20261225b';
 
 const FB = 'https://www.gstatic.com/firebasejs/13.4.0/';
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
@@ -17,6 +17,7 @@ const WEEK = 7 * 864e5;
 const S = { famView: 'comun', otherId: null, other: [], otherUnsub: null, statsSent: '', tab: 'mi-lista', kind: 'todo', status: 'todos', q: '', box: 'in', mine: [], fam: [], inbox: [], sent: [], mem: {}, fichas: {}, sugg: [], hidden: {}, uid: null, perfil: null, g: null, groups: {}, gv: {}, busyK: new Set(), lerr: {}, sheet: '', cur: null, form: null, loaded: false };
 S.agrupar = true; S.orden = 'recientes'; S.soloMias = false;
 try { const p = JSON.parse(localStorage.getItem('rec.prefs2') || '{}'); if (p.kind) S.kind = p.kind; if (p.status) S.status = p.status; if (p.agrupar === false) S.agrupar = false; if (p.orden) S.orden = p.orden; if (p.soloMias) S.soloMias = true } catch (e) { }
+if (IS_TV) S.kind = 'todo';
 const savePrefs = () => { try { localStorage.setItem('rec.prefs2', JSON.stringify({ kind: S.kind, status: S.status, agrupar: S.agrupar, orden: S.orden, soloMias: S.soloMias })) } catch (e) { } };
 
 /* ---------- utilidades ---------- */
@@ -820,7 +821,7 @@ window.tvOpenItem = (id, n = 0) => {
 window.tvSearch = text => {
   if (!$('#sheet').hidden) closeSheet();
   if (!['#mi-lista', '#grupo'].includes(location.hash)) location.hash = '#mi-lista';
-  setTimeout(() => { const q = $('#q'); if (!q) return; q.value = String(text || '').slice(0, 80); q.dispatchEvent(new Event('input', { bubbles: true })); q.focus() }, 120);
+  setTimeout(() => window.tvOpenSearch?.(String(text || '').slice(0, 80)), 120);
 };
 function render() {
   if ($('#app').hidden) return;

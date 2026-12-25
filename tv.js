@@ -26,6 +26,12 @@ if (IS_TV) {
     const a = cur.getBoundingClientRect(), ax = a.left + a.width / 2, ay = a.top + a.height / 2;
     let best = null, bs = Infinity;
     const horiz = dir === 'ArrowLeft' || dir === 'ArrowRight', curRow = cur.closest('.srow, .cast, .clrow');
+    // Entre las filas de la portada, arriba/abajo va siempre a la fila anterior o siguiente
+    const sec = !horiz && cur.closest('.tvrow');
+    if (sec) {
+      const all = [...document.querySelectorAll('#view .tvrow')], i = all.indexOf(sec), nx = all[i + (dir === 'ArrowDown' ? 1 : -1)];
+      if (nx) { const tr = nx.querySelector('.srow'), rl = tr.getBoundingClientRect().left; const c = [...tr.querySelectorAll('.card')].find(c => c.getBoundingClientRect().left >= rl + 4) || tr.querySelector('.card'); if (c) return c }
+    }
     for (const el of list) {
       // En horizontal solo vale lo que está a la misma altura (y, dentro de una fila, solo esa fila): al final, se queda quieto
       if (horiz && curRow && !curRow.contains(el)) continue;
@@ -42,6 +48,13 @@ if (IS_TV) {
       const score = main + cross * (overlap > 0 ? 0.3 : 2.5);
       if (score < bs) { bs = score; best = el }
     }
+    // Al entrar en otra fila (arriba/abajo) se va al título que está a la izquierda de esa fila, sin mover la fila
+    const tr = best && !horiz && best.closest('.srow');
+    if (tr && tr !== curRow) {
+      const rl = tr.getBoundingClientRect().left;
+      const first = [...tr.querySelectorAll('.card')].filter(visible).find(c => c.getBoundingClientRect().left >= rl + 4);
+      if (first) return first;
+    }
     return best;
   }
 
@@ -52,14 +65,23 @@ if (IS_TV) {
     const behavior = fast ? 'auto' : 'smooth';
     const row = el.closest('.srow, .cast, .clrow');
     if (row) {
-      // En una fila horizontal: la tarjeta se queda hacia la izquierda, como en las apps de streaming
+      // En una fila: cada pulsación mueve la fila exactamente un título; el seleccionado queda siempre a la izquierda
       const rr = row.getBoundingClientRect(), er = el.getBoundingClientRect();
-      const dx = er.left - rr.left - 24; if (dx < 0 || er.right > rr.right - 24) row.scrollBy({ left: dx, behavior });
+      const left = Math.max(0, row.scrollLeft + (er.left - rr.left) - 24);
+      if (Math.abs(left - row.scrollLeft) > 2) row.scrollTo({ left, behavior });
     }
-    const r = el.getBoundingClientRect(), sc = el.closest('.sh') || null, vh = innerHeight;
-    const top = 90, bottom = vh - 40;
+    const sc = !document.getElementById('sheet')?.hidden ? document.querySelector('#sheet .sh') : null;
+    const sec = !sc && el.closest('.tvrow');
+    if (sec) {
+      // Al cambiar de fila, la fila elegida se coloca siempre a la misma altura
+      const first = sec === document.querySelector('.tvrow');
+      const top = first ? 0 : Math.max(0, scrollY + sec.getBoundingClientRect().top - 70);
+      if (Math.abs(top - scrollY) > 2) window.scrollTo({ top, behavior });
+      return true;
+    }
+    const r = el.getBoundingClientRect(), vh = innerHeight, top = 80, bottom = vh - 40;
     if (r.top < top) (sc || window).scrollBy({ top: r.top - top, behavior });
-    else if (r.bottom > bottom) (sc || window).scrollBy({ top: r.bottom - bottom + (row ? 40 : 0), behavior });
+    else if (r.bottom > bottom) (sc || window).scrollBy({ top: r.bottom - bottom, behavior });
     return true;
   }
 
@@ -83,7 +105,7 @@ if (IS_TV) {
   new MutationObserver(() => {
     const sc = scope(), id = sc.id || 'body';
     if (id !== last) { last = id; if (sc !== document.body) setTimeout(() => { const ae = document.activeElement; if (!sc.contains(ae) || !ae.matches(SEL) || ae.tabIndex < 0) go(cands().find(el => !el.matches('.x, .zx')) || cands()[0]) }, 120) }
-    else if (document.activeElement === document.body) setTimeout(() => { if (document.activeElement === document.body) go(cands()[0]) }, 120);
+    else if (document.activeElement === document.body) setTimeout(() => { if (document.activeElement === document.body) go(cands().find(el => el.matches('#view .card')) || cands()[0]) }, 120);
   }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden'] });
 
   // Fondo de la pantalla: la portada del título seleccionado, muy oscurecida
@@ -95,22 +117,47 @@ if (IS_TV) {
       const img = c.querySelector('img.poster'), u = img?.currentSrc || img?.src || '';
       if (u === bgUrl) return; bgUrl = u;
       document.documentElement.style.setProperty('--tvbg', u ? `url("${u.replace(/"/g, '%22')}")` : 'none');
-    }, 180);
+    }, 450);
   });
 
-  // Micrófono: la app de la tele escucha y llama a tvSearch con lo dicho
-  if (window.RecTV?.voice) {
-    const addMic = () => {
-      const q = document.getElementById('q'); if (!q || document.querySelector('.tvmic')) return;
-      const b = document.createElement('button'); b.type = 'button'; b.className = 'sm tvmic'; b.textContent = '🎤 Voz'; b.title = 'Buscar con la voz'; b.setAttribute('aria-label', 'Buscar con la voz');
-      b.addEventListener('click', () => window.RecTV.voice());
-      q.after(b);
-    };
-    if (document.readyState === 'loading') addEventListener('DOMContentLoaded', addMic); else addMic();
+  // Búsqueda: una lupa pequeña a la derecha de las pestañas; abre un panel con el campo (y el micrófono en la app de tele)
+  const setQ = v => { const q = document.getElementById('q'); if (!q) return; q.value = v; q.dispatchEvent(new Event('input', { bubbles: true })) };
+  function openSearch(text) {
+    let p = document.getElementById('tvq');
+    if (!p) {
+      p = document.createElement('div'); p.id = 'tvq'; p.setAttribute('role', 'search');
+      p.innerHTML = `<span aria-hidden="true">🔍</span><input type="search" placeholder="Buscar en la lista" aria-label="Buscar en la lista">${window.RecTV?.voice ? '<button type="button" class="sm" data-tvmic>🎤 Voz</button>' : ''}<button type="button" class="sm ghost" data-tvqx aria-label="Cerrar la búsqueda">✕</button>`;
+      document.body.appendChild(p);
+      const inp = p.querySelector('input');
+      inp.addEventListener('input', () => setQ(inp.value));
+      inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); const c = document.querySelector('#view .card'); if (c) go(c) } });
+      p.querySelector('[data-tvmic]')?.addEventListener('click', () => window.RecTV.voice());
+      p.querySelector('[data-tvqx]').addEventListener('click', () => closeSearch());
+    }
+    p.hidden = false; document.documentElement.classList.add('tvq-open');
+    const inp = p.querySelector('input');
+    if (text != null) { inp.value = text; setQ(text) }
+    setTimeout(() => inp.focus(), 30);
   }
+  function closeSearch() {
+    const p = document.getElementById('tvq'); if (!p || p.hidden) return false;
+    p.hidden = true; document.documentElement.classList.remove('tvq-open');
+    p.querySelector('input').value = ''; setQ('');
+    document.querySelector('.tvlupa')?.focus();
+    return true;
+  }
+  window.tvOpenSearch = openSearch;
+  const addLupa = () => {
+    const tw = document.querySelector('.tabs .tw'); if (!tw || tw.querySelector('.tvlupa')) return;
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'tvlupa'; b.textContent = '🔍'; b.title = 'Buscar'; b.setAttribute('aria-label', 'Buscar');
+    b.addEventListener('click', () => openSearch());
+    tw.appendChild(b);
+  };
+  if (document.readyState === 'loading') addEventListener('DOMContentLoaded', addLupa); else addLupa();
 
   // Botón Atrás del mando (la app de Android TV llama a tvBack): cierra lo que haya abierto
   window.tvBack = () => {
+    if (closeSearch()) return true;
     const open = document.getElementById('ask') || !document.getElementById('zoom')?.hidden || !document.getElementById('sheet')?.hidden;
     if (!open) {
       if (location.hash && location.hash !== '#mi-lista') { location.hash = '#mi-lista'; return true }

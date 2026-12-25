@@ -582,10 +582,19 @@ html.tv .card .cv{transition:transform .12s ease-out}
 html.tv .card:focus .cv{transform:scale(1.07);box-shadow:0 0 0 4px var(--acc),0 14px 30px -12px #000}
 html.tv .card:focus .cv{outline:none}
 /* Filas horizontales */
-html.tv .tvrow{margin:6px 0 22px}
-html.tv .tvrow h3{font-size:22px;margin:0 0 10px}
+html.tv .tvrow{margin:0 0 10px}
+html.tv .tvrow h3{font-size:20px;margin:0 0 2px}
 html.tv .tvrow h3 .mut{font-size:15px;font-weight:600}
-html.tv .srow{grid-auto-columns:168px;gap:18px;overflow-x:auto;overflow-y:visible;scrollbar-width:none;padding:12px 24px 14px;margin:0 -24px;scroll-snap-type:none}
+html.tv .srow{grid-auto-columns:138px;gap:16px;overflow-x:auto;overflow-y:visible;scrollbar-width:none;padding:12px 24px 14px;margin:0 -24px;scroll-snap-type:none}
 html.tv .srow::-webkit-scrollbar{display:none}
 html.tv .grid{grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:26px 20px;padding-top:8px}
 html.tv .tvmic{white-space:nowrap}
+/* Tele: sin barra de filtros (las filas ya separan por tipo); búsqueda con lupa */
+html.tv #bar{display:none!important}
+html.tv .tabs .tw{display:flex;align-items:center;max-width:none;gap:4px;overflow:visible}
+html.tv .tabs a{flex:0 0 auto;padding:12px 18px 10px;font-size:17px}
+html.tv .tvlupa{margin-left:auto;width:44px;height:44px;border-radius:50%;display:grid;place-items:center;font-size:20px;padding:0;background:transparent;border:1px solid var(--line)}
+html.tv #tvq{position:fixed;z-index:60;top:14px;left:50%;transform:translateX(-50%);width:min(720px,80vw);display:flex;align-items:center;gap:10px;padding:10px 14px;border-radius:16px;background:#211f30;border:1px solid var(--line);box-shadow:0 18px 40px -16px #000}
+html.tv #tvq[hidden]{display:none}
+html.tv #tvq input{flex:1;font-size:20px;padding:10px 12px;border-radius:10px}
+html.tv.tvq-open main{padding-top:84px}
