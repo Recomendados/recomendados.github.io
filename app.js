@@ -1,7 +1,7 @@
 import { CONFIG } from './config.js';
 import { UNIVERSOS } from './sagas.js?v=20261221a';
-import { NOVEDADES } from './novedades.js?v=20261225f';
-import { IS_TV } from './tv.js?v=20261225f';
+import { NOVEDADES } from './novedades.js?v=20261225g';
+import { IS_TV } from './tv.js?v=20261225g';
 
 const FB = 'https://www.gstatic.com/firebasejs/13.4.0/';
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
@@ -532,8 +532,24 @@ function renderSaga(fresh) {
     const i = (info.entries || []).findIndex(x => x.k === e.k), last = (info.entries || []).length - 1;
     const act = S.saga.edit ? `<span class="eda"><button class="sm ghost" data-act="sgmove" data-v="${i}" data-d="-1" ${i === 0 ? 'disabled' : ''} aria-label="Subir ${esc(e.title)}">↑</button><button class="sm ghost" data-act="sgmove" data-v="${i}" data-d="1" ${i === last ? 'disabled' : ''} aria-label="Bajar ${esc(e.title)}">↓</button><button class="sm ghost" data-act="sgdrop" data-v="${i}" aria-label="Quitar ${esc(e.title)} de la saga">✕</button></span>`
       : e.it ? `<button class="sm" data-act="sagaopen" data-v="${esc(e.it.id)}">Abrir</button>` : ro ? '' : (released(e) ? `<button class="sm ghost" data-act="sagaadd" data-v="${esc(e.k)}" aria-label="Añadir ${esc(e.title)}">Añadir</button>` : '<span class="mut small">Próximamente</span>');
+    if (IS_TV) {
+      // En la tele: cada entrega se elige entera (OK abre su ficha); las que no están en la lista solo se ven
+      const inner = `${e.poster ? `<img src="${esc(e.poster.startsWith('http') ? e.poster : img(e.poster, 'w92'))}" alt="" loading="lazy" referrerpolicy="no-referrer">` : '<span class="ph"></span>'}<span class="st"><b>${esc(e.title)}</b><span>${esc((e.date || '').slice(0, 4))}${e.kind === 'serie' || e.type === 'tv' ? ' · Serie' : ''}${n ? ' · ' + starsTxt(n) : ''}</span>${st}</span>`;
+      return e.it ? `<li class="tvs${next && e === next ? ' nx' : ''}"><button class="sgo" data-act="sagaopen" data-v="${esc(e.it.id)}">${inner}<span class="go" aria-hidden="true">›</span></button></li>`
+        : `<li class="off${next && e === next ? ' nx' : ''}">${inner}<span class="mut small">${released(e) ? 'No está en ' + where : 'Próximamente'}</span></li>`;
+    }
     return `<li class="${e.it ? '' : 'off'}${next && e === next ? ' nx' : ''}">${e.poster ? `<img src="${esc(e.poster.startsWith('http') ? e.poster : img(e.poster, 'w92'))}" alt="" loading="lazy" referrerpolicy="no-referrer">` : '<span class="ph"></span>'}<span class="st"><b>${esc(e.title)}</b><span>${esc((e.date || '').slice(0, 4))}${e.kind === 'serie' || e.type === 'tv' ? ' · Serie' : e.kind === 'libro' ? ' · Libro' : ''}${n ? ' · ' + starsTxt(n) : ''}</span>${st}</span>${act}</li>`;
   };
+  if (IS_TV) {
+    // Tele: solo lo que se usa con el mando; primero las entregas y, al final, el orden
+    openSheet(`<h2 style="padding-right:40px">${esc(info.name)}</h2>
+    <p class="mut">${seen} de ${all.length} ${key.startsWith('b-') ? 'leídos' : 'vistas'} · ${inList} en ${where}</p>
+    ${next ? `<p class="snext">Siguiente: <b>${esc(next.title)}</b></p>` : seen && seen === all.filter(released).length ? '<p class="snext">¡Saga al día! 🎉</p>' : ''}
+    <ol class="slist">${es.map(row).join('') || '<li class="mut">Nada por ver. 👏</li>'}</ol>
+    ${info.orders.length < 2 ? '' : `<div class="seg" role="group" aria-label="Orden">${info.orders.map(([v, t]) => `<button data-act="sagaorder" data-v="${v}" aria-pressed="${order === v}">${t}</button>`).join('')}</div>`}`, 'saga', !fresh);
+    if (fresh) setTimeout(() => { const b = $('#shb .slist li.nx .sgo') || $('#shb .slist .sgo'); if (b) { b.focus({ preventScroll: true }); b.scrollIntoView({ block: 'center' }) } }, 30);
+    return;
+  }
   openSheet(`<h2 style="padding-right:40px">${esc(info.name)}</h2>
   ${ro || S.saga.edit ? '' : `<div class="seg" role="group" aria-label="Comparar con"><button data-act="sagactx" data-v="mine" aria-pressed="${ctx === 'mine'}">Con mi lista</button><button data-act="sagactx" data-v="fam" aria-pressed="${ctx === 'fam'}">Con la del grupo</button></div>`}
   <p class="mut">${ro ? esc(who(S.otherId)) + (key.startsWith('b-') ? ' ha leído ' : ' ha visto ') + seen + ' de ' + all.length : seen + ' de ' + all.length + (key.startsWith('b-') ? ' leídos' : ' vistas')} · ${inList} en ${where}</p>
@@ -848,16 +864,17 @@ function heroShow(i, keepFocus) {
     if (!f.sinopsis && j.overview) h.querySelector('.hov').textContent = j.overview.slice(0, 260);
     if (!f.tmdb && j.vote_average) h.querySelector('.hmeta').textContent = [f.year || it.year, it.kind === 'serie' ? 'Serie' : 'Película', '★ ' + j.vote_average.toFixed(1)].filter(Boolean).join(' · ');
   }).catch(() => { });
-  // El tráiler empieza a los 3 s, sin sonido; pasa al siguiente a los 20 s (o 9 s si no hay tráiler)
+  // El tráiler empieza a los 3 s; pasa al siguiente a los 40 s (o 9 s si no hay tráiler)
   clearTimeout(HERO.vid); clearInterval(HERO.auto);
   HERO.vid = setTimeout(async () => {
     const t = r && await loadTrailer(r).catch(() => null);
     if (HERO.i !== cur || !t || !heroVisible()) { HERO.auto = setTimeout(() => heroShow(HERO.i + 1), 6000); return }
-    const q = new URLSearchParams({ autoplay: 1, mute: 1, controls: 0, loop: 1, playlist: t.key, rel: 0, playsinline: 1, iv_load_policy: 3, disablekb: 1, fs: 0, modestbranding: 1, start: 4, origin: location.origin });
+    // Con sonido en la app de Android TV (deja reproducir sin pulsar nada); en un navegador de tele, sin sonido (si no, no arrancaría)
+    const q = new URLSearchParams({ autoplay: 1, mute: window.RecTV ? 0 : 1, controls: 0, loop: 1, playlist: t.key, rel: 0, playsinline: 1, iv_load_policy: 3, disablekb: 1, fs: 0, modestbranding: 1, start: 4, origin: location.origin });
     const v = h.querySelector('.hvid'); if (!v) return;
     v.innerHTML = `<iframe src="https://www.youtube-nocookie.com/embed/${t.key}?${q}" title="Tráiler" tabindex="-1" allow="autoplay; encrypted-media" referrerpolicy="strict-origin-when-cross-origin"></iframe>`;
     setTimeout(() => v.classList.add('on'), 1800);
-    HERO.auto = setTimeout(() => heroShow(HERO.i + 1), 26000);
+    HERO.auto = setTimeout(() => heroShow(HERO.i + 1), window.RecTV ? 40000 : 26000);
   }, 3000);
 }
 const heroVisible = () => { const h = $('#tvhero'); return h && !h.hidden && $('#sheet').hidden && h.getBoundingClientRect().bottom > 60 && document.visibilityState === 'visible' };

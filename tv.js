@@ -90,6 +90,7 @@ if (IS_TV) {
     return true;
   }
 
+  document.addEventListener('keydown', () => { moved = true }, true);
   document.addEventListener('keydown', e => {
     if (!/^Arrow(Up|Down|Left|Right)$/.test(e.key)) return;
     const now = performance.now(); fast = e.repeat || now - lastKey < 220; lastKey = now; moved = true;
@@ -113,6 +114,13 @@ if (IS_TV) {
     mem = c.dataset.id != null ? `.card[data-ctx="${q(c.dataset.ctx || '')}"][data-id="${q(c.dataset.id)}"]` : c.dataset.v != null ? `.card[data-v="${q(c.dataset.v)}"]` : '';
   });
   window.addEventListener('hashchange', () => { mem = '' }); // otra pestaña: se empieza por el principio
+  // Dentro de una ficha: si se redibuja, se vuelve al mismo botón
+  let shMem = '';
+  document.addEventListener('focusin', e => {
+    const t = e.target; if (!t.closest?.('#sheet') || !t.matches(SEL)) return;
+    const q = v => (window.CSS?.escape ? CSS.escape(v) : v);
+    shMem = t.dataset.act ? `[data-act="${q(t.dataset.act)}"]${t.dataset.v != null ? `[data-v="${q(t.dataset.v)}"]` : ''}${t.dataset.id != null ? `[data-id="${q(t.dataset.id)}"]` : ''}` : '';
+  });
   function restore() {
     if (!mem || scope() !== document.body) return false;
     const c = mem === 'HERO' ? document.querySelector('#tvhero:not([hidden]) .tvhero') : document.querySelector('#view ' + mem); if (!c || !visible(c)) return false;
@@ -124,10 +132,15 @@ if (IS_TV) {
   let last = '';
   new MutationObserver(() => {
     const sc = scope(), id = sc.id || 'body';
-    if (id !== last) { last = id; if (sc === document.body) setTimeout(() => { const ae = document.activeElement; if (!ae || ae === document.body || !ae.closest('#view')) restore() }, 60); if (sc !== document.body) setTimeout(() => { const ae = document.activeElement; if (!sc.contains(ae) || !ae.matches(SEL) || ae.tabIndex < 0) go(cands().find(el => !el.matches('.x, .zx')) || cands()[0]) }, 120) }
+    if (id !== last) { last = id; if (sc === document.body) setTimeout(() => { const ae = document.activeElement; if (!ae || ae === document.body || !ae.closest('#view')) restore() }, 60); if (sc !== document.body) setTimeout(() => { const ae = document.activeElement; if (!sc.contains(ae) || !ae.matches(SEL) || ae.tabIndex < 0 || ae.matches('.x, .zx')) go(sc.querySelector('.slist li.nx .sgo') || cands().find(el => !el.matches('.x, .zx')) || cands()[0]) }, 160) }
     // Al arrancar (antes de tocar el mando), el foco va al banner o al primer título en cuanto aparecen
-    else if (!moved && !document.activeElement?.closest?.('#tvhero, #view')) setTimeout(() => { const t = document.querySelector('#tvhero:not([hidden]) .tvhero') || document.querySelector('#view .card'); if (!moved && t && !document.activeElement?.closest?.('#tvhero, #view')) go(t) }, 150);
-    else if (document.activeElement === document.body) setTimeout(() => { if (document.activeElement === document.body && !restore()) go(cands().find(el => el.matches('.tvhero')) || cands().find(el => el.matches('#view .card')) || cands()[0]) }, 120);
+    else if (!moved && sc === document.body && !document.activeElement?.closest?.('#tvhero, #view')) setTimeout(() => { const t = document.querySelector('#tvhero:not([hidden]) .tvhero') || document.querySelector('#view .card'); if (!moved && scope() === document.body && t && !document.activeElement?.closest?.('#tvhero, #view')) go(t) }, 150);
+    else if (document.activeElement === document.body) setTimeout(() => {
+      if (document.activeElement !== document.body) return;
+      const sc2 = scope();
+      if (sc2 !== document.body) { const b = (shMem && sc2.querySelector(shMem)) || sc2.querySelector('.slist li.nx .sgo') || cands().find(el => !el.matches('.x, .zx')); if (b && visible(b)) { const f = fast; fast = true; go(b); fast = f; return } }
+      if (!restore()) go(cands().find(el => el.matches('.tvhero')) || cands().find(el => el.matches('#view .card')) || cands()[0])
+    }, 120);
   }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden'] });
 
   // Fondo de la pantalla: la portada del título seleccionado, muy oscurecida

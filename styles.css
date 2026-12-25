@@ -632,3 +632,10 @@ html.tv .vtap:focus::after{animation:tvhint1 2.6s ease forwards}
 html.tv #shv.vfs .vtap:focus::after{animation:tvhint2 2.6s ease forwards}
 @keyframes tvhint1{0%,70%{opacity:1}100%{opacity:0}}
 @keyframes tvhint2{0%,70%{opacity:.85}100%{opacity:0}}
+/* Tele: entregas de una saga elegibles enteras */
+html.tv .slist li.tvs{display:block;padding:2px 0}
+html.tv .slist .sgo{all:unset;box-sizing:border-box;width:100%;display:grid;grid-template-columns:46px 1fr auto auto;gap:12px;align-items:center;padding:8px 12px;border-radius:12px;cursor:pointer}
+html.tv .slist .sgo .go{font-size:26px;color:var(--mut);padding-right:4px}
+html.tv .slist .sgo:focus{outline:4px solid var(--acc);outline-offset:-2px;background:rgba(255,255,255,.06)}
+html.tv .slist .sgo:focus .go{color:var(--acc)}
+html.tv .slist li.off{grid-template-columns:46px 1fr auto;padding:8px 12px}
