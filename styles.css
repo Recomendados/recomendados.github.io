@@ -598,3 +598,10 @@ html.tv #tvq{position:fixed;z-index:60;top:14px;left:50%;transform:translateX(-5
 html.tv #tvq[hidden]{display:none}
 html.tv #tvq input{flex:1;font-size:20px;padding:10px 12px;border-radius:10px}
 html.tv.tvq-open main{padding-top:84px}
+/* Tele: vídeo manejable con el mando */
+html.tv .vtap:focus{outline:4px solid var(--acc);outline-offset:-4px;border-radius:12px}
+html.tv .vtap:focus::after{content:"OK · Pantalla completa";position:absolute;left:50%;bottom:18px;transform:translateX(-50%);background:rgba(0,0,0,.72);color:#fff;padding:8px 16px;border-radius:999px;font:600 16px/1.2 system-ui,sans-serif;white-space:nowrap;pointer-events:none}
+html.tv #shv.vfs .vtap:focus{outline:none}
+html.tv #shv.vfs .vtap:focus::after{content:"OK: pausa   ·   ◀ ▶: 10 s   ·   Atrás: salir";white-space:pre;bottom:88px;opacity:.85}
+html.tv #shv:not(.vfs) .vctl{display:none}
+html.tv #shv.vfs .vctl button{display:none}

@@ -1,7 +1,7 @@
 import { CONFIG } from './config.js';
 import { UNIVERSOS } from './sagas.js?v=20261221a';
-import { NOVEDADES } from './novedades.js?v=20261225b';
-import { IS_TV } from './tv.js?v=20261225b';
+import { NOVEDADES } from './novedades.js?v=20261225c';
+import { IS_TV } from './tv.js?v=20261225c';
 
 const FB = 'https://www.gstatic.com/firebasejs/13.4.0/';
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
@@ -722,13 +722,15 @@ function sharedSagaKeys() {
   }
   return ks;
 }
+// En la tele no se muestran libros (no se pueden «ver» ahí)
+const tvOk = it => !IS_TV || it.kind !== 'libro';
 function grid(arr, ctx) {
   const soloSagas = S.kind === 'saga', grp = S.agrupar || soloSagas;
   // Filtro «Sagas»: las automáticas solo cuentan con 2 títulos o más en la lista (sin mirar estado ni búsqueda);
   // las creadas a mano (s-) y las compartidas en el grupo (gs-) salen siempre
   const tot = new Map(); if (soloSagas) for (const it of arr) { const k = sagaKeyOf(it); if (k) tot.set(k, (tot.get(k) || 0) + 1) }
   const esSaga = k => /^g?s-/.test(k) || tot.get(k) > 1;
-  const f = filt(arr, ctx).filter(it => !soloSagas || esSaga(sagaKeyOf(it)));
+  const f = filt(arr, ctx).filter(it => (!soloSagas || esSaga(sagaKeyOf(it))) && tvOk(it));
   // En la lista del grupo, las sagas compartidas salen en «Todo» y «Sagas» aunque no se agrupe o falten títulos; en Libros, Series y Pelis, solo al agrupar
   const shared = (grp || S.kind === 'todo') && ctx === 'fam' && S.status === 'todos' ? sharedSagaKeys().filter(k => { const inf = sagaInfo(k); return (S.kind === 'todo' || soloSagas || (inf.entries || []).some(e => (e.kind || 'peli') === S.kind)) && (!S.q || norm(inf.name).includes(norm(S.q)) || f.some(it => sagaKeyOf(it) === k)) }) : [];
   if (!f.length && !shared.length) return soloSagas && arr.length && !S.q && S.status === 'todos' ? '<div class="empty"><h3>Aún no hay sagas</h3><p>Aquí salen las sagas con dos títulos o más en la lista, y las que crees tú desde la ficha de un título con «Añadir a saga».</p></div>' : empty(ctx, arr.length);
@@ -783,18 +785,18 @@ function watchOther(id) {
 function inboxView() {
   const seg = `<div class="seg" style="margin-bottom:6px"><button data-act="box" data-v="in" aria-pressed="${S.box === 'in'}">Recibidas</button><button data-act="box" data-v="out" aria-pressed="${S.box === 'out'}">Enviadas</button></div>`;
   const all = S.box === 'in' ? S.inbox.filter(x => x.state !== 'descartada') : S.sent;
-  const arr = all.filter(it => (S.kind === 'todo' || it.kind === S.kind) && match(it)).sort((a, b) => (S.box === 'in' ? (b.state === 'nueva') - (a.state === 'nueva') : 0) || (b.created || 0) - (a.created || 0));
+  const arr = all.filter(it => (S.kind === 'todo' || it.kind === S.kind) && match(it) && tvOk(it)).sort((a, b) => (S.box === 'in' ? (b.state === 'nueva') - (a.state === 'nueva') : 0) || (b.created || 0) - (a.created || 0));
   if (!arr.length) return seg + `<div class="empty">${all.length ? '' : stack}<h3>${all.length ? 'Nada con estos filtros' : S.box === 'in' ? 'Aún no te han enviado nada' : 'Aún no has enviado nada'}</h3><p>${all.length ? 'Cambia el tipo o la búsqueda.' : S.box === 'in' ? 'Cuando alguien te envíe una recomendación aparecerá aquí, separada de tus listas, hasta que decidas guardarla.' : 'Abre cualquier título de tus listas y pulsa «Enviar a…».'}</p></div>`;
   return seg + `<div class="rows">${arr.map(row).join('')}</div>`;
 }
 function discoverView() {
-  const kt = S.kind === 'todo' ? 'libros, series y películas' : { libro: 'libros', serie: 'series', peli: 'películas', saga: 'entregas de tus sagas' }[S.kind] || 'títulos';
+  const kt = S.kind === 'todo' ? (IS_TV ? 'series y películas' : 'libros, series y películas') : { libro: 'libros', serie: 'series', peli: 'películas', saga: 'entregas de tus sagas' }[S.kind] || 'títulos';
   const nh = Object.keys(S.hidden).length;
   const head = `<section class="disc"><h2>Para ti</h2><p class="mut">${kt[0].toUpperCase() + kt.slice(1)} elegidos a partir de lo que mejor has puntuado. Descarta lo que no te interese o márcalo como visto: así las sugerencias mejoran. Solo pasan a tus listas si los guardas.</p>
   <div class="acts"><button class="sm" data-act="discover" ${S.dbusy ? 'disabled' : ''}>${S.dbusy ? 'Buscando…' : 'Actualizar sugerencias'}</button>${Object.keys(S.mem).length > 1 ? '<button class="sm" data-act="together">🍿 Para ver juntos</button>' : ''}<button class="sm ghost" data-act="plats">▶ ${myPlats().size ? 'Mis plataformas (' + myPlats().size + ')' : 'Marca tus plataformas'}</button></div>
   ${myPlats().size ? `<label class="toggle sml"><input type="checkbox" data-act="solomias" ${S.soloMias ? 'checked' : ''}> Solo lo que puedo ver ya (pelis y series)</label>` : ''}<p class="err">${esc(S.derr || '')}</p></section>`;
   const foot = nh ? `<p style="margin-top:22px"><button class="sm ghost" data-act="sghidden">Ver descartadas (${nh})</button></p>` : '';
-  const list = S.sugg.map((it, i) => ({ ...it, id: String(i) })).filter(x => (S.kind === 'todo' || (S.kind === 'saga' ? x.sec === 'sagas' || x.sec === 'pronto' : x.kind === S.kind)) && !S.hidden[x.key] && (!S.soloMias || !myPlats().size || x.kind === 'libro' || canWatch(provsOf(x)).length));
+  const list = S.sugg.map((it, i) => ({ ...it, id: String(i) })).filter(x => tvOk(x) && (S.kind === 'todo' || (S.kind === 'saga' ? x.sec === 'sagas' || x.sec === 'pronto' : x.kind === S.kind)) && !S.hidden[x.key] && (!S.soloMias || !myPlats().size || x.kind === 'libro' || canWatch(provsOf(x)).length));
   const checking = S.soloMias && S.availBusy ? '<p class="mut small">Comprobando dónde se ve cada una…</p>' : '';
   if (!list.length) { if (S.soloMias && S.sugg.length) return head + `<div class="empty"><p>${S.availBusy ? 'Comprobando dónde se ve cada una…' : 'Nada de esto está ahora en tus plataformas. Quita el filtro o actualiza las sugerencias.'}</p></div>` + foot; return head + (S.dbusy ? '' : `<div class="empty"><p>${S.mine.length + S.fam.length ? 'Pulsa «Actualizar sugerencias».' : 'Añade y puntúa algunos títulos y aquí aparecerán sugerencias.'}</p></div>`) + foot }
   const secs = new Map(); for (const it of list) { if (!secs.has(it.sec)) secs.set(it.sec, { t: it.secT, items: [] }); secs.get(it.sec).items.push(it) }
@@ -938,9 +940,25 @@ function playVideo(id, label) {
   VP.tryT = setTimeout(() => { if (VP.st === -1 || VP.st === 5) v.querySelector('.vbox')?.classList.add('blocked') }, 2500);
   try { new ResizeObserver(vFit).observe(v.querySelector('.vbox')) } catch (e) { }
   v.hidden = false; vFit(); v.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); vRotate();
+  if (IS_TV) setTimeout(() => v.querySelector('.vtap')?.focus({ preventScroll: true }), 300);
 }
+// Mando de la tele con un vídeo: OK = pantalla completa (y luego pausa/seguir), ◀ ▶ = 10 s, Atrás = salir de pantalla completa
+if (IS_TV) window.addEventListener('keydown', e => {
+  const v = $('#shv'); if (!v || v.hidden || !v.querySelector('iframe')) return;
+  const full = v.classList.contains('vfs'), onVid = document.activeElement?.closest?.('#shv .vbox');
+  if (!full && !(onVid && e.key === 'Enter')) return;
+  const stop = () => { e.preventDefault(); e.stopImmediatePropagation() };
+  if (e.key === 'Enter' || e.key === ' ' || e.key === 'MediaPlayPause') {
+    stop(); if (!full) { vFull(true); if (!(VP.st === 1 || VP.st === 3)) { vCmd('playVideo'); VP.st = 3 } vShowUI(); return }
+    const playing = VP.st === 1 || VP.st === 3; vCmd(playing ? 'pauseVideo' : 'playVideo'); VP.st = playing ? 2 : 3; vPaint(); vShowUI(playing ? 6e4 : 2500);
+  } else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'MediaRewind' || e.key === 'MediaFastForward') {
+    stop(); VP.t = Math.max(0, Math.min((VP.d || 1e9) - 1, (VP.t || 0) + (/Right|Forward/.test(e.key) ? 10 : -10))); vCmd('seekTo', [VP.t, true]); vPaint(); vShowUI();
+  } else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { stop(); vShowUI() }
+  else if (e.key === 'Escape' || e.key === 'Backspace' || e.key === 'GoBack') { stop(); vFull(false) }
+}, true);
 async function vFull(on) {
   const v = $('#shv'), box = v?.querySelector('.vbox'); if (!box) return;
+  if (IS_TV) { v.classList.toggle('vfs', !!on); vPaint(); setTimeout(vFit, 50); setTimeout(() => v.querySelector('.vtap')?.focus({ preventScroll: true }), 60); if (!on) setTimeout(() => v.scrollIntoView({ block: 'nearest' }), 80); return }
   if (on) {
     try { await (box.requestFullscreen || box.webkitRequestFullscreen).call(box); try { await screen.orientation?.lock?.('landscape') } catch (e) { } }
     catch (e) { v.classList.add('vfs') }   // sin pantalla completa real, la imitamos
@@ -1626,7 +1644,7 @@ const ua = navigator.userAgent, isIOS = /iPhone|iPad|iPod/.test(ua) || (/Macinto
 window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); S.installEvt = e; if (!$('#app').hidden) render() });
 window.addEventListener('appinstalled', () => { S.installEvt = null; try { localStorage.setItem('rec.inst', 'ok') } catch (e) { } render(); toast('¡Instalada! Ya la tienes en tu pantalla de inicio') });
 function installBar() {
-  if (isStandalone() || !(S.installEvt || isIOS || isAndroid)) return '';
+  if (IS_TV || isStandalone() || !(S.installEvt || isIOS || isAndroid)) return '';
   try { const d = localStorage.getItem('rec.inst'); if (d === 'ok' || (d && Date.now() - +d < 14 * 864e5)) return '' } catch (e) { }
   return `<div class="instbar"><span>📲 Ten Recomendados en tu pantalla de inicio, como una app más.</span><span class="ib"><button class="pri sm" data-act="install">Añadir</button><button class="sm ghost" data-act="instno" aria-label="Ahora no">✕</button></span></div>`;
 }

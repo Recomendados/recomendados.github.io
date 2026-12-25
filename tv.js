@@ -12,7 +12,8 @@ if (IS_TV) {
 
   const SEL = 'a[href], button:not([disabled]), input:not([type=hidden]):not([disabled]), select, textarea, [tabindex]:not([tabindex="-1"])';
   const visible = el => {
-    if (el.closest('[hidden], .hsa')) return false;
+    // Los controles pequeños del vídeo no se recorren con las flechas (la barra de avance movía el vídeo al bajar)
+    if (el.closest('[hidden], .hsa, .vui, .vctl')) return false;
     const r = el.getBoundingClientRect(); if (r.width < 2 || r.height < 2) return false;
     const s = getComputedStyle(el); return s.visibility !== 'hidden' && s.display !== 'none' && +s.opacity > 0.05;
   };
@@ -91,7 +92,6 @@ if (IS_TV) {
     const t = e.target;
     // En los campos de texto, izquierda/derecha mueven el cursor
     if ((t.tagName === 'INPUT' && !/checkbox|radio|range|button|submit/.test(t.type)) || t.tagName === 'TEXTAREA') { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') return }
-    if (t.type === 'range') return;
     e.preventDefault(); // también evita que un desplegable cambie de valor con las flechas
     if (!go(pick(e.key)) && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
       // Nada más hacia ahí: se desplaza la página (o la ficha) para ver el resto
