@@ -10,8 +10,9 @@ android {
     versionName '1.' + (System.getenv('VERSION_CODE') ?: '1')
   }
   signingConfigs {
-    // Firma propia de esta app (solo se instala a mano en la tele); así las actualizaciones se instalan encima
-    release { storeFile file('recomendados-tv.keystore'); storePassword 'recomendados-tv'; keyAlias 'tv'; keyPassword 'recomendados-tv' }
+    // Firma propia de esta app (solo se instala a mano en la tele); así las actualizaciones se instalan encima.
+    // La clave está cifrada con una contraseña que solo existe como secreto de GitHub (ANDROID_KEY_PASS).
+    release { storeFile file('release.keystore'); storePassword System.getenv('ANDROID_KEY_PASS'); keyAlias 'tv'; keyPassword System.getenv('ANDROID_KEY_PASS') }
   }
   buildTypes { release { minifyEnabled false; signingConfig signingConfigs.release } }
   compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }

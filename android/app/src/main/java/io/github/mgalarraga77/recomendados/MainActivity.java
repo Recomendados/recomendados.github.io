@@ -30,6 +30,8 @@ import java.util.Locale;
 public class MainActivity extends Activity {
   private static final String HOME = "https://recomendados.github.io/?tv=1";
   private static final String HOST = "recomendados.github.io";
+  /** Dirección de la página que se ve ahora: el puente RecTV solo obedece a la propia app, no a webs abiertas desde ella */
+  private volatile String curHost = "";
 
   // Apps de cada plataforma: primero la de tele, luego la de móvil
   private static final String[][] APPS = {
@@ -94,6 +96,8 @@ public class MainActivity extends Activity {
         if (!sc.startsWith("http")) { tryView(u, null); return true; }
         return false; // las demás páginas se abren dentro (Atrás vuelve)
       }
+      @Override public void onPageStarted(WebView v, String url, android.graphics.Bitmap icon) { curHost = hostOf(url); }
+      @Override public void doUpdateVisitedHistory(WebView v, String url, boolean reload) { curHost = hostOf(url); }
       @Override public void onPageFinished(WebView v, String url) {
         if (url != null && HOST.equals(Uri.parse(url).getHost())) {
           loaded = true;
@@ -234,12 +238,19 @@ public class MainActivity extends Activity {
     } catch (Exception e) { toast("No se pudo abrir"); }
   }
 
+  private static String hostOf(String url) {
+    try { String h = url == null ? null : Uri.parse(url).getHost(); return h == null ? "" : h; } catch (Exception e) { return ""; }
+  }
+
+  /** Funciones que la web de la app puede pedir a la tele. Solo responden si la página es recomendados.github.io. */
   private class Bridge {
+    private boolean ours() { return HOST.equals(curHost); }
     @JavascriptInterface public void open(String url, String name, String title) {
+      if (!ours()) return;
       runOnUiThread(() -> openTitle(url, name == null ? "" : name, title));
     }
-    @JavascriptInterface public String version() { return "2"; }
-    @JavascriptInterface public void voice() { runOnUiThread(MainActivity.this::startVoice); }
-    @JavascriptInterface public void setChannel(String json) { HomeChannel.publish(MainActivity.this, json); }
+    @JavascriptInterface public String version() { return ours() ? "2" : ""; }
+    @JavascriptInterface public void voice() { if (ours()) runOnUiThread(MainActivity.this::startVoice); }
+    @JavascriptInterface public void setChannel(String json) { if (ours()) HomeChannel.publish(MainActivity.this, json); }
   }
 }

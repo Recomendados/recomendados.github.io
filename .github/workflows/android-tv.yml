@@ -16,9 +16,20 @@ jobs:
         with: { distribution: temurin, java-version: '17' }
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: '8.7' }
+      - name: Clave de firma (se crea la primera vez, cifrada con el secreto ANDROID_KEY_PASS)
+        env: { P: '${{ secrets.ANDROID_KEY_PASS }}' }
+        run: |
+          if [ ${#P} -lt 16 ]; then echo "::error::Falta el secreto ANDROID_KEY_PASS (mínimo 16 caracteres)"; exit 1; fi
+          K=android/app/release.keystore
+          if [ ! -f "$K" ]; then
+            keytool -genkeypair -keystore "$K" -storetype PKCS12 -alias tv -keyalg RSA -keysize 3072 -validity 10000 \
+              -dname "CN=Recomendados TV" -storepass "$P" -keypass "$P"
+            echo "NEWKEY=1" >> "$GITHUB_ENV"
+          fi
+          keytool -list -keystore "$K" -storepass "$P" -alias tv > /dev/null
       - name: Compilar
         working-directory: android
-        env: { VERSION_CODE: '${{ github.run_number }}' }
+        env: { VERSION_CODE: '${{ github.run_number }}', ANDROID_KEY_PASS: '${{ secrets.ANDROID_KEY_PASS }}' }
         run: gradle --no-daemon assembleRelease
       - name: Publicar el APK en la web (tv.apk)
         run: |
@@ -27,6 +38,7 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add tv.apk
+          if [ "$NEWKEY" = 1 ]; then git add android/app/release.keystore; fi
           git commit -m "App de Android TV v1.${{ github.run_number }}" || exit 0
           git pull --rebase -q origin main
           git push -q origin HEAD:main
