@@ -100,12 +100,27 @@ if (IS_TV) {
     }
   }, true);
 
+  // Recuerda el último título seleccionado de la lista para volver a él al cerrar su ficha (aunque la lista se redibuje)
+  let mem = '';
+  document.addEventListener('focusin', e => {
+    const c = e.target.closest?.('#view .card'); if (!c) return;
+    const q = v => (window.CSS?.escape ? CSS.escape(v) : String(v).replace(/"/g, '\\"'));
+    mem = c.dataset.id != null ? `.card[data-ctx="${q(c.dataset.ctx || '')}"][data-id="${q(c.dataset.id)}"]` : c.dataset.v != null ? `.card[data-v="${q(c.dataset.v)}"]` : '';
+  });
+  window.addEventListener('hashchange', () => { mem = '' }); // otra pestaña: se empieza por el principio
+  function restore() {
+    if (!mem || scope() !== document.body) return false;
+    const c = document.querySelector('#view ' + mem); if (!c || !visible(c)) return false;
+    const f = fast; fast = true; go(c); fast = f; // la fila y la altura quedan como estaban al navegar
+    return true;
+  }
+
   // Cuando se abre o cambia una pantalla, el foco va a lo primero que tenga sentido
   let last = '';
   new MutationObserver(() => {
     const sc = scope(), id = sc.id || 'body';
-    if (id !== last) { last = id; if (sc !== document.body) setTimeout(() => { const ae = document.activeElement; if (!sc.contains(ae) || !ae.matches(SEL) || ae.tabIndex < 0) go(cands().find(el => !el.matches('.x, .zx')) || cands()[0]) }, 120) }
-    else if (document.activeElement === document.body) setTimeout(() => { if (document.activeElement === document.body) go(cands().find(el => el.matches('#view .card')) || cands()[0]) }, 120);
+    if (id !== last) { last = id; if (sc === document.body) setTimeout(() => { const ae = document.activeElement; if (!ae || ae === document.body || !ae.closest('#view')) restore() }, 60); if (sc !== document.body) setTimeout(() => { const ae = document.activeElement; if (!sc.contains(ae) || !ae.matches(SEL) || ae.tabIndex < 0) go(cands().find(el => !el.matches('.x, .zx')) || cands()[0]) }, 120) }
+    else if (document.activeElement === document.body) setTimeout(() => { if (document.activeElement === document.body && !restore()) go(cands().find(el => el.matches('#view .card')) || cands()[0]) }, 120);
   }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden'] });
 
   // Fondo de la pantalla: la portada del título seleccionado, muy oscurecida
