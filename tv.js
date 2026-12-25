@@ -10,10 +10,12 @@ if (IS_TV) {
   document.documentElement.classList.add('tv');
   document.documentElement.dataset.theme = 'dark'; // en la tele, siempre oscuro
 
-  const SEL = 'a[href], button:not([disabled]), input:not([type=hidden]):not([disabled]), select, textarea, [tabindex]:not([tabindex="-1"])';
+  const SEL = 'summary, a[href], button:not([disabled]), input:not([type=hidden]):not([disabled]), select, textarea, [tabindex]:not([tabindex="-1"])';
   const visible = el => {
     // Los controles pequeños del vídeo no se recorren con las flechas (la barra de avance movía el vídeo al bajar)
     if (el.closest('[hidden], .hsa, .vui, .vctl')) return false;
+    // Lo que está dentro de un desplegable cerrado no se puede elegir (solo su título, para abrirlo)
+    const d = el.closest('details:not([open])'); if (d && !(el.matches('summary') && el.parentElement === d)) return false;
     const r = el.getBoundingClientRect(); if (r.width < 2 || r.height < 2) return false;
     const s = getComputedStyle(el); return s.visibility !== 'hidden' && s.display !== 'none' && +s.opacity > 0.05;
   };
@@ -27,6 +29,22 @@ if (IS_TV) {
     const a = cur.getBoundingClientRect(), ax = a.left + a.width / 2, ay = a.top + a.height / 2;
     let best = null, bs = Infinity;
     const horiz = dir === 'ArrowLeft' || dir === 'ArrowRight', curRow = cur.closest('.srow, .cast, .clrow');
+    // Dentro de una ficha: arriba/abajo siguen el orden de la página (sin saltar entre columnas);
+    // lo que está en la misma fila o línea se salta, y al entrar en una fila se va a su primer elemento visible
+    if (!horiz && scope() !== document.body) {
+      const ROWS = '.srow, .cast, .clrow, .acts, .plat, .seg, .st, .dlinks, .pbtns, .hsw';
+      const a = cur.getBoundingClientRect(), grp = el => el.closest(ROWS);
+      const sameLine = el => { const g = grp(el); if (g && g === grp(cur)) return true; const b = el.getBoundingClientRect(); return Math.abs(b.top - a.top) < 8 && Math.abs(b.bottom - a.bottom) < 8 };
+      const i = list.indexOf(cur), step = dir === 'ArrowDown' ? 1 : -1;
+      for (let j = i + step; j >= 0 && j < list.length; j += step) {
+        const el = list[j]; if (sameLine(el)) continue;
+        const g = el.closest('.srow, .cast, .clrow');
+        if (g) { const rl = g.getBoundingClientRect().left; return [...g.querySelectorAll(SEL)].filter(visible).find(c => c.getBoundingClientRect().left >= rl - 2) || el }
+        if (step < 0) { const g2 = grp(el); if (g2) { const f = [...g2.querySelectorAll(SEL)].filter(visible)[0]; if (f) return f } }
+        return el;
+      }
+      return null;
+    }
     // Entre las filas de la portada, arriba/abajo va siempre a la fila anterior o siguiente
     if (!horiz && dir === 'ArrowDown' && cur.classList.contains('tvhero')) { const tr = document.querySelector('#view .tvrow .srow'); if (tr) { const rl = tr.getBoundingClientRect().left; const c = [...tr.querySelectorAll('.card')].find(c => c.getBoundingClientRect().left >= rl + 4) || tr.querySelector('.card'); if (c) return c } }
     const sec = !horiz && cur.closest('.tvrow');
