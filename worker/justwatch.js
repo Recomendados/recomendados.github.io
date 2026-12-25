@@ -3,7 +3,7 @@
 // Devuelve { offers: [{ n, t, m, u }] }: plataforma, código, tipo (FLATRATE, RENT, BUY, FREE, ADS) y enlace directo.
 // Solo responde a la app (CORS) y guarda cada respuesta un día en la caché de Cloudflare.
 
-const ORIGINS = ['https://recomendados.github.io', 'https://mgalarraga77.github.io', 'http://localhost:8777'];
+const ORIGINS = ['https://recomendados.github.io', 'http://localhost:8777'];
 const GQL = 'https://apis.justwatch.com/graphql';
 const QUERY = `query Buscar($filter: TitleFilter!, $country: Country!, $language: Language!, $first: Int!) {
   popularTitles(country: $country, filter: $filter, first: $first) {
