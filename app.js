@@ -1,7 +1,7 @@
 import { CONFIG } from './config.js';
 import { UNIVERSOS } from './sagas.js?v=20261221a';
-import { NOVEDADES } from './novedades.js?v=20261225g';
-import { IS_TV } from './tv.js?v=20261225g';
+import { NOVEDADES } from './novedades.js?v=20261225h';
+import { IS_TV } from './tv.js?v=20261225h';
 
 const FB = 'https://www.gstatic.com/firebasejs/13.4.0/';
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
@@ -2005,7 +2005,7 @@ function renderPerson() {
   const P2 = S.person; if (!P2) return; const lib = P2.it.kind === 'libro', hoy = new Date().toISOString().slice(0, 10);
   const rows = (P2.list || []).map((r, i) => {
     const mine = inMyLists(r), fut = r.date && r.date > hoy;
-    const st = mine ? `<button class="sm" data-act="personopen" data-v="${esc(mine.id)}">${mine.status === 'terminado' ? '✓ ' + (lib ? 'Leído' : 'Vista') : 'En tu lista'}</button>` : `<span class="pbtns"><button class="sm" data-act="personview" data-v="${i}" aria-label="Ver ${esc(r.title)}">Ver</button><button class="sm ghost" data-act="personadd" data-v="${i}" aria-label="Añadir ${esc(r.title)} a tu lista">＋ Mi lista</button></span>`;
+    const st = mine ? `<button class="sm" data-act="personopen" data-v="${esc(mine.id)}">${mine.status === 'terminado' ? '✓ ' + (lib ? 'Leído' : 'Vista') : 'En tu lista'}</button>` : `<span class="pbtns"><button class="sm ghost" data-act="personadd" data-v="${i}" aria-label="Añadir ${esc(r.title)} a tu lista">＋ Mi lista</button><button class="sm" data-act="personview" data-v="${i}" aria-label="Ver ${esc(r.title)}">Ver</button></span>`;
     return `<li>${r.poster ? `<img src="${esc(r.poster)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : '<span class="ph"></span>'}<span class="st"><b>${esc(r.title)}</b><span>${esc(fut ? 'Próximamente · ' + fechaES(r.date) : (r.year || ''))}${r.kind === 'serie' ? ' · Serie' : ''}${r.roles?.length ? ' · ' + esc(P2.act ? r.roles[0] : r.roles.join(', ')) : ''}</span>${P2.sim && r.why ? `<em class="swhy">${esc(r.why)}</em>` : ''}</span>${st}</li>`;
   }).join('');
   const ph = P2.photo ? img(P2.photo, 'w185') : P2.photoUrl || '';
