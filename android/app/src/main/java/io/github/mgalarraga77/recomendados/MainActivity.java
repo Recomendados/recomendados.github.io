@@ -28,8 +28,8 @@ import java.util.Locale;
 
 /** Recomendados para Android TV: la web de la app en pantalla completa, manejada con el mando. */
 public class MainActivity extends Activity {
-  private static final String HOME = "https://mgalarraga77.github.io/recomendados/?tv=1";
-  private static final String HOST = "mgalarraga77.github.io";
+  private static final String HOME = "https://recomendados.github.io/?tv=1";
+  private static final String HOST = "recomendados.github.io";
 
   // Apps de cada plataforma: primero la de tele, luego la de móvil
   private static final String[][] APPS = {
