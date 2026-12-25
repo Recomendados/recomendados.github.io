@@ -566,7 +566,6 @@ html.tv .notv{display:none!important}
 /* ===== Tele: diseño de 10 pies ===== */
 html.tv{background:#15131f}
 html.tv body{background:transparent}
-html.tv body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background:linear-gradient(90deg,#15131f 30%,rgba(21,19,31,.82) 60%,rgba(21,19,31,.55)),linear-gradient(0deg,#15131f 8%,transparent 50%),var(--tvbg,none) right top/62% auto no-repeat}
 html.tv header{padding:12px 32px 10px}
 html.tv header .hw{display:flex;align-items:center;justify-content:space-between;gap:18px;max-width:none}
 html.tv header h1{font-size:40px;line-height:1}

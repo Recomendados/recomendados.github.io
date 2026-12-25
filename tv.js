@@ -161,18 +161,6 @@ if (IS_TV) {
     }, 120);
   }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden'] });
 
-  // Fondo de la pantalla: la portada del título seleccionado, muy oscurecida
-  let bgT = 0, bgUrl = '';
-  document.addEventListener('focusin', e => {
-    const c = e.target.closest?.('.card'); if (!c) return;
-    clearTimeout(bgT);
-    bgT = setTimeout(() => {
-      const img = c.querySelector('img.poster'), u = img?.currentSrc || img?.src || '';
-      if (u === bgUrl) return; bgUrl = u;
-      document.documentElement.style.setProperty('--tvbg', u ? `url("${u.replace(/"/g, '%22')}")` : 'none');
-    }, 450);
-  });
-
   // Búsqueda: una lupa pequeña a la derecha de las pestañas; abre un panel con el campo (y el micrófono en la app de tele)
   const setQ = v => { const q = document.getElementById('q'); if (!q) return; q.value = v; q.dispatchEvent(new Event('input', { bubbles: true })) };
   function openSearch(text) {
