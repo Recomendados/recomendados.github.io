@@ -28,9 +28,12 @@ if (IS_TV) {
     let best = null, bs = Infinity;
     const horiz = dir === 'ArrowLeft' || dir === 'ArrowRight', curRow = cur.closest('.srow, .cast, .clrow');
     // Entre las filas de la portada, arriba/abajo va siempre a la fila anterior o siguiente
+    if (!horiz && dir === 'ArrowDown' && cur.classList.contains('tvhero')) { const tr = document.querySelector('#view .tvrow .srow'); if (tr) { const rl = tr.getBoundingClientRect().left; const c = [...tr.querySelectorAll('.card')].find(c => c.getBoundingClientRect().left >= rl + 4) || tr.querySelector('.card'); if (c) return c } }
     const sec = !horiz && cur.closest('.tvrow');
     if (sec) {
       const all = [...document.querySelectorAll('#view .tvrow')], i = all.indexOf(sec), nx = all[i + (dir === 'ArrowDown' ? 1 : -1)];
+      // De la primera fila hacia arriba: el banner destacado
+      if (!nx && dir === 'ArrowUp') { const hb = document.querySelector('#tvhero:not([hidden]) .tvhero'); if (hb) return hb }
       if (nx) { const tr = nx.querySelector('.srow'), rl = tr.getBoundingClientRect().left; const c = [...tr.querySelectorAll('.card')].find(c => c.getBoundingClientRect().left >= rl + 4) || tr.querySelector('.card'); if (c) return c }
     }
     for (const el of list) {
@@ -59,7 +62,7 @@ if (IS_TV) {
     return best;
   }
 
-  let lastKey = 0, fast = false;
+  let lastKey = 0, fast = false, moved = false;
   function go(el) {
     if (!el) return false;
     el.focus({ preventScroll: true });
@@ -72,10 +75,11 @@ if (IS_TV) {
       if (Math.abs(left - row.scrollLeft) > 2) row.scrollTo({ left, behavior });
     }
     const sc = !document.getElementById('sheet')?.hidden ? document.querySelector('#sheet .sh') : null;
+    if (!sc && el.classList.contains('tvhero')) { if (scrollY > 2) window.scrollTo({ top: 0, behavior }); return true }
     const sec = !sc && el.closest('.tvrow');
     if (sec) {
       // Al cambiar de fila, la fila elegida se coloca siempre a la misma altura
-      const first = sec === document.querySelector('.tvrow');
+      const hero = document.getElementById('tvhero'), first = sec === document.querySelector('.tvrow') && (!hero || hero.hidden);
       const top = first ? 0 : Math.max(0, scrollY + sec.getBoundingClientRect().top - 70);
       if (Math.abs(top - scrollY) > 2) window.scrollTo({ top, behavior });
       return true;
@@ -88,7 +92,7 @@ if (IS_TV) {
 
   document.addEventListener('keydown', e => {
     if (!/^Arrow(Up|Down|Left|Right)$/.test(e.key)) return;
-    const now = performance.now(); fast = e.repeat || now - lastKey < 220; lastKey = now;
+    const now = performance.now(); fast = e.repeat || now - lastKey < 220; lastKey = now; moved = true;
     const t = e.target;
     // En los campos de texto, izquierda/derecha mueven el cursor
     if ((t.tagName === 'INPUT' && !/checkbox|radio|range|button|submit/.test(t.type)) || t.tagName === 'TEXTAREA') { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') return }
@@ -103,6 +107,7 @@ if (IS_TV) {
   // Recuerda el último título seleccionado de la lista para volver a él al cerrar su ficha (aunque la lista se redibuje)
   let mem = '';
   document.addEventListener('focusin', e => {
+    if (e.target.classList?.contains('tvhero')) { mem = 'HERO'; return }
     const c = e.target.closest?.('#view .card'); if (!c) return;
     const q = v => (window.CSS?.escape ? CSS.escape(v) : String(v).replace(/"/g, '\\"'));
     mem = c.dataset.id != null ? `.card[data-ctx="${q(c.dataset.ctx || '')}"][data-id="${q(c.dataset.id)}"]` : c.dataset.v != null ? `.card[data-v="${q(c.dataset.v)}"]` : '';
@@ -110,7 +115,7 @@ if (IS_TV) {
   window.addEventListener('hashchange', () => { mem = '' }); // otra pestaña: se empieza por el principio
   function restore() {
     if (!mem || scope() !== document.body) return false;
-    const c = document.querySelector('#view ' + mem); if (!c || !visible(c)) return false;
+    const c = mem === 'HERO' ? document.querySelector('#tvhero:not([hidden]) .tvhero') : document.querySelector('#view ' + mem); if (!c || !visible(c)) return false;
     const f = fast; fast = true; go(c); fast = f; // la fila y la altura quedan como estaban al navegar
     return true;
   }
@@ -120,7 +125,9 @@ if (IS_TV) {
   new MutationObserver(() => {
     const sc = scope(), id = sc.id || 'body';
     if (id !== last) { last = id; if (sc === document.body) setTimeout(() => { const ae = document.activeElement; if (!ae || ae === document.body || !ae.closest('#view')) restore() }, 60); if (sc !== document.body) setTimeout(() => { const ae = document.activeElement; if (!sc.contains(ae) || !ae.matches(SEL) || ae.tabIndex < 0) go(cands().find(el => !el.matches('.x, .zx')) || cands()[0]) }, 120) }
-    else if (document.activeElement === document.body) setTimeout(() => { if (document.activeElement === document.body && !restore()) go(cands().find(el => el.matches('#view .card')) || cands()[0]) }, 120);
+    // Al arrancar (antes de tocar el mando), el foco va al banner o al primer título en cuanto aparecen
+    else if (!moved && !document.activeElement?.closest?.('#tvhero, #view')) setTimeout(() => { const t = document.querySelector('#tvhero:not([hidden]) .tvhero') || document.querySelector('#view .card'); if (!moved && t && !document.activeElement?.closest?.('#tvhero, #view')) go(t) }, 150);
+    else if (document.activeElement === document.body) setTimeout(() => { if (document.activeElement === document.body && !restore()) go(cands().find(el => el.matches('.tvhero')) || cands().find(el => el.matches('#view .card')) || cands()[0]) }, 120);
   }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden'] });
 
   // Fondo de la pantalla: la portada del título seleccionado, muy oscurecida

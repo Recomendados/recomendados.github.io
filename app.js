@@ -1,7 +1,7 @@
 import { CONFIG } from './config.js';
 import { UNIVERSOS } from './sagas.js?v=20261221a';
-import { NOVEDADES } from './novedades.js?v=20261225d';
-import { IS_TV } from './tv.js?v=20261225d';
+import { NOVEDADES } from './novedades.js?v=20261225e';
+import { IS_TV } from './tv.js?v=20261225e';
 
 const FB = 'https://www.gstatic.com/firebasejs/13.4.0/';
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
@@ -803,6 +803,71 @@ function discoverView() {
   const sg = it => `<div class="sg">${card(it, 'sugg')}<div class="sga"><button class="sm ghost" data-act="sgno" data-id="${it.id}" aria-label="Descartar ${esc(it.title)}">✕ Descartar</button><button class="sm" data-act="sgseen" data-id="${it.id}">✓ ${it.kind === 'libro' ? 'Ya lo leí' : 'Ya la vi'}</button></div></div>`;
   return head + checking + [...secs.values()].map(x => `<section class="dsec"><h3>${esc(x.t)}</h3><div class="srow">${x.items.map(sg).join('')}</div></section>`).join('') + foot;
 }
+// --- Tele: banner destacado arriba de «Mi lista» (como Netflix/Prime): 4 títulos, imagen grande y tráiler sin sonido ---
+const HERO = { key: '', list: [], i: 0, auto: 0, vid: 0, tick: 0 };
+function heroPool() {
+  const mine = new Set((S.mine || []).map(fkey)), seen = new Set(), out = [];
+  const by = (a, b) => (b.created || 0) - (a.created || 0);
+  const fam = (S.fam || []).filter(x => x.addedBy && x.addedBy !== S.uid && x.kind !== 'libro' && tmdbRefOf(x) && !mine.has(fkey(x))).sort(by).map(it => ({ ctx: 'fam', it }));
+  const own = (S.mine || []).filter(x => x.status !== 'terminado' && x.kind !== 'libro' && tmdbRefOf(x)).sort(by).map(it => ({ ctx: 'mine', it }));
+  for (const e of [...fam.slice(0, 2), ...own, ...fam.slice(2)]) { const k = fkey(e.it); if (!seen.has(k)) { seen.add(k); out.push(e) } if (out.length === 4) break }
+  return out;
+}
+const heroInfo = r => vcache('hero:' + r.type + r.id, () => tmdb(`/${r.type}/${r.id}`, {}));
+function heroBox() {
+  let h = $('#tvhero');
+  if (!h) { h = document.createElement('section'); h.id = 'tvhero'; h.hidden = true; $('#view').before(h) }
+  return h;
+}
+function heroRender() {
+  if (!IS_TV) return;
+  const h = heroBox(), on = S.tab === 'mi-lista' && S.loaded && !$('#q')?.value;
+  const list = on ? heroPool() : [], key = list.map(e => e.ctx + e.it.id).join('|');
+  if (!list.length) { h.hidden = true; h.innerHTML = ''; HERO.key = ''; clearInterval(HERO.auto); clearTimeout(HERO.vid); return }
+  h.hidden = false;
+  if (key === HERO.key) return;
+  HERO.key = key; HERO.list = list; HERO.i = Math.min(HERO.i, list.length - 1);
+  heroShow(HERO.i, true);
+}
+function heroShow(i, keepFocus) {
+  const h = heroBox(), n = HERO.list.length; if (!n) return;
+  HERO.i = (i + n) % n;
+  const { ctx, it } = HERO.list[HERO.i], r = tmdbRefOf(it), f = fichaOf(it) || {};
+  const hadFocus = document.activeElement?.classList?.contains('tvhero');
+  const kick = ctx === 'fam' ? `Recomendado por ${esc(who(it.addedBy))} en ${esc(gName(S.g))}` : it.status === 'empezado' ? 'Sigue donde lo dejaste' : 'En tu lista';
+  const metaTxt = [f.year || it.year, it.kind === 'serie' ? 'Serie' : 'Película', f.tmdb ? '★ ' + f.tmdb : ''].filter(Boolean).join(' · ');
+  h.innerHTML = `<button class="tvhero" data-act="open" data-ctx="${ctx}" data-id="${esc(it.id)}" aria-label="${esc(it.title)}. ${kick}. OK para ver la ficha; izquierda y derecha para cambiar">
+    <div class="hbg"${f.poster ? ` style="background-image:url('${esc(f.poster)}')"` : ''}></div><div class="hvid"></div><div class="hshade"></div>
+    <div class="hinfo"><p class="hkick">${kick}</p><h2>${esc(it.title)}</h2><p class="hmeta">${esc(metaTxt)}</p><p class="hov">${esc((f.sinopsis || '').slice(0, 260))}</p>
+    <p class="hdots" aria-hidden="true">${HERO.list.map((_, j) => `<i class="${j === HERO.i ? 'on' : ''}"></i>`).join('')}<span>OK · ver ficha &nbsp; ◀ ▶ · cambiar</span></p></div></button>`;
+  if (hadFocus || (keepFocus && hadFocus)) h.querySelector('.tvhero').focus({ preventScroll: true });
+  const cur = HERO.i;
+  if (r) heroInfo(r).then(j => {
+    if (HERO.i !== cur || !h.querySelector('.tvhero')) return;
+    const bg = h.querySelector('.hbg'); if (j.backdrop_path) bg.style.backgroundImage = `url('${img(j.backdrop_path, 'w1280')}')`, bg.classList.add('wide');
+    if (!f.sinopsis && j.overview) h.querySelector('.hov').textContent = j.overview.slice(0, 260);
+    if (!f.tmdb && j.vote_average) h.querySelector('.hmeta').textContent = [f.year || it.year, it.kind === 'serie' ? 'Serie' : 'Película', '★ ' + j.vote_average.toFixed(1)].filter(Boolean).join(' · ');
+  }).catch(() => { });
+  // El tráiler empieza a los 3 s, sin sonido; pasa al siguiente a los 20 s (o 9 s si no hay tráiler)
+  clearTimeout(HERO.vid); clearInterval(HERO.auto);
+  HERO.vid = setTimeout(async () => {
+    const t = r && await loadTrailer(r).catch(() => null);
+    if (HERO.i !== cur || !t || !heroVisible()) { HERO.auto = setTimeout(() => heroShow(HERO.i + 1), 6000); return }
+    const q = new URLSearchParams({ autoplay: 1, mute: 1, controls: 0, loop: 1, playlist: t.key, rel: 0, playsinline: 1, iv_load_policy: 3, disablekb: 1, fs: 0, modestbranding: 1, start: 4, origin: location.origin });
+    const v = h.querySelector('.hvid'); if (!v) return;
+    v.innerHTML = `<iframe src="https://www.youtube-nocookie.com/embed/${t.key}?${q}" title="Tráiler" tabindex="-1" allow="autoplay; encrypted-media" referrerpolicy="strict-origin-when-cross-origin"></iframe>`;
+    setTimeout(() => v.classList.add('on'), 1800);
+    HERO.auto = setTimeout(() => heroShow(HERO.i + 1), 26000);
+  }, 3000);
+}
+const heroVisible = () => { const h = $('#tvhero'); return h && !h.hidden && $('#sheet').hidden && h.getBoundingClientRect().bottom > 60 && document.visibilityState === 'visible' };
+// Si se abre una ficha o el banner sale de la vista, el tráiler de fondo se para
+if (IS_TV) setInterval(() => { const v = $('#tvhero .hvid'); if (v?.firstChild && !heroVisible()) { v.innerHTML = ''; v.classList.remove('on'); clearTimeout(HERO.auto); HERO.auto = setTimeout(() => heroVisible() && heroShow(HERO.i), 1500) } }, 1000);
+// ◀ ▶ con el banner seleccionado cambian de título
+if (IS_TV) window.addEventListener('keydown', e => {
+  if (!document.activeElement?.classList?.contains('tvhero') || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return;
+  e.preventDefault(); e.stopImmediatePropagation(); heroShow(HERO.i + (e.key === 'ArrowRight' ? 1 : -1));
+}, true);
 // --- App de Android TV: canal del inicio, abrir una ficha desde fuera y búsqueda por voz ---
 let tvChTimer = 0, tvChLast = '';
 function tvChannel() {
@@ -827,7 +892,7 @@ window.tvSearch = text => {
 };
 function render() {
   if ($('#app').hidden) return;
-  tvChannel();
+  tvChannel(); heroRender();
   $$('.tabs a').forEach(a => a.setAttribute('aria-current', a.getAttribute('href').slice(1) === S.tab ? 'page' : 'false'));
   const n = S.inbox.filter(x => x.state === 'nueva').length; $('#badge').textContent = n || ''; $('#badge').hidden = !n;
   { const hg = $('#hg'), gn = S.g ? gName(S.g, '') : ''; hg.textContent = gn; hg.hidden = !gn; hg.title = gn ? 'Cambiar de grupo (ahora: ' + gn + ')' : ''; document.title = gn ? 'Recomendados · ' + gn : 'Recomendados' }
