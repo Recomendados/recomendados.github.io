@@ -16,9 +16,17 @@ if (IS_TV) {
     if (el.closest('[hidden], .hsa, .vui, .vctl')) return false;
     // Lo que está dentro de un desplegable cerrado no se puede elegir (solo su título, para abrirlo)
     const d = el.closest('details:not([open])'); if (d && !(el.matches('summary') && el.parentElement === d)) return false;
-    const r = el.getBoundingClientRect(); if (r.width < 2 || r.height < 2) return false;
-    const s = getComputedStyle(el); return s.visibility !== 'hidden' && s.display !== 'none' && +s.opacity > 0.05;
+    // Casillas dibujadas como botones (plataformas, personas, Película/Serie): la casilla es invisible y se ve su etiqueta
+    const box = el.matches('input[type=checkbox], input[type=radio]') && el.closest('label');
+    const t = box || el;
+    const r = t.getBoundingClientRect(); if (r.width < 2 || r.height < 2) return false;
+    const s = getComputedStyle(t); return s.visibility !== 'hidden' && s.display !== 'none' && +s.opacity > 0.05;
   };
+  // OK del mando sobre una casilla: la marca o desmarca (Intro no lo hace por sí solo)
+  document.addEventListener('keydown', e => {
+    if (e.key !== 'Enter' || !e.target.matches?.('input[type=checkbox], input[type=radio]')) return;
+    e.preventDefault(); e.target.click();
+  }, true);
   // Dónde buscar: el diálogo de confirmación, la portada ampliada, la ficha abierta o la página
   const scope = () => document.getElementById('ask') || (!document.getElementById('zoom')?.hidden && document.getElementById('zoom')) || (!document.getElementById('sheet')?.hidden && document.getElementById('sheet')) || document.body;
   const cands = () => [...scope().querySelectorAll(SEL)].filter(visible);

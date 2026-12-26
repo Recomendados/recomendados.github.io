@@ -25,6 +25,15 @@ import android.widget.FrameLayout;
 import android.widget.Toast;
 
 import java.util.Locale;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import android.os.Build;
+import android.provider.Settings;
+import androidx.core.content.FileProvider;
 
 /** Recomendados para Android TV: la web de la app en pantalla completa, manejada con el mando. */
 public class MainActivity extends Activity {
@@ -252,5 +261,59 @@ public class MainActivity extends Activity {
     @JavascriptInterface public String version() { return ours() ? "2" : ""; }
     @JavascriptInterface public void voice() { if (ours()) runOnUiThread(MainActivity.this::startVoice); }
     @JavascriptInterface public void setChannel(String json) { if (ours()) HomeChannel.publish(MainActivity.this, json); }
+    /** Versión instalada de la app (número de compilación), para saber si hay una más nueva en tv.json */
+    @JavascriptInterface public String appVersion() { return ours() ? String.valueOf(appCode()) : ""; }
+    /** Descarga la última versión de recomendados.github.io/tv.apk y abre el instalador de Android */
+    @JavascriptInterface public void update() { if (ours()) runOnUiThread(MainActivity.this::startUpdate); }
+  }
+
+  private int appCode() {
+    try { return getPackageManager().getPackageInfo(getPackageName(), 0).versionCode; } catch (Exception e) { return 0; }
+  }
+
+  private static final String APK = "https://recomendados.github.io/tv.apk";
+  private volatile boolean updating = false;
+
+  private void startUpdate() {
+    // Android 8+: hace falta permitir que esta app instale actualizaciones (una sola vez)
+    if (Build.VERSION.SDK_INT >= 26 && !getPackageManager().canRequestPackageInstalls()) {
+      toast("Permite «Instalar apps desconocidas» para Recomendados y vuelve a pulsar Actualizar");
+      try { startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName()))); }
+      catch (Exception e) { try { startActivity(new Intent(Settings.ACTION_SECURITY_SETTINGS)); } catch (Exception e2) { } }
+      return;
+    }
+    if (updating) return;
+    updating = true;
+    updState("descargando");
+    new Thread(() -> {
+      File f = null;
+      try {
+        File dir = new File(getCacheDir(), "upd"); dir.mkdirs();
+        f = new File(dir, "tv.apk");
+        HttpURLConnection c = (HttpURLConnection) new URL(APK).openConnection();
+        c.setConnectTimeout(15000); c.setReadTimeout(30000); c.setUseCaches(false);
+        if (c.getResponseCode() != 200) throw new Exception("HTTP " + c.getResponseCode());
+        try (InputStream in = c.getInputStream(); OutputStream out = new FileOutputStream(f)) {
+          byte[] b = new byte[16384]; int n; while ((n = in.read(b)) > 0) out.write(b, 0, n);
+        }
+        final File apk = f;
+        runOnUiThread(() -> { updating = false; updState("instalando"); installApk(apk); });
+      } catch (Exception e) {
+        runOnUiThread(() -> { updating = false; updState("error"); toast("No se pudo descargar la actualización"); });
+      }
+    }).start();
+  }
+
+  private void installApk(File f) {
+    try {
+      Uri u = FileProvider.getUriForFile(this, getPackageName() + ".files", f);
+      Intent i = new Intent(Intent.ACTION_VIEW).setDataAndType(u, "application/vnd.android.package-archive")
+          .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+      startActivity(i);
+    } catch (Exception e) { updState("error"); toast("No se pudo abrir el instalador"); }
+  }
+
+  private void updState(String st) {
+    web.evaluateJavascript("window.tvUpdState&&window.tvUpdState(" + JSONObject.quote(st) + ")", null);
   }
 }

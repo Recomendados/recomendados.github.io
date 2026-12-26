@@ -37,7 +37,8 @@ jobs:
           ls -la tv.apk
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add tv.apk
+          printf '{"code":%s,"name":"1.%s"}\n' "${{ github.run_number }}" "${{ github.run_number }}" > tv.json
+          git add tv.apk tv.json
           if [ "$NEWKEY" = 1 ]; then git add android/app/release.keystore; fi
           git commit -m "App de Android TV v1.${{ github.run_number }}" || exit 0
           git pull --rebase -q origin main

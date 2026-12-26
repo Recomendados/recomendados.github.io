@@ -649,3 +649,6 @@ html.tv .slist .sgo .go{font-size:26px;color:var(--mut);padding-right:4px}
 html.tv .slist .sgo:focus{outline:4px solid var(--acc);outline-offset:-2px;background:rgba(255,255,255,.06)}
 html.tv .slist .sgo:focus .go{color:var(--acc)}
 html.tv .slist li.off{grid-template-columns:46px 1fr auto;padding:8px 12px}
+/* Tele: casillas dibujadas como botones (plataformas, personas, Película/Serie) — el marco va en la etiqueta */
+html.tv .pp input:focus+span,html.tv .seg input:focus+span{outline:4px solid var(--acc);outline-offset:3px}
+html.tv .toggle input:focus{outline:4px solid var(--acc);outline-offset:3px}

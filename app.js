@@ -1,7 +1,7 @@
 import { CONFIG } from './config.js';
 import { UNIVERSOS } from './sagas.js?v=20261221a';
-import { NOVEDADES } from './novedades.js?v=20261226c';
-import { IS_TV } from './tv.js?v=20261226c';
+import { NOVEDADES } from './novedades.js?v=20261226d';
+import { IS_TV } from './tv.js?v=20261226d';
 
 const FB = 'https://www.gstatic.com/firebasejs/13.4.0/';
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
@@ -900,6 +900,19 @@ function tvChannel() {
     try { window.RecTV.setChannel(j) } catch (e) { }
   }, 2500);
 }
+// --- App de Android TV: actualizarse desde dentro (compara la versión instalada con tv.json, que publica la compilación) ---
+let tvUpdChecked = false;
+async function tvCheckUpdate(manual) {
+  if (!window.RecTV) return;
+  if (!window.RecTV.update || !window.RecTV.appVersion) { if (manual) toast('Esta versión de la app no sabe actualizarse sola: instala la nueva desde Downloader (recomendados.github.io/tv.apk)'); return }
+  const cur = +window.RecTV.appVersion() || 0;
+  let j; try { j = await (await fetch('tv.json?t=' + Date.now(), { cache: 'no-store' })).json() } catch (e) { if (manual) toast('No se pudo comprobar si hay versión nueva'); return }
+  const nw = +j?.code || 0, name = String(j?.name || '1.' + nw);
+  if (nw <= cur) { if (manual) toast('Ya tienes la última versión de la app (1.' + cur + ')'); return }
+  if (!manual) { const k = 'rec.tvupd.' + nw; try { if (localStorage.getItem(k)) return; localStorage.setItem(k, '1') } catch (e) { } }
+  if (await ask(`Hay una versión nueva de la app de la tele (${name}). Se descarga y Android te pedirá confirmar la instalación. No pierdes nada.`, 'Actualizar')) window.RecTV.update();
+}
+window.tvUpdState = st => { const m = { descargando: 'Descargando la actualización…', instalando: 'Pulsa «Instalar» para terminar' }[st]; if (m) toast(m) };
 window.tvOpenItem = (id, n = 0) => {
   if (!S.mine?.some(x => x.id === id)) { if (n < 40) setTimeout(() => window.tvOpenItem(id, n + 1), 250); return }
   if (location.hash !== '#mi-lista') location.hash = '#mi-lista';
@@ -912,6 +925,7 @@ window.tvSearch = text => {
 };
 function render() {
   if ($('#app').hidden) return;
+  if (window.RecTV && S.loaded && !tvUpdChecked) { tvUpdChecked = true; setTimeout(() => tvCheckUpdate(false), 5000) }
   tvChannel(); heroRender();
   $$('.tabs a').forEach(a => a.setAttribute('aria-current', a.getAttribute('href').slice(1) === S.tab ? 'page' : 'false'));
   const n = S.inbox.filter(x => x.state === 'nueva').length; $('#badge').textContent = n || ''; $('#badge').hidden = !n;
@@ -2195,7 +2209,7 @@ function openMe() {
   openSheet(`<h2 style="padding-right:40px">Tu perfil</h2>
   <form data-form="name"><label>Tu nombre (lo ven tus grupos)<input name="alias" maxlength="40" required value="${esc(S.perfil?.alias || '')}"></label><button class="pri" type="submit">Guardar nombre</button></form>
   <label class="toggle sml"><input type="checkbox" data-act="buscable" ${S.perfil?.buscable === false ? '' : 'checked'}> Que otras personas de la app puedan encontrarme por mi correo para enviarme recomendaciones</label>
-  <div class="acts"><button data-act="groups">Tus grupos</button><button data-act="plats">▶ Mis plataformas</button><button data-act="newsopen">🎞️ Novedades</button><button data-act="sagalist">📚 Tus sagas</button><button data-act="stats">Estadísticas de «${esc(gName(S.g))}»</button>${isOwner() ? '<button data-act="usage">📊 Uso de toda la app</button>' : ''}<a class="btnlink" href="${FEEDBACK}/" target="_blank" rel="noopener">💡 Pedir mejoras o avisar de fallos</a></div>
+  <div class="acts"><button data-act="groups">Tus grupos</button><button data-act="plats">▶ Mis plataformas</button><button data-act="newsopen">🎞️ Novedades</button><button data-act="sagalist">📚 Tus sagas</button>${window.RecTV ? '<button data-act="tvupd">📲 Actualizar la app de la tele</button>' : ''}<button data-act="stats">Estadísticas de «${esc(gName(S.g))}»</button>${isOwner() ? '<button data-act="usage">📊 Uso de toda la app</button>' : ''}<a class="btnlink" href="${FEEDBACK}/" target="_blank" rel="noopener">💡 Pedir mejoras o avisar de fallos</a></div>
   <p class="mut small">Has entrado como ${esc(auth.currentUser?.email || '')}</p><button class="ghost sm" data-act="onbopen">Ver la bienvenida de los nuevos usuarios</button><button class="ghost sm" data-act="logout">Cerrar sesión</button>`, 'me');
 }
 async function saveName(f) {
@@ -2414,6 +2428,7 @@ const A = {
   sagactx: b => { S.saga.ctx = b.dataset.v; renderSaga() },
   together: () => openTogether(),
   plats: () => openPlats(),
+  tvupd: () => tvCheckUpdate(true),
   solomias: b => { S.soloMias = b.checked; savePrefs(); render(); if (S.soloMias) markAvail(S.sugg) },
   sgshare: b => shareSaga(b.dataset.v === 'on'),
   keepsaga: b => keepSaga(b.dataset.id),
