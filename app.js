@@ -1,7 +1,7 @@
 import { CONFIG } from './config.js';
 import { UNIVERSOS } from './sagas.js?v=20261221a';
-import { NOVEDADES } from './novedades.js?v=20261226h';
-import { IS_TV } from './tv.js?v=20261226h';
+import { NOVEDADES } from './novedades.js?v=20261226i';
+import { IS_TV } from './tv.js?v=20261226i';
 
 const FB = 'https://www.gstatic.com/firebasejs/13.4.0/';
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
@@ -750,7 +750,7 @@ function grid(arr, ctx) {
   const f = filt(arr, ctx).filter(it => (!soloSagas || esSaga(sagaKeyOf(it))) && tvOk(it));
   // En la lista del grupo, las sagas compartidas salen en «Todo» y «Sagas» aunque no se agrupe o falten títulos; en Libros, Series y Pelis, solo al agrupar
   const shared = (grp || S.kind === 'todo') && ctx === 'fam' && S.status === 'todos' ? sharedSagaKeys().filter(k => { const inf = sagaInfo(k); return (S.kind === 'todo' || soloSagas || (inf.entries || []).some(e => (e.kind || 'peli') === S.kind)) && (!S.q || norm(inf.name).includes(norm(S.q)) || f.some(it => sagaKeyOf(it) === k)) }) : [];
-  if (!f.length && !shared.length && web) return `<p class="mut tvnone">En tu lista no hay nada con «${esc(S.q.trim())}».</p>` + web;
+  if (!f.length && !shared.length && web) return web + `<p class="mut tvnone">En tu lista no hay nada con «${esc(S.q.trim())}».</p>`;
   if (!f.length && !shared.length) return soloSagas && arr.length && !S.q && S.status === 'todos' ? '<div class="empty"><h3>Aún no hay sagas</h3><p>Aquí salen las sagas con dos títulos o más en la lista, y las que crees tú desde la ficha de un título con «Añadir a saga».</p></div>' : empty(ctx, arr.length);
   const by = new Map(); for (const it of f) { const k = sagaKeyOf(it); if (k) { if (!by.has(k)) by.set(k, []); by.get(k).push(it) } }
   const done = new Set(), out = [], kinds = [];
@@ -763,7 +763,7 @@ function grid(arr, ctx) {
   // En la tele, «Todo» se ve en filas horizontales por tipo, como en las apps de streaming
   if (IS_TV && S.kind === 'todo') {
     const T = [['peli', 'Películas'], ['serie', 'Series'], ['libro', 'Libros'], ['saga', 'Sagas']];
-    return T.map(([k, t]) => { const h = out.filter((_, i) => kinds[i] === k); return h.length ? `<section class="dsec tvrow"><h3>${t} <span class="mut">${h.length}</span></h3><div class="srow">${h.join('')}</div></section>` : '' }).join('') + web;
+    return web + T.map(([k, t]) => { const h = out.filter((_, i) => kinds[i] === k); return h.length ? `<section class="dsec tvrow"><h3>${t} <span class="mut">${h.length}</span></h3><div class="srow">${h.join('')}</div></section>` : '' }).join('');
   }
   return `<div class="grid">${out.join('')}</div>`;
 }

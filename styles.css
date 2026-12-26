@@ -656,3 +656,5 @@ html.tv .toggle input:focus{outline:4px solid var(--acc);outline-offset:3px}
 .acts.qa{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:0}
 .acts.qa>button{width:100%;min-width:0;min-height:44px;margin:0;padding:0 10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .acts.qa>:last-child:nth-child(odd){grid-column:1/-1}
+/* Tele: panel de búsqueda con «Hablar» primero */
+html.tv #tvq [data-tvmic]{flex:none;font-size:18px;min-height:52px;padding:0 20px}

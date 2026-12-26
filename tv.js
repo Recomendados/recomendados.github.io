@@ -126,6 +126,12 @@ if (IS_TV) {
     // En los campos de texto, izquierda/derecha mueven el cursor
     if ((t.tagName === 'INPUT' && !/checkbox|radio|range|button|submit/.test(t.type)) || t.tagName === 'TEXTAREA') { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') return }
     e.preventDefault(); // también evita que un desplegable cambie de valor con las flechas
+    // Con la búsqueda abierta, subir desde la primera fila de resultados vuelve al panel de búsqueda (no a las pestañas)
+    const qp = document.getElementById('tvq');
+    if (e.key === 'ArrowUp' && qp && !qp.hidden && t.closest?.('#view')) {
+      const nx = pick(e.key);
+      if (!nx || !nx.closest('#view')) { go(qp.querySelector('[data-tvmic]') || qp.querySelector('input')); return }
+    }
     if (!go(pick(e.key)) && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
       // Nada más hacia ahí: se desplaza la página (o la ficha) para ver el resto
       const sh = !document.getElementById('sheet')?.hidden && document.querySelector('#sheet .sh');
@@ -173,22 +179,30 @@ if (IS_TV) {
 
   // Búsqueda: una lupa pequeña a la derecha de las pestañas; abre un panel con el campo (y el micrófono en la app de tele)
   const setQ = v => { const q = document.getElementById('q'); if (!q) return; q.value = v; q.dispatchEvent(new Event('input', { bubbles: true })) };
+  // Al abrir la búsqueda, el foco va a «Hablar» (si la app de tele tiene voz): así no salta el teclado de pantalla.
+  // Con el texto ya puesto (por voz o al pulsar Buscar en el teclado), el foco baja solo al primer resultado.
+  function firstResult(n = 0) {
+    const w = document.querySelector('#view .tvweb'), busy = w && !w.querySelector('.card') && /Buscando/.test(w.textContent);
+    const c = document.querySelector('#view .tvweb .card') || (!busy && document.querySelector('#view .card'));
+    if (c) { go(c); return }
+    if (n < 30) setTimeout(() => firstResult(n + 1), 150);
+  }
   function openSearch(text) {
     let p = document.getElementById('tvq');
     if (!p) {
       p = document.createElement('div'); p.id = 'tvq'; p.setAttribute('role', 'search');
-      p.innerHTML = `<span aria-hidden="true">🔍</span><input type="search" placeholder="Buscar cualquier película o serie" aria-label="Buscar cualquier película o serie">${window.RecTV?.voice ? '<button type="button" class="sm" data-tvmic>🎤 Voz</button>' : ''}<button type="button" class="sm ghost" data-tvqx aria-label="Cerrar la búsqueda">✕</button>`;
+      p.innerHTML = `${window.RecTV?.voice ? '<button type="button" class="pri" data-tvmic>🎤 Hablar</button>' : '<span aria-hidden="true">🔍</span>'}<input type="search" placeholder="O escribe aquí el título" aria-label="Buscar cualquier película o serie"><button type="button" class="sm ghost" data-tvqx aria-label="Cerrar la búsqueda">✕</button>`;
       document.body.appendChild(p);
       const inp = p.querySelector('input');
       inp.addEventListener('input', () => setQ(inp.value));
-      inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); const c = document.querySelector('#view .card'); if (c) go(c) } });
+      inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); inp.blur(); firstResult() } });
       p.querySelector('[data-tvmic]')?.addEventListener('click', () => window.RecTV.voice());
       p.querySelector('[data-tvqx]').addEventListener('click', () => closeSearch());
     }
     p.hidden = false; document.documentElement.classList.add('tvq-open');
-    const inp = p.querySelector('input');
-    if (text != null) { inp.value = text; setQ(text) }
-    setTimeout(() => inp.focus(), 30);
+    const inp = p.querySelector('input'), mic = p.querySelector('[data-tvmic]');
+    if (text != null) { inp.value = text; setQ(text); setTimeout(() => firstResult(), 60); return }
+    setTimeout(() => (mic || inp).focus(), 30);
   }
   function closeSearch() {
     const p = document.getElementById('tvq'); if (!p || p.hidden) return false;

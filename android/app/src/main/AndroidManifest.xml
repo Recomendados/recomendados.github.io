@@ -34,6 +34,13 @@
     <intent>
       <action android:name="android.speech.action.RECOGNIZE_SPEECH" />
     </intent>
+    <!-- Para abrir el buscador de cada app con el título -->
+    <intent>
+      <action android:name="android.intent.action.SEARCH" />
+    </intent>
+    <intent>
+      <action android:name="com.google.android.gms.actions.SEARCH_ACTION" />
+    </intent>
     <!-- Para encontrar las apps de streaming por su nombre, sea cual sea su paquete en cada tele -->
     <intent>
       <action android:name="android.intent.action.MAIN" />

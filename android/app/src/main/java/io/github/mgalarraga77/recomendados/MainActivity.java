@@ -244,6 +244,18 @@ public class MainActivity extends Activity {
     try { startActivity(i); return true; } catch (ActivityNotFoundException | SecurityException e) { return false; }
   }
 
+  /** Abre el buscador de la propia app (Movistar Plus+, Netflix, YouTube…) con el título ya escrito, si lo admite */
+  private boolean searchIn(String pkg, String title) {
+    PackageManager pm = getPackageManager();
+    for (String act : new String[]{Intent.ACTION_SEARCH, "com.google.android.gms.actions.SEARCH_ACTION"}) {
+      Intent i = new Intent(act).setPackage(pkg).putExtra(android.app.SearchManager.QUERY, title).putExtra("query", title).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+      try {
+        if (pm.queryIntentActivities(i, 0).isEmpty()) continue;
+        startActivity(i); return true;
+      } catch (Exception e) { }
+    }
+    return false;
+  }
   private boolean launch(String pkg) {
     PackageManager pm = getPackageManager();
     Intent i = pm.getLeanbackLaunchIntentForPackage(pkg);
@@ -260,6 +272,7 @@ public class MainActivity extends Activity {
     Uri u = url == null || url.isEmpty() ? null : Uri.parse(url);
     if (u != null && pkg != null && tryView(u, pkg)) return;
     if (u != null && pkg == null && tryView(u, null)) return;
+    if (pkg != null && title != null && !title.isEmpty() && searchIn(pkg, title)) return;
     if (pkg != null && launch(pkg)) { if (title != null && !title.isEmpty()) toast("Busca «" + title + "» en " + name); return; }
     toast("No encuentro la app de " + name + " en esta tele");
   }
