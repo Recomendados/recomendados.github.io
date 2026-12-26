@@ -318,9 +318,15 @@ service cloud.firestore {
           || (!('g' in d()) && d().get('via', '') == 'directo' && registered()
             && exists(/databases/$(database)/documents/perfiles/$(d().to)))
         );
+      // Quien la recibe la guarda, la descarta o la quita de su lista (hidTo);
+      // quien la envía solo puede quitarla de sus enviadas (hidFrom). A la otra persona no le cambia nada.
       allow update: if signedIn() && resource.data.to == me()
-        && d().diff(resource.data).affectedKeys().hasOnly(['state'])
-        && d().state in ['guardada', 'descartada'];
+        && d().diff(resource.data).affectedKeys().hasOnly(['state', 'hidTo'])
+        && (d().state == resource.data.state || d().state in ['guardada', 'descartada'])
+        && d().get('hidTo', true) == true;
+      allow update: if signedIn() && resource.data.from == me()
+        && d().diff(resource.data).affectedKeys().hasOnly(['hidFrom'])
+        && d().hidFrom == true;
       allow delete: if signedIn() && resource.data.from == me();
     }
   }

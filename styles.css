@@ -86,6 +86,9 @@ main{max-width:1240px;margin:0 auto;padding:14px 16px 110px}
 .seg input:checked+span{background:var(--bg);box-shadow:0 1px 4px rgba(0,0,0,.18)}
 .rows{display:grid}
 .row{display:grid;grid-template-columns:78px minmax(0,1fr);gap:14px;padding:16px 0;border-bottom:1px solid var(--line)}
+.row .rb{position:relative;padding-right:34px}
+.row .rx{position:absolute;top:-4px;right:0;width:32px;height:32px;padding:0;border-radius:50%;border:0;background:transparent;color:var(--mut);font-size:15px;line-height:1}
+.sctx{display:grid;gap:4px;margin-bottom:10px}
 .rc{all:unset;cursor:pointer}
 .rb{display:grid;gap:4px;align-content:start;position:relative}
 .rb h3{font-size:17px;line-height:1.2}
@@ -484,6 +487,9 @@ button:disabled{opacity:.5;cursor:not-allowed}
   /* Las tarjetas se levantan un poco al pasar por encima */
   .card .cv{transition:transform .18s,box-shadow .18s}
   .card:hover .cv{transform:translateY(-4px);box-shadow:0 14px 26px -14px rgba(0,0,0,.6)}
+  /* El fondo gris del hover no queda pegado a las letras */
+  html:not(.tv) .card{padding:6px 8px 8px;margin:-6px -8px -8px}
+  html:not(.tv) .srow{padding:8px 10px 14px;margin:0 -8px}
 }
 button:not(:disabled):active,.btnlink:active,.dlink:active{transform:scale(.98)}
 /* Cabecera roja: sus botones mantienen su propio estilo */
