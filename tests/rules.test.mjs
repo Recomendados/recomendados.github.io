@@ -126,13 +126,13 @@ await yes('koldo envía con la app vieja (sin grupo)', setDoc(doc(db('koldo'), '
 await yes('miguel lee lo que le envían', getDocs(query(collection(db('miguel'), 'envios'), where('to', '==', 'miguel'))));
 await no('ana no lee lo enviado a miguel', getDocs(query(collection(db('ana'), 'envios'), where('to', '==', 'miguel'))));
 await yes('miguel guarda la recomendación', updateDoc(doc(db('miguel'), 'envios', 'e1'), { state: 'guardada' }));
+await no('ana no lo quita de las recibidas de miguel', updateDoc(doc(db('ana'), 'envios', 'e1'), { hidTo: true }));
 await yes('miguel quita de Recibidas una recomendación sin abrir', updateDoc(doc(db('miguel'), 'envios', 'e4'), { hidTo: true }));
 await yes('miguel quita de Recibidas una ya guardada', updateDoc(doc(db('miguel'), 'envios', 'e1'), { hidTo: true }));
 await no('miguel no puede volver a «nueva» al quitarla', updateDoc(doc(db('miguel'), 'envios', 'e1'), { state: 'nueva' }));
 await no('miguel no marca como quitada en las enviadas de ana', updateDoc(doc(db('miguel'), 'envios', 'e1'), { hidFrom: true }));
 await yes('ana quita de Enviadas lo que mandó a miguel', updateDoc(doc(db('ana'), 'envios', 'e1'), { hidFrom: true }));
 await no('ana no toca el estado de lo que envió', updateDoc(doc(db('ana'), 'envios', 'e1'), { state: 'descartada' }));
-await no('ana no lo quita de las recibidas de miguel', updateDoc(doc(db('ana'), 'envios', 'e1'), { hidTo: true }));
 await no('pepe no lo quita de nada (no es suyo)', updateDoc(doc(db('pepe'), 'envios', 'e1'), { hidFrom: true }));
 
 console.log('Expulsar de «Familia»');
