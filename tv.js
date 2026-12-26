@@ -33,14 +33,16 @@ if (IS_TV) {
     // lo que está en la misma fila o línea se salta, y al entrar en una fila se va a su primer elemento visible
     if (!horiz && scope() !== document.body) {
       const ROWS = '.srow, .cast, .clrow, .acts, .plat, .seg, .st, .dlinks, .pbtns, .hsw';
-      const a = cur.getBoundingClientRect(), grp = el => el.closest(ROWS);
-      const sameLine = el => { const g = grp(el); if (g && g === grp(cur)) return true; const b = el.getBoundingClientRect(); return Math.abs(b.top - a.top) < 8 && Math.abs(b.bottom - a.bottom) < 8 };
+      const a = cur.getBoundingClientRect(), grp = el => el.closest(ROWS), scr = el => el.closest('.srow, .cast, .clrow');
+      // «Misma línea» = la que se ve en pantalla (si un grupo de botones baja a otra línea, esa línea ya no se salta)
+      const vov = (x, y) => Math.min(x.bottom, y.bottom) - Math.max(x.top, y.top);
+      const sameLine = el => { const s = scr(el); if (s && s === scr(cur)) return true; const b = el.getBoundingClientRect(); return vov(a, b) > Math.min(a.height, b.height) * 0.5 };
       const i = list.indexOf(cur), step = dir === 'ArrowDown' ? 1 : -1;
       for (let j = i + step; j >= 0 && j < list.length; j += step) {
         const el = list[j]; if (sameLine(el)) continue;
         const g = el.closest('.srow, .cast, .clrow');
         if (g) { const rl = g.getBoundingClientRect().left; return [...g.querySelectorAll(SEL)].filter(visible).find(c => c.getBoundingClientRect().left >= rl - 2) || el }
-        if (step < 0) { const g2 = grp(el); if (g2) { const f = [...g2.querySelectorAll(SEL)].filter(visible)[0]; if (f) return f } }
+        if (step < 0) { const g2 = grp(el); if (g2) { const b = el.getBoundingClientRect(); const f = [...g2.querySelectorAll(SEL)].filter(visible).find(c => { const r = c.getBoundingClientRect(); return vov(r, b) > Math.min(r.height, b.height) * 0.5 }); if (f) return f } }
         return el;
       }
       return null;

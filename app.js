@@ -1,7 +1,7 @@
 import { CONFIG } from './config.js';
 import { UNIVERSOS } from './sagas.js?v=20261221a';
-import { NOVEDADES } from './novedades.js?v=20261226b';
-import { IS_TV } from './tv.js?v=20261226b';
+import { NOVEDADES } from './novedades.js?v=20261226c';
+import { IS_TV } from './tv.js?v=20261226c';
 
 const FB = 'https://www.gstatic.com/firebasejs/13.4.0/';
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
@@ -821,6 +821,7 @@ function discoverView() {
 }
 // --- Tele: banner destacado arriba de «Mi lista» (como Netflix/Prime): 4 títulos, imagen grande y tráiler sin sonido ---
 const HERO = { key: '', list: [], i: 0, auto: 0, vid: 0, tick: 0 };
+const FIRETV = /\bAFT[A-Z0-9]/.test(navigator.userAgent); // los Fire TV de Amazon se identifican como «AFTxx»
 function heroPool() {
   const mine = new Set((S.mine || []).map(fkey)), seen = new Set(), out = [];
   const by = (a, b) => (b.created || 0) - (a.created || 0);
@@ -866,6 +867,8 @@ function heroShow(i, keepFocus) {
   }).catch(() => { });
   // El tráiler empieza a los 3 s; pasa al siguiente a los 40 s (o 9 s si no hay tráiler)
   clearTimeout(HERO.vid); clearInterval(HERO.auto);
+  // En Fire TV (poca potencia) el tráiler de fondo va a tirones: solo imágenes, que cambian cada 9 s
+  if (FIRETV) { HERO.auto = setTimeout(() => heroShow(HERO.i + 1), 9000); return }
   HERO.vid = setTimeout(async () => {
     const t = r && await loadTrailer(r).catch(() => null);
     if (HERO.i !== cur || !t || !heroVisible()) { HERO.auto = setTimeout(() => heroShow(HERO.i + 1), 6000); return }

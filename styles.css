@@ -1,6 +1,17 @@
 
 :root{color-scheme:light dark;--bg:light-dark(#ffffff,#15131f);--ink:light-dark(#1b1a2e,#f2eff8);--mut:light-dark(#5d5a72,#a9a5bd);--card:light-dark(#f3f1f7,#211f30);--line:light-dark(#dcd8e6,#35324a);--red:light-dark(#d7263d,#c42035);--acc:#ffc145;--ok:light-dark(#1f7a4d,#5fd39a);--r:12px}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+/* Navegadores antiguos (p. ej. el de Fire TV) que no entienden light-dark() ni color-mix(): colores fijos */
+@supports not (color: light-dark(#000, #fff)) {
+  html:root{--bg:#ffffff;--ink:#1b1a2e;--mut:#5d5a72;--card:#f3f1f7;--line:#dcd8e6;--red:#d7263d;--ok:#1f7a4d}
+  html:root[data-theme=dark]{--bg:#15131f;--ink:#f2eff8;--mut:#a9a5bd;--card:#211f30;--line:#35324a;--red:#c42035;--ok:#5fd39a}
+  @media (prefers-color-scheme: dark) { html:root:not([data-theme=light]){--bg:#15131f;--ink:#f2eff8;--mut:#a9a5bd;--card:#211f30;--line:#35324a;--red:#c42035;--ok:#5fd39a} }
+}
+@supports not (color: color-mix(in srgb, red, blue)) {
+  html:root{--hov:#d9d7df;--line2:#8f8c9c}
+  html:root[data-theme=dark]{--hov:#3a3848;--line2:#817e90}
+  @media (prefers-color-scheme: dark) { html:root:not([data-theme=light]){--hov:#3a3848;--line2:#817e90} }
+}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "DM Sans",system-ui,sans-serif;overflow-x:clip}
 body.lock{overflow:hidden}
@@ -55,7 +66,7 @@ main{max-width:1240px;margin:0 auto;padding:14px 16px 110px}
 .tag.ok{background:var(--ok);color:#fff}
 .cv{display:grid;aspect-ratio:2/3;border-radius:10px;overflow:hidden;background:var(--card);box-shadow:0 6px 16px -10px rgba(0,0,0,.55)}
 .cv img{width:100%;height:100%;object-fit:cover;display:block}
-.gen{background:linear-gradient(165deg,var(--b),color-mix(in srgb,var(--b) 62%,#000));color:var(--f);padding:12px;align-content:space-between}
+.gen{background:var(--b);background:linear-gradient(165deg,var(--b),color-mix(in srgb,var(--b) 62%,#000));color:var(--f);padding:12px;align-content:space-between}
 .gen svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .gen b{font:400 clamp(20px,6vw,30px)/.95 "Bebas Neue",Impact,sans-serif;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:5;-webkit-box-orient:vertical;overflow:hidden}
 .gen i{font-style:normal;font-size:12px;opacity:.85;overflow-wrap:anywhere}
@@ -370,7 +381,7 @@ button:disabled{opacity:.55;cursor:default}
 /* Comentarios del grupo */
 .coms{margin:16px 0}.coms h4{margin:0 0 8px}
 .com{background:var(--card);border-radius:var(--r);padding:10px 12px;margin:0 0 8px}
-.com.mio{background:color-mix(in srgb,var(--card) 80%,var(--acc))}
+.com.mio{background:var(--card);background:color-mix(in srgb,var(--card) 80%,var(--acc))}
 .com .ch{display:flex;align-items:baseline;gap:8px}.com .ch em{font-style:normal;font-size:12px;color:var(--mut)}
 .com p{margin:4px 0 0;white-space:pre-wrap;overflow-wrap:anywhere}
 .cdel{all:unset;margin-left:auto;font-size:12px;color:var(--mut);cursor:pointer;padding:6px 4px;min-height:24px}
