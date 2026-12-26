@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Recomendados</title>
+<script>
+  // Direcciones mal escritas: la app de la tele en mayúsculas (TV.apk, Tv.Apk…) descarga la buena; lo demás va al inicio
+  (function () {
+    var p = location.pathname.toLowerCase().replace(/\/+$/, '');
+    location.replace(p === '/tv.apk' || p === '/tv' ? '/tv.apk' : '/');
+  })();
+</script>
+<style>body{font-family:system-ui,sans-serif;background:#15131f;color:#f2eff8;display:grid;place-items:center;min-height:100vh;margin:0;text-align:center}a{color:#ffc145}</style>
+</head>
+<body>
+  <p>Esta dirección no existe.<br><a href="/">Ir a Recomendados</a> · <a href="/tv.apk">App de la tele</a></p>
+</body>
+</html>
