@@ -1,7 +1,7 @@
 import { CONFIG } from './config.js';
 import { UNIVERSOS } from './sagas.js?v=20261221a';
-import { NOVEDADES } from './novedades.js?v=20261226g';
-import { IS_TV } from './tv.js?v=20261226g';
+import { NOVEDADES } from './novedades.js?v=20261226h';
+import { IS_TV } from './tv.js?v=20261226h';
 
 const FB = 'https://www.gstatic.com/firebasejs/13.4.0/';
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
@@ -2872,3 +2872,22 @@ async function init() {
   });
 }
 init();
+
+// Versión nueva publicada: la web puede quedarse guardada hasta 10 minutos en el dispositivo, y la app de la tele
+// sigue abierta en segundo plano durante días. Al arrancar y al volver a la app se mira si hay otra versión y, si la hay, se recarga.
+const APP_V = new URL(import.meta.url).searchParams.get('v') || '';
+let verChecked = 0;
+async function checkNewVersion() {
+  if (!APP_V || Date.now() - verChecked < 60e3) return;
+  verChecked = Date.now();
+  try {
+    const h = await (await fetch(location.pathname + '?nv=' + Date.now(), { cache: 'no-store' })).text();
+    const v = (h.match(/app\.js\?v=([0-9a-z]+)/) || [])[1];
+    if (!v || v === APP_V) return;
+    if (!$('#sheet').hidden || document.activeElement?.matches?.('input, textarea')) { verChecked = 0; return } // no cortar a quien escribe o tiene una ficha abierta: se mira otra vez al volver
+    try { if (sessionStorage.getItem('rec.nv') === v) return; sessionStorage.setItem('rec.nv', v) } catch (e) { }
+    const u = new URL(location.href); u.searchParams.set('v', v); location.replace(u);
+  } catch (e) { }
+}
+setTimeout(checkNewVersion, 3000);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkNewVersion() });
