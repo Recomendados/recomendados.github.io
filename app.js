@@ -1,7 +1,7 @@
 import { CONFIG } from './config.js';
 import { UNIVERSOS } from './sagas.js?v=20261221a';
-import { NOVEDADES } from './novedades.js?v=20261226i';
-import { IS_TV } from './tv.js?v=20261226i';
+import { NOVEDADES } from './novedades.js?v=20261226j';
+import { IS_TV } from './tv.js?v=20261226j';
 
 const FB = 'https://www.gstatic.com/firebasejs/13.4.0/';
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
@@ -2143,9 +2143,15 @@ function liveSearch() {
   st = setTimeout(async () => {
     if (!S.form) return; const kind = S.form.kind, mine = ++S.form.seq || (S.form.seq = 1);
     try {
-      const res = await searchTitles(kind, q); if (!S.form || S.form.seq !== mine || S.form.kind !== kind) return;
+      let res = await searchTitles(kind, q); if (!S.form || S.form.seq !== mine || S.form.kind !== kind) return;
+      // Pocas coincidencias como película (o como serie): se mira también en el otro tipo («Es una serie»)
+      if ((kind === 'peli' || kind === 'serie') && res.length < 3) {
+        const other = kind === 'peli' ? 'serie' : 'peli';
+        const more = await searchTitles(other, q).catch(() => []); if (!S.form || S.form.seq !== mine || S.form.kind !== kind) return;
+        res = [...res, ...more.slice(0, 5 - Math.min(res.length, 2)).map(r => ({ ...r, otro: true }))];
+      }
       S.form.results = res;
-      box.innerHTML = res.length ? res.map((r, i) => `<button type="button" class="sug" data-act="pick" data-v="${i}">${coverHTML(r)}<span><b>${esc(r.title)}</b><span>${esc([r.year, r.creator, r.orig && norm(r.orig) !== norm(r.title) ? r.orig : ''].filter(Boolean).join(' · '))}</span></span></button>`).join('') : '<p class="mut small">Sin resultados. Puedes guardarlo igualmente a mano.</p>';
+      box.innerHTML = res.length ? res.map((r, i) => `<button type="button" class="sug" data-act="pick" data-v="${i}">${coverHTML(r)}<span><b>${esc(r.title)}</b><span>${esc([r.year, r.creator, r.orig && norm(r.orig) !== norm(r.title) ? r.orig : '', r.otro ? (r.kind === 'serie' ? 'Es una serie' : 'Es una película') : ''].filter(Boolean).join(' · '))}</span></span></button>`).join('') : '<p class="mut small">Sin resultados. Puedes guardarlo igualmente a mano.</p>';
     } catch (e) { box.innerHTML = `<p class="mut small">${esc(/clave/.test(e?.message) ? e.message : 'No se pudo buscar ahora.')} Puedes guardarlo a mano.</p>` }
   }, 350);
 }
@@ -2414,7 +2420,11 @@ const A = {
   impalt: b => { const r = S.imp.rows[+b.dataset.v], k = r.cands[r.pick]?.kind, idx = r.cands.map((c, j) => c.kind === k ? j : -1).filter(j => j >= 0); r.pick = idx[(idx.indexOf(r.pick) + 1) % idx.length]; renderImport() }, me: openMe, discover, lookup: () => { if (S.cur) enrich(S.cur.it, true) },
   pick: b => {
     const r = S.form?.results?.[+b.dataset.v], f = $('form[data-form=item]'); if (!r || !f) return;
-    f.elements.title.value = r.title; f.elements.year.value = r.year || ''; if (r.creator) f.elements.creator.value = r.creator;
+    // Si es del otro tipo (una serie buscada como película), se cambia el tipo del formulario antes de vincularla
+    if (r.kind !== S.form.kind) { const k = f.querySelector(`input[name=kind][value="${r.kind}"]`); if (k) { k.checked = true; S.form.kind = r.kind; S.form.seq = (S.form.seq || 0) + 1; $('#clab').textContent = K[r.kind].c; $('#clipsl').hidden = r.kind === 'libro' } }
+    // Si el título solo existe en otro alfabeto (cirílico, griego, japonés…) y tú lo escribiste en el nuestro, se queda el tuyo
+    const otroAlf = t => /[\u0370-\u1FFF\u3000-\uFFFF]/.test(t), typed = f.elements.title.value.trim();
+    f.elements.title.value = otroAlf(r.title) && typed && !otroAlf(typed) ? typed : r.title; f.elements.year.value = r.year || ''; if (r.creator) f.elements.creator.value = r.creator;
     S.form.ref = r.ref; S.form.poster = r.poster || ''; S.form.picked = r.title; $('#sugs').innerHTML = ''; $('#linked').textContent = '✓ Vinculado: carátula, notas y plataformas automáticas';
   },
   copy: async b => { try { await navigator.clipboard.writeText(b.dataset.v); toast('Enlace copiado') } catch (e) { toast('No se pudo copiar') } },
