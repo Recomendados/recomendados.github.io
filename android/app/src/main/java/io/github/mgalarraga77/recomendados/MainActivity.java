@@ -202,11 +202,38 @@ public class MainActivity extends Activity {
     try { pm.getPackageInfo(pkg, 0); return true; } catch (PackageManager.NameNotFoundException e) { return false; }
   }
 
+  // Si la app no está con ninguno de los nombres conocidos (cada tele y Fire TV usa el suyo), se busca entre las
+  // apps instaladas por el nombre que se ve en pantalla
+  private static final String[][] LABELS = {
+    {"netflix", "netflix"}, {"amazon|prime", "prime video"}, {"disney", "disney"}, {"hbo|max", "^(hbo )?max\\b|hbo max"},
+    {"movistar", "movistar"}, {"filmin", "filmin"}, {"skyshowtime", "skyshowtime"}, {"apple", "apple tv"},
+    {"youtube", "^youtube$"}, {"rakuten", "rakuten"}, {"atres", "atresplayer"}, {"pluto", "pluto"}, {"crunchyroll", "crunchyroll"},
+  };
+
   private String appFor(String name) {
     String n = name.toLowerCase(Locale.ROOT);
     for (String[] a : APPS) {
       if (!n.matches(".*(" + a[0] + ").*")) continue;
       for (int i = 1; i < a.length; i++) if (installed(a[i])) return a[i];
+    }
+    return appByLabel(n);
+  }
+
+  private String appByLabel(String n) {
+    String want = null;
+    for (String[] l : LABELS) if (n.matches(".*(" + l[0] + ").*")) { want = l[1]; break; }
+    if (want == null) return null;
+    java.util.regex.Pattern re = java.util.regex.Pattern.compile(want);
+    PackageManager pm = getPackageManager();
+    for (String cat : new String[]{Intent.CATEGORY_LEANBACK_LAUNCHER, Intent.CATEGORY_LAUNCHER}) {
+      try {
+        for (android.content.pm.ResolveInfo r : pm.queryIntentActivities(new Intent(Intent.ACTION_MAIN).addCategory(cat), 0)) {
+          String pkg = r.activityInfo.packageName;
+          if (pkg.equals(getPackageName())) continue;
+          String label = String.valueOf(r.loadLabel(pm)).toLowerCase(Locale.ROOT).trim();
+          if (re.matcher(label).find()) return pkg;
+        }
+      } catch (Exception e) { }
     }
     return null;
   }
