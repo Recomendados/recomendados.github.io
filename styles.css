@@ -652,3 +652,7 @@ html.tv .slist li.off{grid-template-columns:46px 1fr auto;padding:8px 12px}
 /* Tele: casillas dibujadas como botones (plataformas, personas, Película/Serie) — el marco va en la etiqueta */
 html.tv .pp input:focus+span,html.tv .seg input:focus+span{outline:4px solid var(--acc);outline-offset:3px}
 html.tv .toggle input:focus{outline:4px solid var(--acc);outline-offset:3px}
+/* Ficha de sugerencias, recibidas y vistas previas: botones en una rejilla de dos columnas, iguales que «Tráiler · Similares» */
+.acts.qa{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:0}
+.acts.qa>button{width:100%;min-width:0;min-height:44px;margin:0;padding:0 10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.acts.qa>:last-child:nth-child(odd){grid-column:1/-1}
