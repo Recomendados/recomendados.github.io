@@ -177,7 +177,7 @@ if (IS_TV) {
     let p = document.getElementById('tvq');
     if (!p) {
       p = document.createElement('div'); p.id = 'tvq'; p.setAttribute('role', 'search');
-      p.innerHTML = `<span aria-hidden="true">🔍</span><input type="search" placeholder="Buscar en la lista" aria-label="Buscar en la lista">${window.RecTV?.voice ? '<button type="button" class="sm" data-tvmic>🎤 Voz</button>' : ''}<button type="button" class="sm ghost" data-tvqx aria-label="Cerrar la búsqueda">✕</button>`;
+      p.innerHTML = `<span aria-hidden="true">🔍</span><input type="search" placeholder="Buscar cualquier película o serie" aria-label="Buscar cualquier película o serie">${window.RecTV?.voice ? '<button type="button" class="sm" data-tvmic>🎤 Voz</button>' : ''}<button type="button" class="sm ghost" data-tvqx aria-label="Cerrar la búsqueda">✕</button>`;
       document.body.appendChild(p);
       const inp = p.querySelector('input');
       inp.addEventListener('input', () => setQ(inp.value));

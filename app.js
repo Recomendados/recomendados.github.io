@@ -1,7 +1,7 @@
 import { CONFIG } from './config.js';
 import { UNIVERSOS } from './sagas.js?v=20261221a';
-import { NOVEDADES } from './novedades.js?v=20261226f';
-import { IS_TV } from './tv.js?v=20261226f';
+import { NOVEDADES } from './novedades.js?v=20261226g';
+import { IS_TV } from './tv.js?v=20261226g';
 
 const FB = 'https://www.gstatic.com/firebasejs/13.4.0/';
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
@@ -741,6 +741,7 @@ function sharedSagaKeys() {
 // En la tele no se muestran libros (no se pueden «ver» ahí)
 const tvOk = it => !IS_TV || it.kind !== 'libro';
 function grid(arr, ctx) {
+  const web = IS_TV ? tvWebRow() : '';
   const soloSagas = S.kind === 'saga', grp = S.agrupar || soloSagas;
   // Filtro «Sagas»: las automáticas solo cuentan con 2 títulos o más en la lista (sin mirar estado ni búsqueda);
   // las creadas a mano (s-) y las compartidas en el grupo (gs-) salen siempre
@@ -749,6 +750,7 @@ function grid(arr, ctx) {
   const f = filt(arr, ctx).filter(it => (!soloSagas || esSaga(sagaKeyOf(it))) && tvOk(it));
   // En la lista del grupo, las sagas compartidas salen en «Todo» y «Sagas» aunque no se agrupe o falten títulos; en Libros, Series y Pelis, solo al agrupar
   const shared = (grp || S.kind === 'todo') && ctx === 'fam' && S.status === 'todos' ? sharedSagaKeys().filter(k => { const inf = sagaInfo(k); return (S.kind === 'todo' || soloSagas || (inf.entries || []).some(e => (e.kind || 'peli') === S.kind)) && (!S.q || norm(inf.name).includes(norm(S.q)) || f.some(it => sagaKeyOf(it) === k)) }) : [];
+  if (!f.length && !shared.length && web) return `<p class="mut tvnone">En tu lista no hay nada con «${esc(S.q.trim())}».</p>` + web;
   if (!f.length && !shared.length) return soloSagas && arr.length && !S.q && S.status === 'todos' ? '<div class="empty"><h3>Aún no hay sagas</h3><p>Aquí salen las sagas con dos títulos o más en la lista, y las que crees tú desde la ficha de un título con «Añadir a saga».</p></div>' : empty(ctx, arr.length);
   const by = new Map(); for (const it of f) { const k = sagaKeyOf(it); if (k) { if (!by.has(k)) by.set(k, []); by.get(k).push(it) } }
   const done = new Set(), out = [], kinds = [];
@@ -761,9 +763,35 @@ function grid(arr, ctx) {
   // En la tele, «Todo» se ve en filas horizontales por tipo, como en las apps de streaming
   if (IS_TV && S.kind === 'todo') {
     const T = [['peli', 'Películas'], ['serie', 'Series'], ['libro', 'Libros'], ['saga', 'Sagas']];
-    return T.map(([k, t]) => { const h = out.filter((_, i) => kinds[i] === k); return h.length ? `<section class="dsec tvrow"><h3>${t} <span class="mut">${h.length}</span></h3><div class="srow">${h.join('')}</div></section>` : '' }).join('');
+    return T.map(([k, t]) => { const h = out.filter((_, i) => kinds[i] === k); return h.length ? `<section class="dsec tvrow"><h3>${t} <span class="mut">${h.length}</span></h3><div class="srow">${h.join('')}</div></section>` : '' }).join('') + web;
   }
   return `<div class="grid">${out.join('')}</div>`;
+}
+// Tele: al buscar, además de tu lista, una fila con cualquier película o serie de TMDB (se abre como en Descubrir)
+let tvWebT = 0;
+function tvWebRow() {
+  const q = (S.q || '').trim(); if (q.length < 2 || !CONFIG.tmdbKey) return '';
+  if (S.tvWeb?.q !== q) tvWebSearch(q);
+  const w = S.tvWeb;
+  const body = !w || w.busy ? '<p class="mut">Buscando…</p>' : w.list.length ? `<div class="srow">${w.list.map(it => card(it, 'prev')).join('')}</div>` : '<p class="mut">No hay películas ni series con ese nombre.</p>';
+  return `<section class="dsec tvrow tvweb"><h3>En todo el catálogo</h3>${body}</section>`;
+}
+function tvWebSearch(q) {
+  S.tvWeb = { q, busy: true, list: [] };
+  clearTimeout(tvWebT);
+  tvWebT = setTimeout(async () => {
+    let list = [];
+    try {
+      const j = await tmdb('/search/multi', { query: q, include_adult: 'false' });
+      list = (j.results || []).filter(r => (r.media_type === 'movie' || r.media_type === 'tv') && (r.title || r.name)).slice(0, 20).map(r => ({
+        kind: r.media_type === 'tv' ? 'serie' : 'peli', title: r.title || r.name, creator: '', year: (r.release_date || r.first_air_date || '').slice(0, 4),
+        ref: { src: 'tmdb', type: r.media_type, id: r.id }, poster: img(r.poster_path) || '', note: '', by: '', id: `w-${r.media_type}-${r.id}`, _web: 1 }));
+    } catch (e) { }
+    if ((S.q || '').trim() !== q) return;
+    S.prev = [...(S.prev || []).filter(x => !x._web), ...list];
+    S.tvWeb = { q, busy: false, list };
+    render();
+  }, 450);
 }
 function row(it) {
   if (it.kind === 'saga') return sagaRow(it);
