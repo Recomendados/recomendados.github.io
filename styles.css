@@ -86,8 +86,10 @@ main{max-width:1240px;margin:0 auto;padding:14px 16px 110px}
 .seg input:checked+span{background:var(--bg);box-shadow:0 1px 4px rgba(0,0,0,.18)}
 .rows{display:grid}
 .row{display:grid;grid-template-columns:78px minmax(0,1fr);gap:14px;padding:16px 0;border-bottom:1px solid var(--line)}
-.row .rb{position:relative;padding-right:34px}
-.row .rx{position:absolute;top:-4px;right:0;width:32px;height:32px;padding:0;border-radius:50%;border:0;background:transparent;color:var(--mut);font-size:15px;line-height:1}
+.row .rb{position:relative}
+.row .rb .from{padding-right:34px}
+.row .rx{position:absolute;top:-6px;right:-4px;width:30px;height:30px;padding:0;display:grid;place-items:center;border-radius:50%;border:0;background:transparent;color:var(--mut);font-size:14px;line-height:1;opacity:.75}
+.row .rx:hover,.row .rx:focus-visible{opacity:1;color:var(--ink);background:var(--hov)!important;border-color:transparent!important}
 .sctx{display:grid;gap:4px;margin-bottom:10px}
 .rc{all:unset;cursor:pointer}
 .rb{display:grid;gap:4px;align-content:start;position:relative}
@@ -488,8 +490,10 @@ button:disabled{opacity:.5;cursor:not-allowed}
   .card .cv{transition:transform .18s,box-shadow .18s}
   .card:hover .cv{transform:translateY(-4px);box-shadow:0 14px 26px -14px rgba(0,0,0,.6)}
   /* El fondo gris del hover no queda pegado a las letras */
-  html:not(.tv) .card{padding:6px 8px 8px;margin:-6px -8px -8px}
-  html:not(.tv) .srow{padding:8px 10px 14px;margin:0 -8px}
+  /* (mismo margen arriba que a los lados; la portada no sube para no comerse el de arriba) */
+  html:not(.tv) .card{padding:9px;margin:-9px}
+  html:not(.tv) .card:hover .cv{transform:none}
+  html:not(.tv) .srow{padding:11px 11px 15px;margin:0 -9px}
 }
 button:not(:disabled):active,.btnlink:active,.dlink:active{transform:scale(.98)}
 /* Cabecera roja: sus botones mantienen su propio estilo */

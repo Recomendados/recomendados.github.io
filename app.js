@@ -1,7 +1,7 @@
 import { CONFIG } from './config.js';
 import { UNIVERSOS } from './sagas.js?v=20261221a';
-import { NOVEDADES } from './novedades.js?v=20261227a';
-import { IS_TV } from './tv.js?v=20261227a';
+import { NOVEDADES } from './novedades.js?v=20261227b';
+import { IS_TV } from './tv.js?v=20261227b';
 
 const FB = 'https://www.gstatic.com/firebasejs/13.4.0/';
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
