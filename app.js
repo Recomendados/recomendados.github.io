@@ -1,7 +1,7 @@
 import { CONFIG } from './config.js';
 import { UNIVERSOS } from './sagas.js?v=20261221a';
-import { NOVEDADES } from './novedades.js?v=20261227e';
-import { IS_TV } from './tv.js?v=20261227e';
+import { NOVEDADES } from './novedades.js?v=20261227f';
+import { IS_TV } from './tv.js?v=20261227f';
 
 const FB = 'https://www.gstatic.com/firebasejs/13.4.0/';
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
@@ -441,13 +441,27 @@ function sagaInfo(key) {
 const isSeen = (it, ctx) => !!it && (ctx === 'fam' ? (it.seenBy || []).includes(S.uid) : it.status === 'terminado');
 // Portada elegida de una saga: en las mías va con la saga (y la ve el grupo si la comparto);
 // en las demás (TMDB, preparadas, libros, compartidas por otros) se guarda en mi perfil y solo la veo yo.
-function sagaCoverK(key, info) {
+// La portada la decide quien creó la saga. En las automáticas (TMDB, preparadas, libros), cada uno
+// puede elegir la suya solo para «Mi lista»; en la del grupo se ve la automática.
+function sagaCoverK(key, info, ctx) {
   if (info?.own) return info.own.portada || '';
-  return S.perfil?.portadas?.[key] || info?.shared?.portada || '';
+  if (info?.shared) return info.shared.portada || '';
+  if (key.startsWith('e-')) return '';
+  return ctx === 'mine' ? S.perfil?.portadas?.[key] || '' : '';
 }
-const canCover = key => !key.startsWith('e-');
+const canCover = (key, info, ctx) => !!info?.own || (!info?.shared && !key.startsWith('e-') && !key.startsWith('gs-') && ctx === 'mine');
+// Quién la recomienda: quien la compartió o, si no, quién añadió (o recomendó) sus entregas
+function sagaBy(key, info, items, ctx) {
+  if (info?.shared) return 'Compartida por ' + (info.shared.autorAlias || who(info.shared.autor));
+  if (info?.own && (info.own.comp || []).includes(S.g) && ctx === 'fam') return 'Compartida por ti';
+  const names = [...new Set(items.map(it => ctx === 'fam' ? (it.addedBy ? who(it.addedBy) : '') : (it.by || '')).filter(Boolean))];
+  if (!names.length) return '';
+  const list = names.length <= 2 ? names.join(' y ') : names.slice(0, 2).join(', ') + ' y ' + (names.length - 2) + ' más';
+  return (ctx === 'fam' ? 'Añadida por ' : 'Recomendada por ') + list;
+}
 async function setSagaCover(k) {
-  const key = S.saga.key, info = sagaInfo(key), cur = sagaCoverK(key, info), v = cur === k ? '' : k;
+  const key = S.saga.key, info = sagaInfo(key); if (!canCover(key, info, S.saga.ctx)) return;
+  const cur = sagaCoverK(key, info, S.saga.ctx), v = cur === k ? '' : k;
   const ok = info.own
     ? await run(() => saveSaga(info.own, info.own.items || [], { portada: v }), v ? 'Portada de la saga cambiada' : 'Portada automática')
     : await run(() => F.setDoc(D('perfiles', S.uid), { portadas: { [key]: v } }, { merge: true }), v ? 'Portada de la saga cambiada' : 'Portada automática');
@@ -456,11 +470,11 @@ async function setSagaCover(k) {
 function sagaCard(key, items, ctx) {
   const info = sagaInfo(key), total = info.entries?.length || 0, seen = items.filter(x => isSeen(x, ctx)).length;
   const e0 = sagaOrdered(info.entries?.length ? info : { ...info, entries: [] })[0];
-  const ck = sagaCoverK(key, info), ce = ck && (info.entries || []).find(e => e.k === ck);
+  const ck = sagaCoverK(key, info, ctx), ce = ck && (info.entries || []).find(e => e.k === ck), sby = sagaBy(key, info, items, ctx);
   const asCover = e => ({ title: e.title || info.name, kind: e.kind || (e.type === 'tv' ? 'serie' : 'peli'), poster: e.poster ? (String(e.poster).startsWith('http') ? e.poster : img(e.poster)) : '' });
   const first = (ce && (entryMatch(items, ce) || asCover(ce))) || [...items].sort((a, b) => String(a.year || '').localeCompare(String(b.year || '')))[0] || (e0 ? asCover(e0) : { title: info.name, kind: 'peli', poster: '' });
   const pct = Math.round(100 * seen / (total || items.length || 1));
-  return `<button class="card sagac" data-act="saga" data-ctx="${ctx}" data-v="${esc(key)}"><span class="sstack">${coverHTML(first)}<b class="sn">${items.length || total}</b></span><span class="t">${esc(info.name)}</span><span class="m">${items.length}${total ? ' de ' + total : ''} en la lista · ${seen} ${key.startsWith('b-') ? (seen === 1 ? 'leído' : 'leídos') : seen === 1 ? 'vista' : 'vistas'}</span><span class="pbar" aria-hidden="true"><i style="width:${pct}%"></i></span></button>`;
+  return `<button class="card sagac" data-act="saga" data-ctx="${ctx}" data-v="${esc(key)}"><span class="sstack">${coverHTML(first)}<b class="sn">${items.length || total}</b></span><span class="t">${esc(info.name)}</span>${sby ? `<span class="by">${esc(sby)}</span>` : ''}<span class="m">${items.length}${total ? ' de ' + total : ''} en la lista · ${seen} ${key.startsWith('b-') ? (seen === 1 ? 'leído' : 'leídos') : seen === 1 ? 'vista' : 'vistas'}</span><span class="pbar" aria-hidden="true"><i style="width:${pct}%"></i></span></button>`;
 }
 // Iconos de los accesos de la ficha (mismo trazo para todos)
 const dico = d => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
@@ -554,8 +568,8 @@ function renderSaga(fresh) {
       return e.it ? `<li class="tvs${next && e === next ? ' nx' : ''}"><button class="sgo" data-act="sagaopen" data-v="${esc(e.it.id)}">${inner}<span class="go" aria-hidden="true">›</span></button></li>`
         : `<li class="off${next && e === next ? ' nx' : ''}">${inner}<span class="mut small">${released(e) ? 'No está en ' + where : 'Próximamente'}</span></li>`;
     }
-    const ck = sagaCoverK(key, info), isC = ck === e.k;
-    const cvb = !ro && !S.saga.edit && canCover(key) && (e.poster || e.it) ? `<button class="cvb" data-act="sgcover" data-v="${esc(e.k)}" aria-pressed="${isC}" title="${isC ? 'Volver a la portada automática' : 'Usar su portada para la saga'}">${isC ? '★ Portada de la saga' : 'Usar como portada'}</button>` : '';
+    const ck = sagaCoverK(key, info, ctx), isC = ck === e.k;
+    const cvb = !ro && !S.saga.edit && canCover(key, info, ctx) && (e.poster || e.it) ? `<button class="cvb" data-act="sgcover" data-v="${esc(e.k)}" aria-pressed="${isC}" title="${isC ? 'Volver a la portada automática' : 'Usar su portada para la saga'}">${isC ? '★ Portada de la saga' : 'Usar como portada'}</button>` : '';
     return `<li class="${e.it ? '' : 'off'}${next && e === next ? ' nx' : ''}">${e.poster ? `<img src="${esc(e.poster.startsWith('http') ? e.poster : img(e.poster, 'w92'))}" alt="" loading="lazy" referrerpolicy="no-referrer">` : '<span class="ph"></span>'}<span class="st"><b>${esc(e.title)}</b><span>${esc((e.date || '').slice(0, 4))}${e.kind === 'serie' || e.type === 'tv' ? ' · Serie' : e.kind === 'libro' ? ' · Libro' : ''}${n ? ' · ' + starsTxt(n) : ''}</span>${st}${cvb}</span>${act}</li>`;
   };
   if (IS_TV) {
