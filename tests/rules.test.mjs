@@ -178,6 +178,10 @@ await no('ana no se queda con la saga de miguel', setDoc(doc(db('ana'), 'grupos'
 await no('nadie comparte en nombre de otro', setDoc(doc(db('ana'), 'grupos', 'g-cine', 'sagas', 's9'), gsaga));
 await no('quien no es del grupo no comparte sagas', setDoc(doc(db('pepe'), 'grupos', 'g-cine', 'sagas', 's8'), { ...gsaga, autor: 'pepe' }));
 await no('no se aceptan campos de más', setDoc(doc(db('miguel'), 'grupos', 'g-cine', 'sagas', 's1'), { ...gsaga, extra: 1 }));
+await yes('miguel elige la portada de su saga', setDoc(doc(db('miguel'), 'usuarios', 'miguel', 'sagas', 's1'), { nombre: 'Warren', base: '', items: gsaga.items, creado: 1, comp: ['g-cine'], portada: 'tmdb-movie-1' }));
+await yes('y la lleva a la saga compartida en «Cine»', setDoc(doc(db('miguel'), 'grupos', 'g-cine', 'sagas', 's1'), { ...gsaga, portada: 'tmdb-movie-1' }));
+await no('ana no cambia la portada de la saga de miguel', setDoc(doc(db('ana'), 'grupos', 'g-cine', 'sagas', 's1'), { ...gsaga, portada: 'x' }));
+await no('la portada no puede ser un texto enorme', setDoc(doc(db('miguel'), 'usuarios', 'miguel', 'sagas', 's1'), { nombre: 'Warren', base: '', items: gsaga.items, creado: 1, portada: 'x'.repeat(200) }));
 await yes('miguel la actualiza', setDoc(doc(db('miguel'), 'grupos', 'g-cine', 'sagas', 's1'), { ...gsaga, nombre: 'Universo Warren' }));
 await yes('ana (admin) puede quitarla del grupo', deleteDoc(doc(db('ana'), 'grupos', 'g-cine', 'sagas', 's1')));
 await yes('miguel la vuelve a compartir', setDoc(doc(db('miguel'), 'grupos', 'g-cine', 'sagas', 's1'), gsaga));
@@ -194,6 +198,9 @@ console.log('Plataformas');
 await yes('miguel guarda sus plataformas', setDoc(doc(db('miguel'), 'perfiles', 'miguel'), { plataformas: ['Netflix', 'Prime Video'] }, { merge: true }));
 await no('no caben más de 20', setDoc(doc(db('miguel'), 'perfiles', 'miguel'), { plataformas: Array.from({ length: 21 }, (_, i) => 'P' + i) }, { merge: true }));
 await no('nadie toca las plataformas de otro', setDoc(doc(db('ana'), 'perfiles', 'miguel'), { plataformas: [] }, { merge: true }));
+await yes('miguel elige la portada de una saga automática', setDoc(doc(db('miguel'), 'perfiles', 'miguel'), { portadas: { 'c-10': 'tmdb-movie-105' } }, { merge: true }));
+await no('las portadas son un mapa', setDoc(doc(db('miguel'), 'perfiles', 'miguel'), { portadas: 'x' }, { merge: true }));
+await no('nadie elige portadas en el perfil de otro', setDoc(doc(db('ana'), 'perfiles', 'miguel'), { portadas: {} }, { merge: true }));
 
 console.log('Edad en las fichas');
 await yes('se guarda la edad de una ficha', setDoc(doc(db('miguel'), 'fichas', 'tmdb-movie-77'), { kind: 'peli', title: 'X', edad: '12' }, { merge: true }));

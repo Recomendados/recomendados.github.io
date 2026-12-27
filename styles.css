@@ -275,6 +275,8 @@ body.zooming{overflow:hidden}
 .slist .st b{font-size:15px;line-height:1.25}
 .slist .st span{font-size:13px;color:var(--mut)}
 .slist .st em{font-style:normal;font-size:12px;font-weight:700;color:var(--mut)}
+.slist .cvb{justify-self:start;min-height:0;padding:3px 9px;margin-top:2px;font-size:12px;font-weight:600;border-radius:999px;background:transparent;border:1px solid var(--line);color:var(--mut)}
+.slist .cvb[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:var(--bg)}
 .slist .st em.ok{color:#1d8a4e}
 .snext{margin:6px 0 10px;font-size:15px}
 .toggle.sml{display:flex;align-items:center;gap:8px;margin:10px 0 4px;font-size:15px}

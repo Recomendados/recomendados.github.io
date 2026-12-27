@@ -48,8 +48,8 @@ service cloud.firestore {
         && d().seenBy is list && d().seenBy.size() <= 100;
     }
     function validGroupSaga() {
-      return d().keys().hasOnly(['nombre', 'items', 'autor', 'autorAlias', 'act'])
-        && str(d().nombre, 1, 80) && optStr(d(), 'autorAlias', 40)
+      return d().keys().hasOnly(['nombre', 'items', 'autor', 'autorAlias', 'act', 'portada'])
+        && str(d().nombre, 1, 80) && optStr(d(), 'autorAlias', 40) && optStr(d(), 'portada', 140)
         && d().items is list && d().items.size() <= 300
         && optNum(d(), 'act', 0, 9999999999999);
     }
@@ -83,7 +83,8 @@ service cloud.firestore {
     match /perfiles/{uid} {
       allow read: if signedIn() && me() == uid;
       allow create, update: if signedIn() && me() == uid
-        && d().keys().hasOnly(['alias', 'grupos', 'actual', 'visibleEn', 'notas', 'creado', 'buscable', 'plataformas'])
+        && d().keys().hasOnly(['alias', 'grupos', 'actual', 'visibleEn', 'notas', 'creado', 'buscable', 'plataformas', 'portadas'])
+        && (!('portadas' in d()) || (d().portadas is map && d().portadas.size() <= 500))
         && (!('buscable' in d()) || d().buscable is bool)
         && (!('plataformas' in d()) || (d().plataformas is list && d().plataformas.size() <= 20))
         && str(d().alias, 1, 40)
@@ -244,8 +245,8 @@ service cloud.firestore {
     match /usuarios/{uid}/sagas/{id} {
       allow read, delete: if signedIn() && me() == uid;
       allow create, update: if signedIn() && me() == uid && id.size() <= 60
-        && d().keys().hasOnly(['nombre', 'base', 'items', 'creado', 'comp'])
-        && str(d().nombre, 1, 80) && optStr(d(), 'base', 60)
+        && d().keys().hasOnly(['nombre', 'base', 'items', 'creado', 'comp', 'portada'])
+        && str(d().nombre, 1, 80) && optStr(d(), 'base', 60) && optStr(d(), 'portada', 140)
         && d().items is list && d().items.size() <= 300
         && (!('comp' in d()) || (d().comp is list && d().comp.size() <= 5))
         && optNum(d(), 'creado', 0, 9999999999999);
