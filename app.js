@@ -1,7 +1,7 @@
 import { CONFIG } from './config.js';
 import { UNIVERSOS } from './sagas.js?v=20261221a';
-import { NOVEDADES } from './novedades.js?v=20261227b';
-import { IS_TV } from './tv.js?v=20261227b';
+import { NOVEDADES } from './novedades.js?v=20261227c';
+import { IS_TV } from './tv.js?v=20261227c';
 
 const FB = 'https://www.gstatic.com/firebasejs/13.4.0/';
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
@@ -551,7 +551,7 @@ function renderSaga(fresh) {
     return;
   }
   openSheet(`<h2 style="padding-right:40px">${esc(info.name)}</h2>
-  ${ro || S.saga.edit ? '' : `<div class="sctx"><span class="mut small" id="sctxl">Comparar la saga con:</span><div class="seg" role="group" aria-labelledby="sctxl"><button data-act="sagactx" data-v="mine" aria-pressed="${ctx === 'mine'}">Mi lista</button><button data-act="sagactx" data-v="fam" aria-pressed="${ctx === 'fam'}">La lista del grupo</button></div></div>`}
+  ${ro || S.saga.edit ? '' : `<div class="sctx"><span class="mut small" id="sctxl">Ver lo que hay en:</span><div class="seg" role="group" aria-labelledby="sctxl"><button data-act="sagactx" data-v="mine" aria-pressed="${ctx === 'mine'}">Mi lista</button><button data-act="sagactx" data-v="fam" aria-pressed="${ctx === 'fam'}">La del grupo</button></div></div>`}
   <p class="mut">${ro ? esc(who(S.otherId)) + (key.startsWith('b-') ? ' ha leído ' : ' ha visto ') + seen + ' de ' + all.length : seen + ' de ' + all.length + (key.startsWith('b-') ? ' leídos' : ' vistas')} · ${inList} en ${where}</p>
   ${ro ? '' : next ? `<p class="snext">Siguiente: <b>${esc(next.title)}</b></p>` : seen && seen === all.filter(released).length ? '<p class="snext">¡Saga al día! 🎉</p>' : ''}
   ${info.orders.length < 2 ? '' : `<div class="seg" role="group" aria-label="Orden">${info.orders.map(([v, t]) => `<button data-act="sagaorder" data-v="${v}" aria-pressed="${order === v}">${t}</button>`).join('')}</div>`}
