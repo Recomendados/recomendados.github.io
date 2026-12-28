@@ -421,7 +421,13 @@ header .nitem{color:#fff}
 header .nclose{color:rgba(255,255,255,.85)}
 header .nitem:focus-visible,header .nclose:focus-visible{outline-color:#fff}
 /* Últimas novedades al final de la página */
-.nfoot{margin:32px 0 0;padding:18px 16px;border-radius:var(--r);background:var(--card)}
+.feet{margin:32px 0 0;display:grid;gap:16px;align-items:start}
+@media(min-width:900px){.feet.dos{grid-template-columns:1fr 1fr}.feet.dos .nfoot ul{grid-template-columns:1fr}}
+.nfoot{padding:18px 16px;border-radius:var(--r);background:var(--card)}
+.nfoot .cfl{all:unset;display:grid;gap:2px;cursor:pointer;border-radius:8px;padding:4px 6px;margin:-4px -6px}
+.nfoot .cfl:hover,.nfoot .cfl:focus-visible{background:var(--hov)}
+.nfoot .cfl:focus-visible{outline:2px solid var(--acc)}
+.nfoot .cfl span{font-size:14px}.nfoot .cfl q{quotes:"«" "»";color:var(--mut);font-size:13px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .nfoot h3{margin:0 0 10px;font-size:17px}
 .nfoot ul{list-style:none;margin:0 0 12px;padding:0;display:grid;gap:10px 24px;grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr))}
 .nfoot li{display:grid;gap:2px}.nfoot li span{font-weight:600;font-size:14px}.nfoot li em{font-style:normal;font-size:12px;color:var(--mut)}
@@ -603,7 +609,7 @@ html.tv header{padding:12px 32px 10px}
 html.tv header .hw{display:flex;align-items:center;justify-content:space-between;gap:18px;max-width:none}
 html.tv header h1{font-size:40px;line-height:1}
 html.tv header p{display:none}
-html.tv #newsw,html.tv #newsfoot,html.tv .nfoot,html.tv .fb{display:none!important}
+html.tv #newsw,html.tv #newsfoot,html.tv #comfoot,html.tv .nfoot,html.tv .fb{display:none!important}
 html.tv main{max-width:none;padding:10px 32px 60px}
 html.tv .tabs{padding-left:32px;padding-right:32px}
 /* Sin efectos caros: el WebView de la tele va más suelto */

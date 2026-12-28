@@ -1,7 +1,7 @@
 import { CONFIG } from './config.js';
 import { UNIVERSOS } from './sagas.js?v=20261221a';
-import { NOVEDADES } from './novedades.js?v=20261228a';
-import { IS_TV } from './tv.js?v=20261228a';
+import { NOVEDADES } from './novedades.js?v=20261229a';
+import { IS_TV } from './tv.js?v=20261229a';
 
 const FB = 'https://www.gstatic.com/firebasejs/13.4.0/';
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
@@ -988,7 +988,7 @@ window.tvSearch = text => {
 function render() {
   if ($('#app').hidden) return;
   if (window.RecTV && S.loaded && !tvUpdChecked) { tvUpdChecked = true; setTimeout(() => tvCheckUpdate(false), 5000) }
-  tvChannel(); heroRender();
+  tvChannel(); heroRender(); renderComFoot();
   $$('.tabs a').forEach(a => a.setAttribute('aria-current', a.getAttribute('href').slice(1) === S.tab ? 'page' : 'false'));
   const n = S.inbox.filter(x => x.state === 'nueva' && !x.hidTo).length; $('#badge').textContent = n || ''; $('#badge').hidden = !n;
   { const hg = $('#hg'), gn = S.g ? gName(S.g, '') : ''; hg.textContent = gn; hg.hidden = !gn; hg.title = gn ? 'Cambiar de grupo (ahora: ' + gn + ')' : ''; document.title = gn ? 'Recomendados · ' + gn : 'Recomendados' }
@@ -1845,6 +1845,15 @@ function renderNewsFoot() {
   el.innerHTML = `<h3>🎞️ Últimas novedades</h3><ul>${NOVEDADES.slice(0, 6).map(n => `<li><span>${esc(n.t)}</span><em>${esc(fechaES(n.d))}</em></li>`).join('')}</ul><div class="acts"><button class="sm" data-act="newsopen">Ver todas</button></div>`;
 }
 setTimeout(renderNewsFoot, 0);
+// En el grupo: los últimos comentarios, junto a las novedades (al pulsar se abre la ficha)
+function renderComFoot() {
+  const el = $('#comfoot'), feet = $('#feet'); if (!el) return;
+  const byId = new Map((S.fam || []).map(it => [it.id, it]));
+  const l = S.tab === 'grupo' && S.g && !S.comsOff ? [...(S.coms || [])].filter(c => byId.has(c.item)).sort((a, b) => (b.creado || 0) - (a.creado || 0)).slice(0, 6) : [];
+  el.hidden = !l.length; feet?.classList.toggle('dos', !!l.length);
+  if (!l.length) { el.innerHTML = ''; return }
+  el.innerHTML = `<h3>💬 Últimos comentarios</h3><ul>${l.map(c => `<li><button class="cfl" data-act="open" data-ctx="fam" data-com="1" data-id="${esc(c.item)}"><span>${c.resp ? '↪ ' : ''}<b>${esc(c.uid === S.uid ? 'Tú' : c.alias || who(c.uid))}</b> en <b>${esc(byId.get(c.item).title)}</b></span><q>${esc(String(c.texto || '').slice(0, 160))}</q><em>${esc(ago(c.creado))}</em></button></li>`).join('')}</ul>`;
+}
 const newsDone = () => { try { localStorage.setItem('rec.news', String(NOVEDADES[0]?.id || 0)) } catch (e) { } newsI = 0 };
 
 /* ---------- instalar en la pantalla de inicio ---------- */
@@ -2469,7 +2478,7 @@ const A = {
     try { await F.sendPasswordResetEmail(auth, em); showLogin('Si hay una cuenta con ese email, te hemos enviado un enlace para crear una contraseña nueva. Mira también en spam.', 'in', em, true) }
     catch (e) { showLogin(AUTH_ERR[e?.code] || 'No se pudo enviar el email.', 'in', em) }
   },
-  open: b => openItem(b.dataset.ctx, b.dataset.id),
+  open: b => { openItem(b.dataset.ctx, b.dataset.id); if (b.dataset.com) setTimeout(() => $('#sheet .coms')?.scrollIntoView({ block: 'start', behavior: 'smooth' }), 350) },
   kind: b => { S.kind = b.dataset.v; savePrefs(); render(); if (S.kind === 'saga') { loadCols(); loadBookSeries() } },
   box: b => { S.box = b.dataset.v; render() },
   synmore: () => { S.synOpen = true; refreshDetail() },
