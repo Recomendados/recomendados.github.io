@@ -1,7 +1,7 @@
 import { CONFIG } from './config.js';
 import { UNIVERSOS } from './sagas.js?v=20261221a';
-import { NOVEDADES } from './novedades.js?v=20261227f';
-import { IS_TV } from './tv.js?v=20261227f';
+import { NOVEDADES } from './novedades.js?v=20261228a';
+import { IS_TV } from './tv.js?v=20261228a';
 
 const FB = 'https://www.gstatic.com/firebasejs/13.4.0/';
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
@@ -1758,17 +1758,29 @@ const comsOf = id => (S.coms || []).filter(c => c.item === id);
 const comSeenKey = id => 'rec.cs.' + S.g + '.' + id;
 const comsNew = id => { let seen = 0; try { seen = +localStorage.getItem(comSeenKey(id)) || 0 } catch (e) { } return comsOf(id).filter(c => c.uid !== S.uid && (c.creado || 0) > seen).length };
 const comsMarkSeen = id => { const l = comsOf(id); if (!l.length) return; try { localStorage.setItem(comSeenKey(id), String(Math.max(...l.map(c => c.creado || 0)))) } catch (e) { } };
+// Reacciones: un documento por persona y comentario (reacciones/{comentario}_{uid}) con sus emojis
+const REAC = { up: '👍', love: '❤️', haha: '😂', wow: '😮', sad: '😢', fire: '🔥' };
+const reacOf = cid => { const out = {}; for (const r of S.reac || []) if (r.c === cid) for (const e of r.e || []) if (REAC[e]) (out[e] = out[e] || []).push(r.uid); return out };
+function comHTML(c, isReply) {
+  const r = reacOf(c.id), mine = e => (r[e] || []).includes(S.uid);
+  const chips = Object.keys(REAC).filter(e => r[e]?.length).map(e => `<button class="rch${mine(e) ? ' on' : ''}" data-act="comreac" data-id="${esc(c.id)}" data-v="${e}" aria-pressed="${mine(e)}" title="${esc(r[e].map(u => u === S.uid ? 'Tú' : who(u)).join(', '))}">${REAC[e]} <span>${r[e].length}</span></button>`).join('');
+  const pick = S.comPick === c.id ? `<span class="rpick" role="group" aria-label="Elige una reacción">${Object.entries(REAC).map(([e, ch]) => `<button class="rpe${mine(e) ? ' on' : ''}" data-act="comreac" data-id="${esc(c.id)}" data-v="${e}" aria-pressed="${mine(e)}" aria-label="Reaccionar con ${ch}">${ch}</button>`).join('')}</span>` : '';
+  return `<div class="com${c.uid === S.uid ? ' mio' : ''}${isReply ? ' resp' : ''}"><div class="ch"><b>${esc(c.uid === S.uid ? 'Tú' : c.alias || who(c.uid))}</b><em>${esc(ago(c.creado))}${c.editado ? ' · editado' : ''}</em>${c.uid === S.uid || S.groups[S.g]?.doc?.admin === S.uid ? `<button class="cdel" data-act="comdel" data-id="${esc(c.id)}" aria-label="Borrar comentario">Borrar</button>` : ''}</div><p>${esc(c.texto)}</p>
+  <div class="cacts">${chips}<button class="radd" data-act="compick" data-id="${esc(c.id)}" aria-expanded="${S.comPick === c.id}" aria-label="Reaccionar" title="Reaccionar">😊+</button>${pick}<button class="crep" data-act="comreply" data-id="${esc(c.resp && !isReply ? c.id : (c.resp || c.id))}" data-v="${esc(c.uid === S.uid ? 'ti' : c.alias || who(c.uid))}">Responder</button></div></div>`;
+}
 function comsListHTML(it) {
   const l = comsOf(it.id);
   if (!l.length) return '<p class="mut small">Todavía no hay comentarios. ¿Qué os ha parecido?</p>';
-  return l.map(c => `<div class="com${c.uid === S.uid ? ' mio' : ''}"><div class="ch"><b>${esc(c.uid === S.uid ? 'Tú' : c.alias || who(c.uid))}</b><em>${esc(ago(c.creado))}${c.editado ? ' · editado' : ''}</em>${c.uid === S.uid || S.groups[S.g]?.doc?.admin === S.uid ? `<button class="cdel" data-act="comdel" data-id="${esc(c.id)}" aria-label="Borrar comentario">Borrar</button>` : ''}</div><p>${esc(c.texto)}</p></div>`).join('');
+  const ids = new Set(l.map(c => c.id)), roots = l.filter(c => !c.resp || !ids.has(c.resp));
+  return roots.map(c => comHTML(c, false) + l.filter(x => x.resp === c.id).map(x => comHTML(x, true)).join('')).join('');
 }
+const replyBar = () => S.comReply ? `<span>↪ Respondiendo a <b>${esc(S.comReply.alias)}</b></span><button type="button" class="cdel" data-act="comreplyx" aria-label="Dejar de responder">✕</button>` : '';
 function commentsHTML(it) {
   if (!S.g || !it?.id || S.comsOff) return '';
   setTimeout(() => comsMarkSeen(it.id), 0);
   const n = comsOf(it.id).length;
   return `<section class="coms" aria-label="Comentarios del grupo"><h4>💬 Comentarios del grupo <span id="comn">${n ? '(' + n + ')' : ''}</span></h4><div id="coml">${comsListHTML(it)}</div>
-  <form class="comf" data-form="comment"><label class="sr" for="comt">Escribe un comentario</label><textarea id="comt" name="t" rows="2" maxlength="1000" placeholder="Escribe tu opinión para el grupo…">${esc(S.comDraft?.[it.id] || '')}</textarea><button class="pri sm" type="submit">Enviar</button></form></section>`;
+  <form class="comf" data-form="comment"><div class="crbar" id="crbar"${S.comReply ? '' : ' hidden'}>${replyBar()}</div><label class="sr" for="comt">Escribe un comentario</label><textarea id="comt" name="t" rows="2" maxlength="1000" placeholder="Escribe tu opinión para el grupo…">${esc(S.comDraft?.[it.id] || '')}</textarea><button class="pri sm" type="submit">Enviar</button></form></section>`;
 }
 // Cuando llega un comentario solo se repinta la lista, para no perder lo que estás escribiendo
 function refreshComments() {
@@ -1779,8 +1791,19 @@ document.addEventListener('input', e => { if (e.target?.id === 'comt' && S.cur?.
 async function sendComment(f) {
   const it = S.cur?.it, t = String(new FormData(f).get('t') || '').trim(); if (!it || !t || !S.g) return;
   const btn = f.querySelector('[type=submit]'); btn.disabled = true;
-  const ok = await run(() => put(['grupos', S.g, 'comentarios'], nid(), { uid: S.uid, alias: String(S.perfil?.alias || 'Alguien').slice(0, 40), item: it.id, texto: t.slice(0, 1000), creado: Date.now() }), 'Comentario enviado');
-  btn.disabled = false; if (ok) { f.reset(); if (S.comDraft) delete S.comDraft[it.id] }
+  const resp = S.comReply && comsOf(it.id).some(c => c.id === S.comReply.id) ? S.comReply.id : null;
+  const ok = await run(() => put(['grupos', S.g, 'comentarios'], nid(), { uid: S.uid, alias: String(S.perfil?.alias || 'Alguien').slice(0, 40), item: it.id, texto: t.slice(0, 1000), creado: Date.now(), ...(resp ? { resp } : {}) }), resp ? 'Respuesta enviada' : 'Comentario enviado');
+  btn.disabled = false; if (ok) { f.reset(); if (S.comDraft) delete S.comDraft[it.id]; setReply(null) }
+}
+function setReply(r) {
+  S.comReply = r; const b = $('#crbar'); if (b) { b.innerHTML = replyBar(); b.hidden = !r }
+  if (r) { const t = $('#comt'); t?.focus(); t?.scrollIntoView({ block: 'center', behavior: 'smooth' }) }
+}
+async function toggleReac(cid, e) {
+  const id = cid + '_' + S.uid, cur = (S.reac || []).find(r => r.id === id)?.e || [];
+  const next = cur.includes(e) ? cur.filter(x => x !== e) : [...cur, e].slice(0, 6);
+  S.comPick = null;
+  await run(() => next.length ? put(['grupos', S.g, 'reacciones'], id, { c: cid, uid: S.uid, e: next }) : del(['grupos', S.g, 'reacciones'], id));
 }
 
 /* ---------- cinta de novedades ---------- */
@@ -2484,6 +2507,10 @@ const A = {
   onbskip: () => { try { const v = localStorage.getItem(onbKey()); if (v !== 'done' && S.onb?.auto) localStorage.setItem(onbKey(), String((+v || 0) + 1)) } catch (e) { } S.onb = null; closeSheet() },
   install: () => openInstall(),
   newsopen: () => openNews(),
+  comreply: b => setReply({ id: b.dataset.id, alias: b.dataset.v }),
+  comreplyx: () => setReply(null),
+  compick: b => { S.comPick = S.comPick === b.dataset.id ? null : b.dataset.id; refreshComments(); $(`#coml [data-act=compick][data-id="${CSS.escape(b.dataset.id)}"]`)?.focus() },
+  comreac: b => toggleReac(b.dataset.id, b.dataset.v),
   comdel: async b => { if (!await ask('¿Borrar este comentario?', 'Borrar', true)) return; await run(() => del(['grupos', S.g, 'comentarios'], b.dataset.id), 'Comentario borrado') },
   newsclose: () => { newsDone(); render() },
   newsdone: () => { newsDone(); closeSheet(); render() },
@@ -2641,13 +2668,14 @@ function syncGroups() {
 }
 function setGroup(g, quiet) {
   curSubs.forEach(u => u()); curSubs = [];
-  S.g = g || null; S.fam = []; S.gv = {}; S.gSagas = []; S.coms = []; indexMySagas(); S.mem = S.groups[g]?.mem || {}; S.otherUnsub?.(); S.otherUnsub = null; S.otherId = null; S.other = [];
+  S.g = g || null; S.fam = []; S.gv = {}; S.gSagas = []; S.coms = []; S.reac = []; S.comReply = null; S.comPick = null; indexMySagas(); S.mem = S.groups[g]?.mem || {}; S.otherUnsub?.(); S.otherUnsub = null; S.otherId = null; S.other = [];
   S.discovered = false; S.sugg = [];
   if (!g) { render(); return }
   const list = s => s.docs.map(d => ({ id: d.id, ...d.data() }));
   curSubs.push(
     F.onSnapshot(F.collection(db, ...FAM()), s => { if (S.g === g) { S.fam = list(s); render(); loadCols(); setTimeout(loadBookSeries, 2500) } }, e => console.warn(e)),
     F.onSnapshot(F.collection(db, 'grupos', g, 'comentarios'), s => { if (S.g === g) { S.comsOff = false; S.coms = s.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => (a.creado || 0) - (b.creado || 0)); render(); refreshComments() } }, e => { console.warn(e); S.comsOff = true }),
+    F.onSnapshot(F.collection(db, 'grupos', g, 'reacciones'), s => { if (S.g === g) { S.reac = s.docs.map(d => ({ id: d.id, ...d.data() })); refreshComments() } }, e => console.warn(e)),
     F.onSnapshot(F.collection(db, 'grupos', g, 'sagas'), s => { if (S.g === g) { S.gSagas = s.docs.map(d => ({ id: d.id, ...d.data() })); indexMySagas(); render(); if (S.sheet === 'saga' && S.saga?.key.startsWith('gs-') && !S.saga.edit) renderSaga(); if (S.sheet === 'sagalist') openSagaList() } }, e => console.warn(e)),
     F.onSnapshot(F.collection(db, 'grupos', g, 'votos'), s => { if (S.g === g) { S.gv = Object.fromEntries(s.docs.map(d => [d.id, d.data()])); render(); refreshDetail() } }, e => console.warn(e))
   );

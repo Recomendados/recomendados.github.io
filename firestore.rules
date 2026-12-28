@@ -162,12 +162,24 @@ service cloud.firestore {
       match /comentarios/{c} {
         allow read: if inGroup(g);
         allow create: if inGroup(g) && c.size() <= 60 && d().uid == me()
-          && d().keys().hasOnly(['uid', 'alias', 'item', 'texto', 'creado'])
+          && d().keys().hasOnly(['uid', 'alias', 'item', 'texto', 'creado', 'resp'])
           && str(d().item, 1, 120) && str(d().texto, 1, 1000) && str(d().alias, 1, 40)
-          && d().creado is number;
+          && d().creado is number && optStr(d(), 'resp', 60);
         allow update: if inGroup(g) && resource.data.uid == me()
           && d().diff(resource.data).affectedKeys().hasOnly(['texto', 'editado'])
           && str(d().texto, 1, 1000) && optNum(d(), 'editado', 0, 9999999999999);
+        allow delete: if signedIn() && (resource.data.uid == me()
+          || get(/databases/$(database)/documents/grupos/$(g)).data.admin == me());
+      }
+
+      // Reacciones a los comentarios: una ficha por persona y comentario ({comentario}_{uid}) con sus emojis.
+      // Las ve el grupo; cada uno solo toca las suyas.
+      match /reacciones/{r} {
+        allow read: if inGroup(g);
+        allow create, update: if inGroup(g) && d().uid == me() && r == d().c + '_' + me()
+          && d().keys().hasOnly(['c', 'uid', 'e']) && str(d().c, 1, 60)
+          && d().e is list && d().e.size() >= 1 && d().e.size() <= 6
+          && d().e.hasOnly(['up', 'love', 'haha', 'wow', 'sad', 'fire']);
         allow delete: if signedIn() && (resource.data.uid == me()
           || get(/databases/$(database)/documents/grupos/$(g)).data.admin == me());
       }
