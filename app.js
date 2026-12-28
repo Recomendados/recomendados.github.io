@@ -1,7 +1,7 @@
 import { CONFIG } from './config.js';
 import { UNIVERSOS } from './sagas.js?v=20261221a';
-import { NOVEDADES } from './novedades.js?v=20261229b';
-import { IS_TV } from './tv.js?v=20261229b';
+import { NOVEDADES } from './novedades.js?v=20261229c';
+import { IS_TV } from './tv.js?v=20261229c';
 
 const FB = 'https://www.gstatic.com/firebasejs/13.4.0/';
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
@@ -1847,13 +1847,29 @@ function renderNewsFoot() {
 }
 setTimeout(renderNewsFoot, 0);
 // En el grupo: los últimos comentarios, junto a las novedades (al pulsar se abre la ficha)
+const comLine = (c, byId) => `<button class="cfl" data-act="open" data-ctx="fam" data-com="1" data-id="${esc(c.item)}"><span>${c.resp ? '↪ ' : ''}<b>${esc(c.uid === S.uid ? 'Tú' : c.alias || who(c.uid))}</b> en <b>${esc(byId.get(c.item).title)}</b></span><q>${esc(String(c.texto || '').slice(0, 160))}</q><em>${esc(ago(c.creado))}</em></button>`;
+function groupComs() {
+  const byId = new Map((S.fam || []).map(it => [it.id, it]));
+  return { byId, l: S.g && !S.comsOff ? [...(S.coms || [])].filter(c => byId.has(c.item)).sort((a, b) => (b.creado || 0) - (a.creado || 0)) : [] };
+}
+function openAllComs() {
+  const { byId, l } = groupComs();
+  openSheet(`<h2 style="padding-right:40px">💬 Comentarios de «${esc(gName(S.g))}»</h2>${l.length ? `<ul class="allcoms">${l.map(c => `<li>${comLine(c, byId)}</li>`).join('')}</ul>` : '<p class="mut">Todavía no hay comentarios.</p>'}`, 'allcoms');
+}
+function openTvApp() {
+  const url = location.origin + '/tv.apk';
+  openSheet(`<h2 style="padding-right:40px">📺 Recomendados en la tele</h2>
+  <p>Para teles con Android TV o Google TV, Nvidia Shield y Fire TV de Amazon.</p>
+  <ol class="tvsteps"><li>En la tele, instala la app <b>Downloader</b> (de AFTVnews) desde la tienda de apps.</li><li>Ábrela y escribe esta dirección: <b>recomendados.github.io/tv.apk</b></li><li>Acepta instalar la app. Si la tele te lo pide, permite a Downloader instalar apps.</li><li>Abre «Recomendados» y entra con el móvil: te dará un código para google.com/device.</li></ol>
+  <p class="mut small">La app avisa sola cuando hay una versión nueva, y también puedes actualizarla desde tu perfil, en la tele.</p>
+  <div class="acts"><a class="btnlink" href="${esc(url)}" download>⬇️ Descargar el archivo (tv.apk)</a></div>`, 'tvapp');
+}
 function renderComFoot() {
   const el = $('#comfoot'), feet = $('#feet'); if (!el) return;
-  const byId = new Map((S.fam || []).map(it => [it.id, it]));
-  const l = S.tab === 'grupo' && S.g && !S.comsOff ? [...(S.coms || [])].filter(c => byId.has(c.item)).sort((a, b) => (b.creado || 0) - (a.creado || 0)).slice(0, 6) : [];
+  const { byId, l: all } = S.tab === 'grupo' ? groupComs() : { byId: null, l: [] }, l = all.slice(0, 6);
   el.hidden = !l.length; feet?.classList.toggle('dos', !!l.length);
   if (!l.length) { el.innerHTML = ''; return }
-  el.innerHTML = `<h3>💬 Últimos comentarios</h3><ul>${l.map(c => `<li><button class="cfl" data-act="open" data-ctx="fam" data-com="1" data-id="${esc(c.item)}"><span>${c.resp ? '↪ ' : ''}<b>${esc(c.uid === S.uid ? 'Tú' : c.alias || who(c.uid))}</b> en <b>${esc(byId.get(c.item).title)}</b></span><q>${esc(String(c.texto || '').slice(0, 160))}</q><em>${esc(ago(c.creado))}</em></button></li>`).join('')}</ul>`;
+  el.innerHTML = `<h3>💬 Últimos comentarios</h3><ul>${l.map(c => `<li>${comLine(c, byId)}</li>`).join('')}</ul><div class="acts"><button class="sm" data-act="comsall">Ver todos${all.length > 6 ? ' (' + all.length + ')' : ''}</button></div>`;
 }
 const newsDone = () => { try { localStorage.setItem('rec.news', String(NOVEDADES[0]?.id || 0)) } catch (e) { } newsI = 0 };
 
@@ -2517,6 +2533,8 @@ const A = {
   onbskip: () => { try { const v = localStorage.getItem(onbKey()); if (v !== 'done' && S.onb?.auto) localStorage.setItem(onbKey(), String((+v || 0) + 1)) } catch (e) { } S.onb = null; closeSheet() },
   install: () => openInstall(),
   newsopen: () => openNews(),
+  comsall: () => openAllComs(),
+  tvapp: () => openTvApp(),
   comreply: b => setReply({ id: b.dataset.id, alias: b.dataset.v }),
   comreplyx: () => setReply(null),
   compick: b => { S.comPick = S.comPick === b.dataset.id ? null : b.dataset.id; refreshComments(); $(`#coml [data-act=compick][data-id="${CSS.escape(b.dataset.id)}"]`)?.focus() },
