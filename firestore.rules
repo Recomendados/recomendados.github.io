@@ -179,7 +179,8 @@ service cloud.firestore {
         allow create, update: if inGroup(g) && d().uid == me() && r == d().c + '_' + me()
           && d().keys().hasOnly(['c', 'uid', 'e']) && str(d().c, 1, 60)
           && d().e is list && d().e.size() >= 1 && d().e.size() <= 6
-          && d().e.hasOnly(['up', 'love', 'haha', 'wow', 'sad', 'fire']);
+          && d().e.hasOnly(['up', 'love', 'haha', 'wow', 'sad', 'pray', 'heyes', 'fire', 'clap', 'party', 'rofl', 'star', 'cool', 'wink', 'think', 'mind',
+            'scream', 'cry', 'angry', 'roll', 'grim', 'sleep', 'sick', 'skull', 'pop', 'cent', 'eyes', 'raise', 'ok', 'down', 'broken', 'tear']);
         allow delete: if signedIn() && (resource.data.uid == me()
           || get(/databases/$(database)/documents/grupos/$(g)).data.admin == me());
       }

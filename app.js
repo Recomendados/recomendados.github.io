@@ -1,7 +1,7 @@
 import { CONFIG } from './config.js';
 import { UNIVERSOS } from './sagas.js?v=20261221a';
-import { NOVEDADES } from './novedades.js?v=20261229c';
-import { IS_TV } from './tv.js?v=20261229c';
+import { NOVEDADES } from './novedades.js?v=20261229d';
+import { IS_TV } from './tv.js?v=20261229d';
 
 const FB = 'https://www.gstatic.com/firebasejs/13.4.0/';
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
@@ -1759,15 +1759,22 @@ const comsOf = id => (S.coms || []).filter(c => c.item === id);
 const comSeenKey = id => 'rec.cs.' + S.g + '.' + id;
 const comsNew = id => { let seen = 0; try { seen = +localStorage.getItem(comSeenKey(id)) || 0 } catch (e) { } return comsOf(id).filter(c => c.uid !== S.uid && (c.creado || 0) > seen).length };
 const comsMarkSeen = id => { const l = comsOf(id); if (!l.length) return; try { localStorage.setItem(comSeenKey(id), String(Math.max(...l.map(c => c.creado || 0)))) } catch (e) { } };
-// Reacciones: un documento por persona y comentario (reacciones/{comentario}_{uid}) con sus emojis
-const REAC = { up: '👍', love: '❤️', haha: '😂', wow: '😮', sad: '😢', fire: '🔥' };
+// Reacciones: un documento por persona y comentario (reacciones/{comentario}_{uid}) con sus emojis.
+// Se guardan con un código (las reglas de la base de datos solo aceptan estos).
+const REAC = { up: '👍', love: '❤️', haha: '😂', wow: '😮', sad: '😢', pray: '🙏',
+  heyes: '😍', fire: '🔥', clap: '👏', party: '🎉', rofl: '🤣', star: '🤩', cool: '😎', wink: '😉', think: '🤔', mind: '🤯',
+  scream: '😱', cry: '😭', angry: '😡', roll: '🙄', grim: '😬', sleep: '😴', sick: '🤢', skull: '💀', pop: '🍿', cent: '💯',
+  eyes: '👀', raise: '🙌', ok: '👌', down: '👎', broken: '💔', tear: '🥲' };
+const REAC_QUICK = ['up', 'love', 'haha', 'wow', 'sad', 'pray'];
 const reacOf = cid => { const out = {}; for (const r of S.reac || []) if (r.c === cid) for (const e of r.e || []) if (REAC[e]) (out[e] = out[e] || []).push(r.uid); return out };
+const ICO_REAC = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M20.5 11.5A8.5 8.5 0 1 1 12.5 3"/><path d="M8.5 14.5s1.3 1.8 3.5 1.8 3.5-1.8 3.5-1.8"/><path d="M9 9.5h.01M15 9.5h.01" stroke-width="2.6"/><path d="M19 2v6M16 5h6"/></svg>';
 function comHTML(c, isReply) {
-  const r = reacOf(c.id), mine = e => (r[e] || []).includes(S.uid);
+  const r = reacOf(c.id), mine = e => (r[e] || []).includes(S.uid), open = S.comPick === c.id;
   const chips = Object.keys(REAC).filter(e => r[e]?.length).map(e => `<button class="rch${mine(e) ? ' on' : ''}" data-act="comreac" data-id="${esc(c.id)}" data-v="${e}" aria-pressed="${mine(e)}" title="${esc(r[e].map(u => u === S.uid ? 'Tú' : who(u)).join(', '))}">${REAC[e]} <span>${r[e].length}</span></button>`).join('');
-  const pick = S.comPick === c.id ? `<span class="rpick" role="group" aria-label="Elige una reacción">${Object.entries(REAC).map(([e, ch]) => `<button class="rpe${mine(e) ? ' on' : ''}" data-act="comreac" data-id="${esc(c.id)}" data-v="${e}" aria-pressed="${mine(e)}" aria-label="Reaccionar con ${ch}">${ch}</button>`).join('')}</span>` : '';
-  return `<div class="com${c.uid === S.uid ? ' mio' : ''}${isReply ? ' resp' : ''}"><div class="ch"><b>${esc(c.uid === S.uid ? 'Tú' : c.alias || who(c.uid))}</b><em>${esc(ago(c.creado))}${c.editado ? ' · editado' : ''}</em>${c.uid === S.uid || S.groups[S.g]?.doc?.admin === S.uid ? `<button class="cdel" data-act="comdel" data-id="${esc(c.id)}" aria-label="Borrar comentario">Borrar</button>` : ''}</div><p>${esc(c.texto)}</p>
-  <div class="cacts">${chips}<button class="radd" data-act="compick" data-id="${esc(c.id)}" aria-expanded="${S.comPick === c.id}" aria-label="Reaccionar" title="Reaccionar">😊+</button>${pick}<button class="crep" data-act="comreply" data-id="${esc(c.resp && !isReply ? c.id : (c.resp || c.id))}" data-v="${esc(c.uid === S.uid ? 'ti' : c.alias || who(c.uid))}">Responder</button></div></div>`;
+  const pe = e => `<button class="rpe${mine(e) ? ' on' : ''}" data-act="comreac" data-id="${esc(c.id)}" data-v="${e}" aria-pressed="${mine(e)}" aria-label="Reaccionar con ${REAC[e]}">${REAC[e]}</button>`;
+  const pop = open ? `<div class="rpop" role="group" aria-label="Elige una reacción">${REAC_QUICK.map(pe).join('')}<button class="rpe rmore" data-act="commore" data-id="${esc(c.id)}" aria-expanded="${!!S.comMore}" aria-label="Más emojis">${S.comMore ? '−' : '+'}</button>${S.comMore ? `<div class="rall">${Object.keys(REAC).filter(e => !REAC_QUICK.includes(e)).map(pe).join('')}</div>` : ''}</div>` : '';
+  const canDel = c.uid === S.uid || S.groups[S.g]?.doc?.admin === S.uid;
+  return `<div class="com${c.uid === S.uid ? ' mio' : ''}${isReply ? ' resp' : ''}${open ? ' rabierto' : ''}">${pop}<div class="ch"><b>${esc(c.uid === S.uid ? 'Tú' : c.alias || who(c.uid))}</b><em>${esc(ago(c.creado))}${c.editado ? ' · editado' : ''}</em><span class="chr"><button class="radd" data-act="compick" data-id="${esc(c.id)}" aria-expanded="${open}" aria-label="Reaccionar" title="Reaccionar">${ICO_REAC}</button><button class="cdel" data-act="comreply" data-id="${esc(c.resp && !isReply ? c.id : (c.resp || c.id))}" data-v="${esc(c.uid === S.uid ? 'ti' : c.alias || who(c.uid))}">Responder</button>${canDel ? `<button class="cdel" data-act="comdel" data-id="${esc(c.id)}" aria-label="Borrar comentario">Borrar</button>` : ''}</span></div><p>${esc(c.texto)}</p>${chips ? `<div class="cacts">${chips}</div>` : ''}</div>`;
 }
 function comsListHTML(it) {
   const l = comsOf(it.id);
@@ -1788,6 +1795,8 @@ function refreshComments() {
   const it = S.cur?.it, l = $('#coml'); if (!l || S.cur?.ctx !== 'fam' || !it) return;
   l.innerHTML = comsListHTML(it); const n = comsOf(it.id).length; $('#comn').textContent = n ? '(' + n + ')' : ''; comsMarkSeen(it.id);
 }
+document.addEventListener('click', e => { if (S.comPick && !e.target.closest?.('.rpop,.radd')) { S.comPick = null; S.comMore = false; refreshComments() } }, true);
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && S.comPick) { const id = S.comPick; S.comPick = null; S.comMore = false; refreshComments(); $(`#coml [data-act=compick][data-id="${CSS.escape(id)}"]`)?.focus(); e.stopPropagation() } }, true);
 document.addEventListener('input', e => { if (e.target?.id === 'comt' && S.cur?.it) { S.comDraft = S.comDraft || {}; S.comDraft[S.cur.it.id] = e.target.value } });
 async function sendComment(f) {
   const it = S.cur?.it, t = String(new FormData(f).get('t') || '').trim(); if (!it || !t || !S.g) return;
@@ -1803,7 +1812,7 @@ function setReply(r) {
 async function toggleReac(cid, e) {
   const id = cid + '_' + S.uid, cur = (S.reac || []).find(r => r.id === id)?.e || [];
   const next = cur.includes(e) ? cur.filter(x => x !== e) : [...cur, e].slice(0, 6);
-  S.comPick = null;
+  S.comPick = null; S.comMore = false;
   await run(() => next.length ? put(['grupos', S.g, 'reacciones'], id, { c: cid, uid: S.uid, e: next }) : del(['grupos', S.g, 'reacciones'], id));
 }
 
@@ -2537,7 +2546,8 @@ const A = {
   tvapp: () => openTvApp(),
   comreply: b => setReply({ id: b.dataset.id, alias: b.dataset.v }),
   comreplyx: () => setReply(null),
-  compick: b => { S.comPick = S.comPick === b.dataset.id ? null : b.dataset.id; refreshComments(); $(`#coml [data-act=compick][data-id="${CSS.escape(b.dataset.id)}"]`)?.focus() },
+  commore: b => { S.comMore = !S.comMore; refreshComments(); $(`#coml [data-act=commore][data-id="${CSS.escape(b.dataset.id)}"]`)?.focus() },
+  compick: b => { S.comPick = S.comPick === b.dataset.id ? null : b.dataset.id; S.comMore = false; refreshComments(); $(`#coml [data-act=compick][data-id="${CSS.escape(b.dataset.id)}"]`)?.focus() },
   comreac: b => toggleReac(b.dataset.id, b.dataset.v),
   comdel: async b => { if (!await ask('¿Borrar este comentario?', 'Borrar', true)) return; await run(() => del(['grupos', S.g, 'comentarios'], b.dataset.id), 'Comentario borrado') },
   newsclose: () => { newsDone(); render() },

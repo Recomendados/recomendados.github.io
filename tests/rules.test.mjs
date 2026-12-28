@@ -224,6 +224,7 @@ await yes('el grupo ve las reacciones', getDocs(collection(db('miguel'), 'grupos
 await no('quien no es del grupo no ve las reacciones', getDocs(collection(db('pepe'), 'grupos', 'g-cine', 'reacciones')));
 await no('quien no es del grupo no reacciona', R('pepe', ['up']));
 await no('solo valen los emojis de la lista', R('ana', ['caca']));
+await yes('también los emojis de «más»', R('ana', ['heyes', 'pop', 'tear']));
 await no('nadie reacciona en nombre de otro', setDoc(doc(db('miguel'), 'grupos', 'g-cine', 'reacciones', 'c1_ana'), { c: 'c1', uid: 'ana', e: ['up'] }));
 await no('ni con un nombre de ficha que no es el suyo', setDoc(doc(db('ana'), 'grupos', 'g-cine', 'reacciones', 'c9_ana'), { c: 'c1', uid: 'ana', e: ['up'] }));
 await yes('miguel también reacciona', R('miguel', ['fire']));
