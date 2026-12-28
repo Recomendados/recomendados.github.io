@@ -1,7 +1,7 @@
 import { CONFIG } from './config.js';
 import { UNIVERSOS } from './sagas.js?v=20261221a';
-import { NOVEDADES } from './novedades.js?v=20261229a';
-import { IS_TV } from './tv.js?v=20261229a';
+import { NOVEDADES } from './novedades.js?v=20261229b';
+import { IS_TV } from './tv.js?v=20261229b';
 
 const FB = 'https://www.gstatic.com/firebasejs/13.4.0/';
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
@@ -289,7 +289,8 @@ function rtLine(it) {
 function card(it, ctx) {
   const k = K[it.kind] || K.peli, done = ctx === 'fam' ? (it.seenBy || []).includes(S.uid) : it.status === 'terminado';
   const tag = ctx === 'mine' && it.status === 'empezado' ? `<em class="tag">${k.s[1]}</em>` : done && ctx !== 'sugg' ? `<em class="tag ok">${ctx === 'fam' ? (it.kind === 'libro' ? 'Leído por ti' : 'Visto por ti') : k.s[2]}</em>` : '';
-  const by = ctx === 'sugg' ? (it.showWhy ? it.why : '') : it.by ? `Recomendado por ${it.by}` : (ctx === 'fam' && it.addedBy ? `Añadido por ${who(it.addedBy)}` : '');
+  // En el grupo importa quién lo añadió; en las demás listas, quién lo recomendó
+  const by = ctx === 'sugg' ? (it.showWhy ? it.why : '') : ctx === 'fam' && it.addedBy ? `Añadido por ${who(it.addedBy)}` : it.by ? `Recomendado por ${it.by}` : '';
   const nc = ctx === 'fam' ? comsOf(it.id).length : 0, nn = nc ? comsNew(it.id) : 0;
   return `<button class="card" data-act="open" data-ctx="${ctx}" data-id="${esc(it.id)}">${coverHTML(it)}${tag}<span class="t">${esc(it.title)}</span><span class="m">${edadHTML(it)}${esc(meta(it))}</span>${by ? `<span class="by">${esc(by)}</span>` : ''}${rtLine(it)}${nc ? `<span class="cm${nn ? ' cnew' : ''}">💬 ${nc}${nn ? ` · ${nn} ${nn === 1 ? 'nuevo' : 'nuevos'}` : ''}</span>` : ''}</button>`;
 }
