@@ -1,8 +1,8 @@
 import { CONFIG } from './config.js';
 import { UNIVERSOS } from './sagas.js?v=20261221a';
-import { NOVEDADES } from './novedades.js?v=20261229s';
-import { IS_TV } from './tv.js?v=20261229s';
-import * as SN from './sintonia.js?v=20261229s';
+import { NOVEDADES } from './novedades.js?v=20261229t';
+import { IS_TV } from './tv.js?v=20261229t';
+import * as SN from './sintonia.js?v=20261229t';
 
 const FB = 'https://www.gstatic.com/firebasejs/13.4.0/';
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
@@ -489,7 +489,10 @@ async function setSagaCover(k) {
     : await run(() => F.setDoc(D('perfiles', S.uid), { portadas: { [key]: v } }, { merge: true }), v ? 'Portada de la saga cambiada' : 'Portada automática');
   if (ok) { if (!info.own) { S.perfil.portadas = { ...(S.perfil.portadas || {}), [key]: v } } renderSaga(); render() }
 }
-function sagaCard(key, items, ctx) {
+// `items`: las entregas que se ven con los filtros puestos; `full`: todas las que hay en la lista
+// (el contador «X de N en la lista · Y vistas» no depende de filtros como «Vistas» o la búsqueda)
+function sagaCard(key, items, ctx, full) {
+  if (full?.length) items = full;
   const info = sagaInfo(key), total = info.entries?.length || 0, seen = items.filter(x => isSeen(x, ctx)).length;
   const e0 = sagaOrdered(info.entries?.length ? info : { ...info, entries: [] })[0];
   const ck = sagaCoverK(key, info, ctx), ce = ck && (info.entries || []).find(e => e.k === ck), sby = sagaBy(key, info, items, ctx);
@@ -809,11 +812,12 @@ function grid(arr, ctx) {
   if (!f.length && !shared.length && web) return web + `<p class="mut tvnone">En tu lista no hay nada con «${esc(S.q.trim())}».</p>`;
   if (!f.length && !shared.length) return soloSagas && arr.length && !S.q && S.status === 'todos' ? '<div class="empty"><h3>Aún no hay sagas</h3><p>Aquí salen las sagas con dos títulos o más en la lista, y las que crees tú desde la ficha de un título con «Añadir a saga».</p></div>' : empty(ctx, arr.length);
   const by = new Map(); for (const it of f) { const k = sagaKeyOf(it); if (k) { if (!by.has(k)) by.set(k, []); by.get(k).push(it) } }
+  const all = new Map(); if (grp || shared.length) for (const it of arr) { if (!tvOk(it)) continue; const k = sagaKeyOf(it); if (k) { if (!all.has(k)) all.set(k, []); all.get(k).push(it) } }
   const done = new Set(), out = [], kinds = [];
-  for (const k of shared) if (!grp || !by.has(k)) { done.add(k); out.push(sagaCard(k, by.get(k) || [], ctx)); kinds.push('saga') }
+  for (const k of shared) if (!grp || !by.has(k)) { done.add(k); out.push(sagaCard(k, by.get(k) || [], ctx, all.get(k))); kinds.push('saga') }
   for (const it of f) {
     const k = grp && sagaKeyOf(it);
-    if (k && (by.get(k).length > 1 || shared.includes(k) || soloSagas)) { if (!done.has(k)) { done.add(k); out.push(sagaCard(k, by.get(k), ctx)); kinds.push('saga') } }
+    if (k && (by.get(k).length > 1 || shared.includes(k) || soloSagas)) { if (!done.has(k)) { done.add(k); out.push(sagaCard(k, by.get(k), ctx, all.get(k))); kinds.push('saga') } }
     else { out.push(card(it, ctx)); kinds.push(it.kind || 'peli') }
   }
   // En la tele, «Todo» se ve en filas horizontales por tipo, como en las apps de streaming
