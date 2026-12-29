@@ -1,7 +1,7 @@
 import { CONFIG } from './config.js';
 import { UNIVERSOS } from './sagas.js?v=20261221a';
-import { NOVEDADES } from './novedades.js?v=20261229h';
-import { IS_TV } from './tv.js?v=20261229h';
+import { NOVEDADES } from './novedades.js?v=20261229i';
+import { IS_TV } from './tv.js?v=20261229i';
 
 const FB = 'https://www.gstatic.com/firebasejs/13.4.0/';
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
@@ -1869,7 +1869,7 @@ function openTvApp() {
   const url = location.origin + '/tv.apk';
   openSheet(`<h2 style="padding-right:40px">📺 Recomendados en la tele</h2>
   <p>Para teles con Android TV o Google TV, Nvidia Shield y Fire TV de Amazon.</p>
-  <ol class="tvsteps"><li>En la tele, instala la app <b>Downloader</b> (de AFTVnews) desde la tienda de apps.</li><li>Ábrela y escribe esta dirección: <b>recomendados.github.io/tv.apk</b></li><li>Acepta instalar la app. Si la tele te lo pide, permite a Downloader instalar apps.</li><li>Abre «Recomendados» y entra con el móvil: te dará un código para google.com/device.</li></ol>
+  <ol class="tvsteps"><li>En la tele, instala la app <b>Downloader</b> (de AFTVnews) desde la tienda de apps.</li><li>Ábrela, escribe el código <b class="tvcode">6913777</b> y pulsa <b>Go</b>.<br><span class="mut small">Si el código no funcionara, escribe la dirección completa: recomendados.github.io/tv.apk</span></li><li>Acepta instalar la app. Si la tele te lo pide, permite a Downloader instalar apps.</li><li>Abre «Recomendados» y entra con el móvil: te dará un código para google.com/device.</li></ol>
   <p class="mut small">La app avisa sola cuando hay una versión nueva, y también puedes actualizarla desde tu perfil, en la tele.</p>
   <div class="acts"><a class="btnlink" href="${esc(url)}" download>⬇️ Descargar el archivo (tv.apk)</a></div>`, 'tvapp');
 }
