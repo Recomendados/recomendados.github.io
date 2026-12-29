@@ -1,7 +1,7 @@
 import { CONFIG } from './config.js';
 import { UNIVERSOS } from './sagas.js?v=20261221a';
-import { NOVEDADES } from './novedades.js?v=20261229l';
-import { IS_TV } from './tv.js?v=20261229l';
+import { NOVEDADES } from './novedades.js?v=20261229m';
+import { IS_TV } from './tv.js?v=20261229m';
 
 const FB = 'https://www.gstatic.com/firebasejs/13.4.0/';
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
@@ -3039,6 +3039,13 @@ async function loadAdmin() {
     gs.forEach((g, i) => groups.set(g.id, { ...g, mem: mems[i] }));
     const U = id => users.get(id) || (users.set(id, { id, alias: '', grupos: [], ultima: 0, alta: 0 }), users.get(id));
     gs.forEach((g, i) => mems[i].forEach(m => { const u = U(m.id); u.alias = u.alias || m.alias || ''; u.grupos.push(g.id) }));
+    // Quien sigue con la versión antigua: está en el grupo antiguo («Familia») y pasará al nuevo solo al abrir la app
+    const lg = gs.find(g => isLegacy(g.id));
+    if (lg) try {
+      const old = (await F.getDocs(F.collection(db, 'miembros'))).docs.map(d => ({ id: d.id, ...d.data() }));
+      const inNew = new Set(groups.get(lg.id).mem.map(m => m.id));
+      old.filter(m => !inNew.has(m.id)).forEach(m => { const u = U(m.id); u.alias = u.alias || m.alias || ''; u.antiguo = lg.id; groups.get(lg.id).viejos = [...(groups.get(lg.id).viejos || []), m.id] });
+    } catch (e) { console.warn(e) }
     uso.forEach(x => { const u = U(x.id); u.ultima = x.ultima || 0; u.alta = x.alta || 0 });
     users.forEach(u => { if (!u.alias) u.alias = u.id === S.uid ? (S.perfil?.alias || 'Tú') : 'Sin nombre (' + u.id.slice(0, 5) + ')' });
     // Quien entró pero no está en ningún grupo (si ya está en alguno, sobra el aviso)
@@ -3058,9 +3065,11 @@ function renderAdmin() {
   let body;
   if (A.tab === 'grupos') {
     body = [...A.groups.values()].sort((a, b) => (a.nombre || '').localeCompare(b.nombre || '', 'es')).map(g => {
-      const ids = new Set(g.mem.map(m => m.id)), mem = g.mem.map(m => A.users.get(m.id)).filter(Boolean).sort(byAlias);
-      const fuera = [...A.users.values()].filter(u => !ids.has(u.id) && !u.alias.startsWith('Sin nombre')).sort(byAlias);
-      return `<section class="admg"><h3>${esc(g.nombre || g.id)} <span class="mut small">· ${mem.length} miembro${mem.length === 1 ? '' : 's'}${isLegacy(g.id) ? ' · grupo antiguo' : ''}</span></h3>
+      const ids = new Set([...g.mem.map(m => m.id), ...(g.viejos || [])]), mem = g.mem.map(m => A.users.get(m.id)).filter(Boolean).sort(byAlias);
+      const viejos = (g.viejos || []).map(id => A.users.get(id)).filter(Boolean).sort(byAlias);
+      const fuera = [...A.users.values()].filter(u => !ids.has(u.id) && !u.antiguo && !u.alias.startsWith('Sin nombre')).sort(byAlias);
+      return `<section class="admg"><h3>${esc(g.nombre || g.id)} <span class="mut small">· ${mem.length + viejos.length} miembro${mem.length + viejos.length === 1 ? '' : 's'}${isLegacy(g.id) ? ' · grupo antiguo' : ''}</span></h3>
+      ${viejos.length ? `<p class="mut small" style="margin:0">${viejos.map(u => '<b>' + esc(u.alias) + '</b>').join(', ')} ${viejos.length === 1 ? 'sigue' : 'siguen'} con la versión antigua de la app: ${viejos.length === 1 ? 'pasará' : 'pasarán'} a este grupo solo, sin perder nada, la próxima vez que ${viejos.length === 1 ? 'la abra' : 'la abran'}.</p>` : ''}
       <ul class="admm">${mem.map(u => `<li><span>${esc(u.alias)}${u.id === g.admin ? ' <em class="mut small">administra</em>' : ''}</span>${u.id === g.admin ? '' : `<button class="sm ghost danger" data-act="admrm" data-g="${esc(g.id)}" data-u="${esc(u.id)}" aria-label="Sacar a ${esc(u.alias)} de ${esc(g.nombre || '')}">Sacar</button>`}</li>`).join('')}</ul>
       ${fuera.length ? `<div class="admadd"><select data-g="${esc(g.id)}" aria-label="Persona para añadir a ${esc(g.nombre || '')}"><option value="">Añadir a alguien…</option>${fuera.map(u => `<option value="${esc(u.id)}">${esc(u.alias)}</option>`).join('')}</select><button class="sm" data-act="admadd" data-g="${esc(g.id)}">Añadir</button></div>` : ''}</section>`;
     }).join('');
@@ -3070,7 +3079,7 @@ function renderAdmin() {
     body = (sin.length ? `<section class="admg"><h3>Sin grupo <span class="mut small">· ${sin.length}</span></h3><p class="mut small" style="margin:0">Entraron pero no crearon un grupo ni usaron una invitación. Si les metes en uno, al volver a abrir la app solo tendrán que confirmar su nombre.</p>
       <ul class="admm">${sin.map(u => { const ya = (u.pend.grupos || []).map(g => gname(g)); return `<li class="admp"><span><b>${esc(u.alias)}</b>${u.email ? `<br><span class="mut small">${esc(u.email)}</span>` : ''}${ya.length ? `<br><span class="mut small">Añadido a ${esc(ya.join(', '))}: entrará al abrir la app</span>` : `<br><span class="mut small">${u.pend.creado ? 'Entró ' + esc(ago(u.pend.creado)) : ''}</span>`}</span>
         <span class="admadd"><select data-u="${esc(u.id)}" aria-label="Grupo para ${esc(u.alias)}"><option value="">Grupo…</option>${gopts}</select><button class="sm" data-act="admaddp" data-u="${esc(u.id)}">Añadir</button><button class="sm ghost" data-act="admdropp" data-u="${esc(u.id)}" aria-label="Quitar a ${esc(u.alias)} de esta lista">Quitar</button></span></li>` }).join('')}</ul></section>` : '')
-      + `<ul class="admu">${[...A.users.values()].filter(u => u.grupos.length || !u.pend).sort(byAlias).map(u => `<li><b>${esc(u.alias)}</b><span class="mut small">${u.grupos.length ? u.grupos.map(g => esc(gname(g))).join(' · ') : 'sin grupo'} — ${esc(last(u))}</span></li>`).join('')}</ul>
+      + `<ul class="admu">${[...A.users.values()].filter(u => u.grupos.length || !u.pend).sort(byAlias).map(u => `<li><b>${esc(u.alias)}</b><span class="mut small">${u.grupos.length ? u.grupos.map(g => esc(gname(g))).join(' · ') : u.antiguo ? esc(gname(u.antiguo)) + ' (versión antigua: pasará al abrir la app)' : 'sin grupo'} — ${esc(last(u))}</span></li>`).join('')}</ul>
     <p class="mut small">A quien ya está en algún grupo lo metes o sacas de otros en «Grupos».</p>`;
   }
   openSheet(head + body + '<p class="mut small">Solo tú ves esto. No se ven las listas personales ni las notas de nadie.</p>', 'admin', true);
