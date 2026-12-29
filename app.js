@@ -1,8 +1,8 @@
 import { CONFIG } from './config.js';
 import { UNIVERSOS } from './sagas.js?v=20261221a';
-import { NOVEDADES } from './novedades.js?v=20261229v';
-import { IS_TV } from './tv.js?v=20261229v';
-import * as SN from './sintonia.js?v=20261229v';
+import { NOVEDADES } from './novedades.js?v=20261229w';
+import { IS_TV } from './tv.js?v=20261229w';
+import * as SN from './sintonia.js?v=20261229w';
 
 const FB = 'https://www.gstatic.com/firebasejs/13.4.0/';
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
@@ -823,8 +823,7 @@ function grid(arr, ctx) {
   // En la tele, «Todo» se ve en filas horizontales por tipo, como en las apps de streaming
   if (IS_TV && S.kind === 'todo') {
     const T = [['peli', 'Películas'], ['serie', 'Series'], ['libro', 'Libros'], ['saga', 'Sagas']];
-    const tn = ctx === 'mine' && !(S.q || '').trim() && Object.keys(S.mem).length > 1 ? '<section class="dsec tvrow tvtn"><button class="tvtnb" data-act="tonight">🍿 ¿Qué vemos esta noche?<small>Elige quién está en el sofá y te digo qué os puede gustar a todos</small></button></section>' : '';
-    return web + tn + T.map(([k, t]) => { const h = out.filter((_, i) => kinds[i] === k); return h.length ? `<section class="dsec tvrow"><h3>${t} <span class="mut">${h.length}</span></h3><div class="srow">${h.join('')}</div></section>` : '' }).join('');
+    return web + T.map(([k, t]) => { const h = out.filter((_, i) => kinds[i] === k); return h.length ? `<section class="dsec tvrow"><h3>${t} <span class="mut">${h.length}</span></h3><div class="srow">${h.join('')}</div></section>` : '' }).join('');
   }
   return `<div class="grid">${out.join('')}</div>`;
 }
@@ -1033,6 +1032,7 @@ function render() {
   { const nw = $('#newsw'), nh = newsBar(); if (nw && nw.dataset.h !== nh) { nw.innerHTML = nh; nw.dataset.h = nh } }
   const html = installBar() + (S.tab === 'mi-lista' ? dupBar(S.mine, 'mine') + grid(S.mine, 'mine') : S.tab === 'grupo' ? famView() : S.tab === 'recomendaciones' ? inboxView() : discoverView());
   if (IS_TV) tvPaint(v, html); else v.innerHTML = html;
+  tnNav();
 }
 // Tele: al llegar datos nuevos no se redibuja la lista si no ha cambiado nada; y si cambia, se conserva el título
 // seleccionado y la posición de cada fila (antes el foco desaparecía y volvía, y parecía que se atascaba)
@@ -1905,6 +1905,12 @@ async function juntosMostrar(opts, err, titulo) {
 }
 
 /* ---------- tele: ¿Qué vemos esta noche? ---------- */
+function tnNav() {
+  if (!IS_TV) return; const tw = $('.tabs .tw'); if (!tw) return;
+  let b = tw.querySelector('.tvtnav');
+  if (!b) { b = document.createElement('button'); b.type = 'button'; b.className = 'tvtnav'; b.dataset.act = 'tonight'; b.textContent = '🍿 Esta noche'; b.setAttribute('aria-label', '¿Qué vemos esta noche?'); tw.querySelector('a[href="#descubrir"]')?.after(b) }
+  b.hidden = !(S.uid && S.g && Object.keys(S.mem || {}).length > 1);
+}
 const tnKey = () => 'rec.tn.' + S.g;
 function tnState() {
   if (S.tn?.g === S.g) return S.tn;

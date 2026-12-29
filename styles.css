@@ -747,11 +747,10 @@ html.tv .toggle input:focus{outline:4px solid var(--acc);outline-offset:3px}
 .acts.qa>:last-child:nth-child(odd){grid-column:1/-1}
 /* Tele: panel de búsqueda con «Hablar» primero */
 html.tv #tvq [data-tvmic]{flex:none;font-size:18px;min-height:52px;padding:0 20px}
-/* ¿Qué vemos esta noche? (tele) */
-.tvtn{padding-top:4px}
-.tvtnb{display:grid;gap:4px;text-align:left;width:min(720px,100%);padding:20px 26px;border-radius:18px;border:2px solid transparent;background:linear-gradient(120deg,var(--red),color-mix(in srgb,var(--red) 55%,#4b1d7a));color:#fff;font:inherit;font-size:26px;font-weight:800;cursor:pointer}
-.tvtnb small{font-size:16px;font-weight:500;opacity:.9}
-.tvtnb:focus,.tvtnb:focus-visible{outline:4px solid var(--acc);outline-offset:3px;transform:scale(1.02)}
+/* ¿Qué vemos esta noche? (tele): botón en la barra de pestañas, junto a Descubrir */
+html.tv .tabs .tvtnav{all:unset;flex:0 0 auto;cursor:pointer;padding:12px 18px 10px;font-size:17px;font-weight:700;color:var(--mut);white-space:nowrap;border-bottom:3px solid transparent;border-radius:10px}
+html.tv .tabs .tvtnav[hidden]{display:none}
+html.tv .tabs .tvtnav:focus{color:var(--ink);outline:4px solid var(--acc);outline-offset:3px;border-radius:12px;box-shadow:0 0 0 8px color-mix(in srgb,var(--acc) 25%,transparent)}
 .tnp{display:flex;flex-wrap:wrap;gap:12px}
 .tnb{display:grid;justify-items:center;gap:8px;min-width:110px;padding:14px 12px;border-radius:16px;border:2px solid var(--line);background:var(--card);color:var(--ink);font:inherit;font-weight:700;cursor:pointer;opacity:.6}
 .tnb .av{width:54px;height:54px;font-size:22px}
