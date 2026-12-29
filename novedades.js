@@ -1,6 +1,23 @@
 // Últimas novedades de la app (la primera es la más reciente). Se muestran en la cinta de la parte de arriba.
 // id: único y creciente; t: texto corto (cabe en una línea del móvil); d: fecha y hora con zona (AAAA-MM-DDTHH:MM:SS+01:00); tab/act: a dónde lleva al tocarla.
 export const NOVEDADES = [
+  { id: 37, d: '2026-12-30T00:07:00+01:00', t: '⭐ Puntúa al añadir un título si ya lo has visto o leído', tab: 'mi-lista' },
+  { id: 36, d: '2026-12-29T23:38:00+01:00', t: '📷 Pon foto a tu perfil y, si eres admin, a tu grupo', tab: 'grupo' },
+  { id: 35, d: '2026-12-29T23:37:00+01:00', t: '🎬 Al elegir una película o serie, el director se rellena solo', tab: 'mi-lista' },
+  { id: 34, d: '2026-12-29T23:13:00+01:00', t: '📊 Las estadísticas del grupo cuentan solo la lista común', tab: 'grupo' },
+  { id: 33, d: '2026-12-29T23:00:00+01:00', t: '🍿 En la tele, «Esta noche»: di quién está en el sofá y te propone qué ver', tab: 'grupo' },
+  { id: 32, d: '2026-12-29T22:38:00+01:00', t: '🖥️ En el ordenador, las ventanas tienen borde y sombra', tab: 'mi-lista' },
+  { id: 31, d: '2026-12-29T22:22:00+01:00', t: '📚 El contador de cada saga cuenta toda la lista, no solo lo filtrado', tab: 'mi-lista' },
+  { id: 30, d: '2026-12-29T19:52:00+01:00', t: '⭐ Pasa el ratón por las estrellas para ver la nota antes de ponerla', tab: 'mi-lista' },
+  { id: 29, d: '2026-12-29T18:09:00+01:00', t: '🤝 «Sintonía» en el grupo: con quién coincides y tu nota probable', tab: 'grupo' },
+  { id: 28, d: '2026-12-29T16:21:00+01:00', t: '🗑️ Ya puedes eliminar tu cuenta desde tu perfil', tab: 'grupo' },
+  { id: 27, d: '2026-12-29T14:21:00+01:00', t: '✉️ Al crear un grupo, invita por WhatsApp o con un enlace', tab: 'grupo' },
+  { id: 26, d: '2026-12-29T00:23:00+01:00', t: '💬 Responde a los comentarios y reacciona con emojis', tab: 'grupo' },
+  { id: 25, d: '2026-12-28T23:58:00+01:00', t: '💬 «Últimos comentarios» del grupo al final de la página', tab: 'grupo' },
+  { id: 24, d: '2026-12-27T21:00:00+01:00', t: '🖼️ Elige la portada de tus sagas', tab: 'mi-lista' },
+  { id: 23, d: '2026-12-26T20:53:00+01:00', t: '🔎 Al añadir, si no sale como película busca también series (y al revés)', tab: 'mi-lista' },
+  { id: 22, d: '2026-12-26T19:35:00+01:00', t: '🔄 La app se actualiza sola cuando hay una versión nueva', tab: 'mi-lista' },
+  { id: 21, d: '2026-12-24T19:42:00+01:00', t: '📺 App para Android TV y Fire TV: se entra con el móvil y va con el mando', act: 'tvapp' },
   { id: 20, d: '2026-12-24T18:40:00+01:00', t: '▶️ Toca el logo de una plataforma en la ficha para abrir el título en ese servicio', tab: 'mi-lista' },
   { id: 19, d: '2026-12-24T12:25:00+01:00', t: '🛠️ Adiós a los avisos falsos de «cambios sin guardar»; confirmaciones dentro de la app', tab: 'grupo' },
   { id: 18, d: '2026-12-23T23:40:00+01:00', t: '▶️ El tráiler arranca a pantalla limpia; gira el móvil para verlo a pantalla completa', tab: 'mi-lista' },

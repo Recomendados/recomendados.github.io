@@ -1,8 +1,8 @@
 import { CONFIG } from './config.js';
 import { UNIVERSOS } from './sagas.js?v=20261221a';
-import { NOVEDADES } from './novedades.js?v=20261230c';
-import { IS_TV } from './tv.js?v=20261230c';
-import * as SN from './sintonia.js?v=20261230c';
+import { NOVEDADES } from './novedades.js?v=20261230d';
+import { IS_TV } from './tv.js?v=20261230d';
+import * as SN from './sintonia.js?v=20261230d';
 
 const FB = 'https://www.gstatic.com/firebasejs/13.4.0/';
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
