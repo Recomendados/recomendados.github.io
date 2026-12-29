@@ -1,7 +1,8 @@
 import { CONFIG } from './config.js';
 import { UNIVERSOS } from './sagas.js?v=20261221a';
-import { NOVEDADES } from './novedades.js?v=20261229n';
-import { IS_TV } from './tv.js?v=20261229n';
+import { NOVEDADES } from './novedades.js?v=20261229q';
+import { IS_TV } from './tv.js?v=20261229q';
+import * as SN from './sintonia.js?v=20261229q';
 
 const FB = 'https://www.gstatic.com/firebasejs/13.4.0/';
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
@@ -41,18 +42,6 @@ const avgAll = f => { const ids = new Set([...Object.keys(f?.votos || {}), ...Ob
 const isLegacy = g => String(g || '').startsWith('legado-');
 const myVote = key => S.perfil?.notas?.[key] ?? 0;
 // Media de la nota en el grupo actual: votos de cada miembro en el grupo (o, en «Familia», los antiguos de quien aún no se ha pasado a la versión nueva).
-// Sintonía entre dos miembros del grupo: parecido de sus notas en los títulos que ambos han puntuado
-// (cada punto de diferencia media resta un 10 %). Con menos de 3 títulos en común no se calcula.
-function sintonia(a, b) {
-  const na = S.gv[a]?.notas || {}, nb = S.gv[b]?.notas || {};
-  const common = Object.keys(na).filter(k => na[k] > 0 && nb[k] > 0);
-  const both = S.fam.filter(x => (x.seenBy || []).includes(a) && x.seenBy.includes(b)).length;
-  if (common.length < 3) return { n: common.length, pct: null, both, fav: [] };
-  const diff = common.reduce((t, k) => t + Math.abs(na[k] - nb[k]), 0) / common.length;
-  const fav = common.filter(k => na[k] >= 8 && nb[k] >= 8).sort((x, y) => (nb[y] + na[y]) - (nb[x] + na[x]));
-  return { n: common.length, pct: Math.max(0, Math.round(100 - diff * 10)), both, fav };
-}
-const sintTxt = r => r.pct == null ? `aún pocos títulos puntuados en común (${r.n})` : `${r.pct} % · ${r.n} título${r.n === 1 ? '' : 's'} en común`;
 function avgK(key) {
   const f = S.fichas[key], leg = isLegacy(S.g), ids = leg ? new Set([...Object.keys(S.mem), ...Object.keys(S.legacyMem || {})]) : Object.keys(S.mem);
   const v = [...ids].map(uid => S.gv[uid] ? (S.gv[uid].notas?.[key] || 0) : (leg ? voteOf(f, uid) : 0)).filter(n => n > 0);
@@ -859,18 +848,19 @@ function sagaRow(it) {
   ${inc && it.state === 'nueva' ? `<div class="acts"><button class="pri sm" data-act="keepsaga" data-id="${esc(it.id)}">Guardar en mis sagas</button><button class="sm" data-act="envsaga" data-id="${esc(it.id)}">Ver</button><button class="sm ghost" data-act="discard" data-id="${esc(it.id)}">Descartar</button></div>` : `<em class="tag">${st}</em><div class="acts"><button class="sm" data-act="envsaga" data-id="${esc(it.id)}">Ver la saga</button></div>`}</div></article>`;
 }
 function famView() {
-  const seg = `<div class="seg" style="margin-bottom:14px"><button data-act="famview" data-v="comun" aria-pressed="${S.famView === 'comun'}">Lista común</button><button data-act="famview" data-v="cada" aria-pressed="${S.famView === 'cada'}">Listas de cada uno</button></div>`;
+  const seg = `<div class="seg" style="margin-bottom:14px"><button data-act="famview" data-v="comun" aria-pressed="${S.famView === 'comun'}">Lista común</button><button data-act="famview" data-v="cada" aria-pressed="${S.famView === 'cada'}">Listas de cada uno</button><button data-act="famview" data-v="sint" aria-pressed="${S.famView === 'sint'}">Sintonía</button></div>`;
   const gbar = `<div class="gbar"><button class="gsel" data-act="groups" aria-label="Cambiar de grupo">👥 <b>${esc(gName(S.g))}</b> ▾</button><button class="sm ghost" data-act="managegroup">Gestionar e invitar</button></div>`;
   const solo = !isLegacy(S.g) && S.mem[S.uid] && Object.keys(S.mem).length === 1
     ? `<div class="soloinv"><p><b>Aún solo estás tú en «${esc(gName(S.g))}».</b> Invita a alguien para empezar a recomendaros cosas.</p><button class="pri sm" data-act="invite">Invitar</button></div>` : '';
   if (S.famView === 'comun') return gbar + solo + seg + dupBar(S.fam, 'fam') + grid(S.fam, 'fam');
+  if (S.famView === 'sint') return gbar + solo + seg + sintView();
   const pub = Object.entries(S.mem).filter(([id, m]) => id !== S.uid && m?.publico).sort((a, b) => (a[1].alias || '').localeCompare(b[1].alias || ''));
   const mine = S.mem[S.uid]?.publico;
   if (!pub.length) return gbar + seg + `<div class="empty"><h3>Nadie comparte su lista todavía</h3><p>Cada persona decide si enseña su lista personal con el botón «Compartir mi lista», arriba. ${mine ? 'La tuya ya es visible para el grupo.' : 'La tuya ahora mismo es privada.'}</p><button data-act="shareapp">${mine ? 'Dejar de compartir la mía' : 'Compartir mi lista'}</button></div>`;
   if (!pub.some(([id]) => id === S.otherId)) watchOther(pub[0][0]);
   const chips = `<div class="chips" style="margin-bottom:14px" role="group" aria-label="Persona">${pub.map(([id, m]) => `<button data-act="otherpick" data-v="${esc(id)}" aria-pressed="${id === S.otherId}">${esc(m.alias)}</button>`).join('')}</div>`;
-  const list = filt(S.other, 'other'), sr = sintonia(S.uid, S.otherId);
-  const sint = `<p class="sintchip" title="Parecido entre vuestras notas en los títulos que habéis puntuado los dos">🎯 Sintonía contigo: <b>${sr.pct != null ? sr.pct + ' %' : '—'}</b> <span class="mut small">${esc(sr.pct != null ? `${sr.n} títulos en común` : sintTxt(sr))}</span> <button class="linkish" data-act="stats">Ver todas</button></p>`;
+  const list = filt(S.other, 'other'), sr = sintCalc().res.find(r => r.id === S.otherId);
+  const sint = sr ? `<p class="sintchip">🎯 Sintonía contigo: <b>${sr.pct != null ? sr.pct + ' %' : '—'}</b> <span class="mut small">${esc(sintExpl(sr))}</span> <button class="linkish" data-act="sintp" data-v="${esc(S.otherId)}">Ver detalle</button></p>` : '';
   return gbar + seg + chips + sint + (S.otherLoading ? '<p class="mut">Cargando…</p>' : list.length ? grid(S.other, 'other') : `<div class="empty"><p>${S.other.length ? 'Nada con estos filtros.' : 'Su lista está vacía.'}</p></div>`);
 }
 function watchOther(id) {
@@ -1246,7 +1236,7 @@ function hideZoom() {
 function closeZoom() { if (hideZoom() && S.zoomHist) { S.zoomHist = false; S.popping = true; history.back() } }
 document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && !$('#zoom').hidden) closeZoom() });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#zoom').hidden) { e.stopPropagation(); closeZoom() } }, true);
-const refreshDetail = () => { if (S.sheet === 'item' && S.cur) openItem(S.cur.ctx, S.cur.id, true) };
+const refreshDetail = () => { if (S.sheet === 'item' && S.cur) openItem(S.cur.ctx, S.cur.id, true); else if (S.sheet === 'sintp' && S.sintP) openSintPerson(S.sintP, true) };
 const srcOf = ctx => ({ prev: S.prev || [], other: S.other, mine: S.mine, fam: S.fam, inbox: S.inbox, sent: S.sent, sugg: S.sugg.map((x, i) => ({ ...x, id: String(i) })) }[ctx] || []);
 function links(it) {
   const f = fichaOf(it), q = [it.title, it.year || f?.year].filter(Boolean).join(' ');
@@ -1359,7 +1349,7 @@ function openItem(ctx, id, keep) {
   // (abajo del todo, tras el reparto, no se veían, sobre todo en la tele)
   if (c && ['sugg', 'prev', 'inbox', 'other'].includes(ctx)) { top = c.replace('<div class="acts">', '<div class="acts qa">') + top; c = '' }
   openSheet(`<div class="det">${posterOf(it) ? `<button class="cvbtn" data-act="zoom" aria-label="Ver la portada a pantalla completa">${coverHTML(it)}</button>` : coverHTML(it)}<div><span class="kind">${edadHTML(it)}${k.n}${(it.year || f?.year) ? ' · ' + esc(it.year || f.year) : ''}</span>${it.kind !== 'libro' && edadOf(it) != null ? `<span class="mut small">${edadOf(it) ? esc(EDAD_T[edadOf(it)] || '') : 'Sin calificación por edades en España'}</span>` : ''}<h2>${esc(it.title)}</h2>${(it.creator || f?.creator) ? `<p class="m">${creatorLinks(it, String(it.creator || f.creator))}</p>` : ''}${line ? `<p class="by">${esc(line)}</p>` : ''}</div><div class="drest"><div id="shv" hidden></div><div class="dlinks">${sagaLinkOrAdd(it, ctx)}${trailerOf(it) ? `<button class="dlink" data-act="trailer">${DI.play}<span>Tráiler</span></button>` : ''}<button class="dlink" data-act="similar">${DI.sim}<span>Similares</span></button></div>
-   ${it.note ? `<p class="note">${esc(it.note)}</p>` : ''}${top ? `<div class="mine">${top}</div>` : ''}</div></div>${clipsHTML(it)}${infoHTML(it)}${castHTML(it)}${c}
+   ${it.note ? `<p class="note">${esc(it.note)}</p>` : ''}${top ? `<div class="mine">${top}</div>` : ''}${probHTML(it)}</div></div>${clipsHTML(it)}${infoHTML(it)}${castHTML(it)}${c}
    <p class="mut small">Ver en: ${links(it).map(([n, u]) => `<a href="${esc(safeUrl(u))}" target="_blank" rel="noopener">${esc(n)}</a>`).join(' · ')}</p>${ctx === 'fam' ? commentsHTML(it) : ''}`, 'item', keep);
   if (!keep) enrich(it, false);
   loadDeep(it);
@@ -1657,6 +1647,132 @@ async function sagaSugg(add, soon) {
 }
 const entryRec = e => ({ kind: e.kind || (e.type === 'tv' ? 'serie' : 'peli'), ref: e.ref || (e.id ? { src: 'tmdb', type: e.type || 'movie', id: e.id } : null), title: e.title, year: String(e.date || '').slice(0, 4), date: e.date || '', creator: e.creator || '', poster: e.poster ? (String(e.poster).startsWith('http') ? e.poster : img(e.poster)) : '' });
 
+/* ---------- En sintonía ---------- */
+// El cálculo está en sintonia.js (funciones puras). Aquí solo se preparan los perfiles con lo que la app
+// ya tiene cargado: notas del grupo (votos), lista del grupo (quién añadió y quién vio cada título),
+// mis listas y envíos, y las listas personales de quien las comparte en el grupo (las únicas que se pueden leer).
+const SL = {}; let slBusy = false, slVer = 0, SC = null;
+const SL_TTL = 30 * 60e3; // las listas compartidas se leen como mucho una vez cada media hora
+const estadoDe = it => it.status === 'terminado' ? 'visto' : it.status === 'empezado' ? 'empezado' : 'pendiente';
+const sintMiembros = () => Object.keys(S.mem || {}).filter(id => S.mem[id]?.alias);
+async function loadSintListas() {
+  if (slBusy || !S.g || !S.uid) return; const g = S.g;
+  const ids = sintMiembros().filter(id => id !== S.uid && S.mem[id]?.publico && !(SL[id] && Date.now() - SL[id].t < SL_TTL));
+  if (!ids.length) return; slBusy = true;
+  try {
+    for (const id of ids) {
+      if (S.otherId === id && !S.otherLoading && S.other.length) { SL[id] = { t: Date.now(), items: S.other }; continue }
+      try { const q = await F.getDocs(F.collection(db, 'usuarios', id, 'items')); SL[id] = { t: Date.now(), items: q.docs.map(d => ({ id: d.id, ...d.data() })) } }
+      catch (e) { SL[id] = { t: Date.now(), items: null } }
+    }
+  } finally { slBusy = false; slVer++; if (S.g === g) { render(); refreshDetail() } }
+}
+function perfilSint(id) {
+  const notas = {}, estados = {}, add = (k, e) => (estados[k] ??= []).push(e);
+  for (const [k, n] of Object.entries(id === S.uid ? notasDe(S.uid) : (S.gv[id]?.notas || {}))) if (n > 0) notas[k] = n;
+  for (const it of (id === S.uid ? S.mine : SL[id]?.items) || []) add(fkey(it), estadoDe(it));
+  for (const it of S.fam) { const k = fkey(it); if (it.addedBy === id) add(k, 'recomendado'); if ((it.seenBy || []).includes(id)) add(k, 'visto') }
+  if (id === S.uid) for (const x of S.sent) if (x.kind !== 'saga') add(fkey(x), 'recomendado');
+  return { id, notas, estados };
+}
+// Se recalcula solo si ha cambiado algo de lo que depende (al cambiar de pantalla no se repite nada)
+function sintCalc() {
+  const deps = [S.g, S.uid, S.gv, S.fam, S.mine, S.sent, S.mem, S.perfil?.notas, slVer];
+  if (SC && SC.deps.every((d, i) => d === deps[i])) return SC;
+  const yo = perfilSint(S.uid), otros = sintMiembros().filter(id => id !== S.uid).map(perfilSint), by = Object.fromEntries(otros.map(p => [p.id, p]));
+  const res = SN.afinidades(yo, otros);
+  SC = { deps, yo, res, by, vec: res.map(af => ({ perfil: by[af.id], af })) };
+  return SC;
+}
+const plural = (n, a, b) => `${n} ${n === 1 ? a : b}`;
+function sintExpl(r) {
+  const tc = r.comunes.length;
+  if (r.base === 'notas') return `Coincidís en ${plural(r.notas, 'nota', 'notas')}${tc > r.notas ? ` · ${plural(tc, 'título', 'títulos')} en común` : ''}`;
+  if (r.base === 'listas') return `Tenéis ${plural(tc, 'título', 'títulos')} en común · sintonía estimada, aún faltan notas en común`;
+  if (r.motivo === 'pocas-notas') return `Faltan datos: ${plural(r.notas, 'nota', 'notas')} en común (hacen falta ${SN.UMBRAL.notasMin})`;
+  if (r.motivo === 'pocos-titulos') return `Faltan datos: aún tenéis pocos títulos en común`;
+  return 'Faltan datos: aún no tenéis títulos ni notas en común';
+}
+const avHue = id => [...String(id)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7);
+const avatar = (id, name, big) => `<span class="av${big ? ' big' : ''}" aria-hidden="true" style="--h:${avHue(id)}">${esc((String(name || '?').trim()[0] || '?').toUpperCase())}</span>`;
+const pctHTML = r => r.pct != null ? `<b>${r.pct} %</b>${r.estimada ? '<small>estimada</small>' : ''}` : '<small>Faltan datos</small>';
+function sintView() {
+  loadSintListas();
+  const { res } = sintCalc();
+  if (!res.length) return '<div class="empty"><h3>Aún solo estás tú</h3><p>Cuando haya más gente en el grupo verás con quién coincides en gustos.</p></div>';
+  const any = res.some(r => r.pct != null);
+  const rows = res.map(r => { const nm = S.mem[r.id]?.alias || who(r.id), ex = sintExpl(r);
+    return `<li><button class="sintp" data-act="sintp" data-v="${esc(r.id)}" aria-label="${esc(nm)}: ${r.pct != null ? r.pct + ' % de sintonía' + (r.estimada ? ' estimada' : '') : 'faltan datos'}. ${esc(ex)}">${avatar(r.id, nm)}<span class="sn"><b>${esc(nm)}</b><small>${esc(ex)}</small>${r.pct != null ? `<span class="sbar${r.estimada ? ' est' : ''}" aria-hidden="true"><i style="width:${r.pct}%"></i></span>` : ''}</span><span class="sp">${pctHTML(r)}</span></button></li>` }).join('');
+  const priv = sintMiembros().some(id => id !== S.uid && !S.mem[id]?.publico) ? '<p class="mut small">De quien no comparte su lista personal solo cuentan sus notas y lo que ha añadido o visto en la lista del grupo.</p>' : '';
+  return `<section class="sintv" aria-label="Sintonía con cada persona del grupo">
+   <p class="mut small">Cuánto coincides en gustos con cada persona del grupo. Cuenta sobre todo el parecido de vuestras notas en los mismos títulos; mientras faltan notas, se estima por los títulos que tenéis en común (los raros cuentan más que los que tiene todo el mundo).</p>
+   ${any ? `<ul class="sintl">${rows}</ul>` : '<div class="empty"><h3>Aún no hay datos para calcular la sintonía</h3><p>Guarda en tu lista lo que has visto o leído y puntúa algunos títulos que conozcas. Con unas cuantas notas en común con alguien ya se puede calcular.</p></div>'}
+   ${quickRateHTML()}${priv}</section>`;
+}
+// Puntuar rápido unos cuantos títulos conocidos (opcional): primero lo que ya has visto sin nota, luego lo más puntuado del grupo
+function quickRateCands() {
+  const mine = notasDe(S.uid), seen = new Set(), out = [];
+  const push = (ctx, it) => { const k = fkey(it); if (seen.has(k) || mine[k] > 0 || it.kind === 'saga' || S.qskip?.has(k)) return; seen.add(k); out.push({ ctx, it, k }) };
+  for (const it of S.mine) if (it.status === 'terminado') push('mine', it);
+  for (const it of S.fam) if ((it.seenBy || []).includes(S.uid)) push('fam', it);
+  const cnt = {}; for (const [id, v] of Object.entries(S.gv)) if (id !== S.uid) for (const [k, n] of Object.entries(v.notas || {})) if (n > 0) cnt[k] = (cnt[k] || 0) + 1;
+  for (const k of Object.keys(cnt).sort((a, b) => cnt[b] - cnt[a])) {
+    if (out.length >= 8) break; const f = S.fichas[k]; if (!f?.title || !f.ref) continue;
+    const it = { kind: f.kind, title: f.title, ref: f.ref, poster: f.poster || '', year: f.year || '' }; if (fkey(it) === k) push('known', it);
+  }
+  return out;
+}
+function quickRateHTML() {
+  const c = quickRateCands().slice(0, 4); S.qr = c; if (!c.length) return '';
+  return `<div class="qrate"><h3 class="sth">Afina tu sintonía</h3><p class="mut small">Si quieres, puntúa algunos títulos que conozcas: cuantas más notas en común, más fiable.</p>
+   <ul>${c.map((x, i) => `<li data-qi="${i}"><span class="qt"><b>${esc(x.it.title)}</b><small class="mut">${esc(K[x.it.kind]?.n || '')}${x.ctx === 'known' ? ' · puntuado en el grupo' : x.ctx === 'mine' ? ' · visto, sin nota' : ''}</small></span>${halfStars('qrate', 0)}${x.ctx === 'known' ? `<button class="ghost sm" data-act="qskip">${x.it.kind === 'libro' ? 'No lo he leído' : 'No lo he visto'}</button>` : '<span></span>'}</li>`).join('')}</ul></div>`;
+}
+// Índice clave → título para el detalle (sin lecturas: listas y fichas ya cargadas)
+function keyIndex() {
+  const m = new Map();
+  for (const l of [S.mine, S.fam, ...Object.values(SL).map(x => x.items || [])]) for (const it of l) { const k = fkey(it); if (!m.has(k)) m.set(k, { ...pick(it), note: '' }) }
+  return m;
+}
+function objOfKey(k) {
+  const it = keyIndex().get(k); if (it) return it;
+  const f = S.fichas[k]; if (!f?.title) return null;
+  const x = { kind: f.kind, title: f.title, creator: f.creator || '', year: f.year || '', note: '', ref: f.ref || null, poster: f.poster || '' };
+  return fkey(x) === k ? x : null;
+}
+const ESTADO_T = { recomendado: 'lo recomendó', visto: 'visto', puntuado: 'puntuado', empezado: 'empezado', pendiente: 'pendiente' };
+function openSintPerson(id, keep) {
+  const C = sintCalc(), r = C.res.find(x => x.id === id), p = C.by[id]; if (!r || !p) return;
+  loadSintListas(); S.sintP = id;
+  const nm = S.mem[id]?.alias || who(id), ki = keyIndex(), tt = k => ki.get(k)?.title || S.fichas[k]?.title || '', yo = C.yo, mn = yo.notas, on = p.notas;
+  const n2 = k => `<span class="nn"><span>Tú <b>${mn[k]}</b></span><span>${esc(nm)} <b>${on[k]}</b></span></span>`;
+  const rowT = (k, extra = '') => `<li><button class="linkish" data-act="sintview" data-v="${esc(k)}">${esc(tt(k))}</button>${extra}</li>`;
+  const comN = r.notasComunes.filter(tt);
+  const coinc = comN.filter(k => Math.abs(mn[k] - on[k]) <= 1).sort((a, b) => (on[b] + mn[b]) - (on[a] + mn[a])).slice(0, 8);
+  const desac = comN.filter(k => Math.abs(mn[k] - on[k]) >= 3).sort((a, b) => Math.abs(mn[b] - on[b]) - Math.abs(mn[a] - on[a])).slice(0, 6);
+  const comL = r.comunes.filter(k => tt(k) && !(mn[k] > 0 && on[k] > 0)).slice(0, 12);
+  const mio = SN.interes(yo), suyo = SN.interes(p), estOf = k => { const e = p.estados[k] || []; return ['recomendado', 'visto', 'empezado', 'pendiente'].find(x => e.includes(x)) || (on[k] ? 'puntuado' : '') };
+  const nuevos = [...suyo.keys()].filter(k => !mio.has(k) && !(mn[k] > 0) && tt(k) && (!on[k] || on[k] >= 6) && (on[k] >= 8 || p.estados[k]))
+    .map(k => ({ k, pr: SN.notaProbable(yo, C.vec, k)?.nota || 0, n: on[k] || 0, f: suyo.get(k) }))
+    .sort((a, b) => b.pr - a.pr || b.n - a.n || b.f - a.f).slice(0, 10);
+  const sec = (h, body, emptyTxt) => `<h3 class="sth">${h}</h3>${body || `<p class="mut small">${emptyTxt}</p>`}`;
+  openSheet(`<div class="sinth">${avatar(id, nm, true)}<div><h2>${esc(nm)}</h2><p class="sinpct">${r.pct != null ? `${r.pct} % de sintonía${r.estimada ? ' <span class="mut">(estimada)</span>' : ''}` : 'Aún faltan datos para calcular la sintonía'}</p><p class="mut small">${esc(sintExpl(r))}</p></div></div>
+   ${r.pct != null ? `<div class="sbar big${r.estimada ? ' est' : ''}" aria-hidden="true"><i style="width:${r.pct}%"></i></div>` : ''}
+   ${sec('Coincidís en la nota', coinc.length ? `<ul class="sintk">${coinc.map(k => rowT(k, n2(k))).join('')}</ul>` : '', comN.length ? 'En los títulos que habéis puntuado los dos aún no coincidís en la nota.' : 'Aún no habéis puntuado los mismos títulos.')}
+   ${desac.length ? sec('Donde más discrepáis', `<ul class="sintk">${desac.map(k => rowT(k, n2(k))).join('')}</ul>`) : ''}
+   ${sec('En común en vuestras listas', comL.length ? `<ul class="sintk">${comL.map(k => rowT(k)).join('')}</ul>` : '', S.mem[id]?.publico ? 'Aún no tenéis títulos en común en vuestras listas.' : `${esc(nm)} no comparte su lista personal: solo cuenta lo que ha puntuado, añadido o visto en el grupo.`)}
+   ${sec(`De ${esc(nm)} y aún no lo tienes`, nuevos.length ? `<ul class="sintk">${nuevos.map(x => `<li class="nw"><span class="kt"><button class="linkish" data-act="sintview" data-v="${esc(x.k)}">${esc(tt(x.k))}</button><span class="mut small">${[x.n ? `su nota: ${x.n}/10` : ESTADO_T[estOf(x.k)] || '', x.pr ? `nota probable para ti: ${x.pr}/10` : ''].filter(Boolean).join(' · ')}</span></span><button class="sm" data-act="sintadd" data-v="${esc(x.k)}" aria-label="Añadir ${esc(tt(x.k))} a Mi lista">＋ Mi lista</button></li>`).join('')}</ul>` : '', 'No hay nada suyo bien puntuado o guardado que no tengas ya.')}
+   <p class="mut small">La sintonía se calcula con las notas de cada uno centradas en su propia media (quien puntúa siempre alto y quien puntúa bajo pueden coincidir), los títulos en común (los raros cuentan más) y lo que ha recomendado, visto o tiene pendiente cada uno. Solo con datos del grupo.</p>`, 'sintp', keep);
+}
+// «Nota probable para ti» en la ficha de lo que aún no has puntuado
+function probHTML(it) {
+  if (!S.g || !S.uid || it.kind === 'saga') return '';
+  const k = fkey(it); if (notasDe(S.uid)[k] > 0) return '';
+  loadSintListas();
+  const C = sintCalc(), p = SN.notaProbable(C.yo, C.vec, k);
+  if (p) return `<div class="probn" role="note"><span class="pk">Nota probable para ti</span><b>${esc(starsTxt(p.nota))} <span>${p.nota}/10</span></b><small class="mut">Según ${p.personas.length === 1 ? 'una persona' : p.personas.length + ' personas'} en sintonía contigo (${esc(p.personas.map(id => S.mem[id]?.alias || who(id)).join(', '))})</small></div>`;
+  const w = SN.interesaAfines(C.vec, k);
+  return w.length ? `<div class="probn soft" role="note"><span class="pk">A gente en sintonía contigo le interesa</span><small class="mut">${esc(w.map(id => S.mem[id]?.alias || who(id)).join(', '))}</small></div>` : '';
+}
 /* ---------- para ver juntos ---------- */
 function openTogether() {
   const ppl = Object.entries(S.mem).filter(([, m]) => m?.alias).sort((a, b) => (b[0] === S.uid) - (a[0] === S.uid) || a[1].alias.localeCompare(b[1].alias));
@@ -2656,6 +2772,12 @@ const A = {
   copyfam: async () => { const it = S.cur.it; if (await addNew(FAM(), { ...pickL(it), by: it.by || '', addedBy: S.uid, seenBy: it.status === 'terminado' ? [S.uid] : [], created: Date.now() }, 'Añadido al grupo')) closeSheet() },
   copymine: async () => { const it = S.cur.it; if (await addNew(P.mine(), { ...pickL(it), by: it.by || '', status: (it.seenBy || []).includes(S.uid) ? 'terminado' : 'pendiente', rating: 0, created: Date.now() }, 'Guardado en tu lista')) closeSheet() },
   famview: b => { S.famView = b.dataset.v; render() },
+  sintp: b => openSintPerson(b.dataset.v),
+  sintopen: () => { closeSheet(); S.famView = 'sint'; if (location.hash !== '#grupo') location.hash = '#grupo'; else render() },
+  sintview: b => { const it = objOfKey(b.dataset.v); if (!it) return; S.prev = S.prev || []; const x = { ...it, note: '', by: '', id: 'p' + S.prev.length }; S.prev.push(x); openItem('prev', x.id) },
+  sintadd: async b => { const it = objOfKey(b.dataset.v), id = S.sintP; if (!it) return; if (await addNew(P.mine(), { ...it, note: '', by: S.mem[id]?.alias || '', status: 'pendiente', rating: 0, created: Date.now() }, 'Añadido a tu lista') === true) setTimeout(refreshDetail, 700) },
+  qrate: async b => { const x = S.qr?.[+b.closest('[data-qi]')?.dataset.qi], n = +b.dataset.v; if (!x || !n) return; if (x.ctx === 'mine' && !(await run(() => patch(P.mine(), x.it.id, { nota: n, rating: Math.round(n / 2) })))) return; await vote(x.it, n); toast(`Nota guardada: ${x.it.title} (${n}/10)`); render() },
+  qskip: b => { const x = S.qr?.[+b.closest('[data-qi]')?.dataset.qi]; if (!x) return; (S.qskip ??= new Set()).add(x.k); render() },
   otherpick: b => { watchOther(b.dataset.v); render() },
   othermine: async () => { const it = S.cur.it; if (await addNew(P.mine(), { ...pickL(it), note: '', by: who(S.otherId), status: 'pendiente', rating: 0, created: Date.now() }, 'Guardado en tu lista')) closeSheet() },
   otherfam: async () => { const it = S.cur.it; if (await addNew(FAM(), { ...pickL(it), note: '', by: who(S.otherId), addedBy: S.uid, seenBy: [], created: Date.now() }, 'Añadido al grupo')) closeSheet() },
@@ -3071,17 +3193,6 @@ function queueStats() {
     } catch (e) { console.warn(e) }
   }, 4000);
 }
-function sintHTML(ids, titleOf) {
-  const others = ids.filter(id => id !== S.uid);
-  if (!others.length) return '';
-  const mine = others.map(id => ({ id, r: sintonia(S.uid, id) })).sort((a, b) => (b.r.pct ?? -1) - (a.r.pct ?? -1) || b.r.n - a.r.n);
-  let best = null;
-  for (let i = 0; i < ids.length; i++) for (let j = i + 1; j < ids.length; j++) { const r = sintonia(ids[i], ids[j]); if (r.pct != null && (!best || r.pct > best.r.pct || (r.pct === best.r.pct && r.n > best.r.n))) best = { a: ids[i], b: ids[j], r } }
-  const nm = id => id === S.uid ? 'tú' : (S.mem[id]?.alias || who(id));
-  return `<h3 class="sth">🎯 Sintonía contigo</h3><ul class="sint">${mine.map(({ id, r }) => `<li><span class="sn">${esc(nm(id))}</span>${r.pct != null ? `<span class="sbar"><i style="width:${r.pct}%"></i></span><b>${r.pct} %</b>` : '<span class="mut small">—</span>'}<span class="mut small sd">${esc(sintTxt(r))}${r.fav.length ? ' · os encantó ' + esc(r.fav.slice(0, 2).map(titleOf).filter(Boolean).join(' y ')) : ''}${r.both ? ` · ${r.both} visto${r.both === 1 ? '' : 's'} de la lista común por los dos` : ''}</span></li>`).join('')}</ul>
-   ${best ? `<p class="small">La pareja con más sintonía del grupo: <b>${esc(nm(best.a))}</b> y <b>${esc(nm(best.b))}</b> (${best.r.pct} %).</p>` : ''}
-   <p class="mut small">Se calcula con las notas que cada uno ha puesto a los mismos títulos: cuanto más se parecen, más sintonía. Hacen falta al menos 3 títulos puntuados por los dos.</p>`;
-}
 async function openStats() {
   openSheet('<h2 style="padding-right:40px">Estadísticas</h2><p class="mut">Cargando…</p>', 'stats');
   let est = {}; try { const s = await F.getDocs(F.collection(db, 'grupos', S.g, 'estad')); est = Object.fromEntries(s.docs.map(d => [d.id, d.data()])) } catch (e) { }
@@ -3104,7 +3215,7 @@ async function openStats() {
    <h3 class="sth">Por tipo</h3><div class="bars">${kinds.map(([l, n]) => `<div class="bar"><span>${l}</span><i style="width:${Math.round(n / kmax * 100)}%"></i><b>${n}</b></div>`).join('')}</div>
    <h3 class="sth">Por persona</h3><div class="scroll"><table class="st"><thead><tr><th>Persona</th><th>Títulos</th><th>Vistos</th><th>Puntuados</th><th>Enviados</th><th>Última vez</th></tr></thead><tbody>
    ${rows.map(r => `<tr><td>${esc(r.m.alias || 'alguien')}${r.id === S.uid ? ' (tú)' : ''}</td><td>${num(r.e.items)}</td><td>${num(r.e.vistos)}</td><td>${num(r.e.puntuados)}</td><td>${num(r.e.enviados)}</td><td>${r.e.ultima ? esc(ago(r.e.ultima)) : '—'}</td></tr>`).join('')}</tbody></table></div>
-   ${sintHTML(mem.map(([id]) => id), titleOf)}
+   ${mem.length > 1 ? `<h3 class="sth">🎯 Sintonía</h3><p class="small">Con quién coincides más en gustos, y la nota que probablemente pondrás a lo que aún no has puntuado. <button class="linkish" data-act="sintopen">Ver la sintonía del grupo</button></p>` : ''}
    ${rated.length ? `<h3 class="sth">Mejor valorados en el grupo</h3><ol class="top">${rated.map(x => `<li>${esc(x.f.title)} <span class="mut">${x.a.a}/10 · ${x.a.n} voto${x.a.n > 1 ? 's' : ''}</span></li>`).join('')}</ol>` : ''}
    ${most.length ? `<h3 class="sth">Más votados</h3><ol class="top">${most.map(x => `<li>${esc(x.f.title)} <span class="mut">${x.a.n} voto${x.a.n > 1 ? 's' : ''} · ${x.a.a}/10</span></li>`).join('')}</ol>` : ''}
    <p class="mut small">Lista común: ${S.fam.length} títulos, ${famSeen} ya vistos o leídos por alguien. Las cifras de cada persona se actualizan cuando abre la app; quien aún no la ha abierto con esta versión sale a cero. Solo se comparten números, nunca los títulos de las listas privadas.</p>`, 'stats');
