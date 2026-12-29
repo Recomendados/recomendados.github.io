@@ -1,8 +1,8 @@
 import { CONFIG } from './config.js';
 import { UNIVERSOS } from './sagas.js?v=20261221a';
-import { NOVEDADES } from './novedades.js?v=20261229z';
-import { IS_TV } from './tv.js?v=20261229z';
-import * as SN from './sintonia.js?v=20261229z';
+import { NOVEDADES } from './novedades.js?v=20261230a';
+import { IS_TV } from './tv.js?v=20261230a';
+import * as SN from './sintonia.js?v=20261230a';
 
 const FB = 'https://www.gstatic.com/firebasejs/13.4.0/';
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
@@ -1947,7 +1947,9 @@ async function tonightGo(b) {
 const onbKey = () => 'rec.onb.' + S.uid;
 function maybeOnboard() {
   // ?bienvenida en el enlace la abre siempre (para probarla)
-  if (S.uid && !S.onbShown && S.wantOnb) { if ($('#app').hidden || S.sheet) { setTimeout(maybeOnboard, 1500); return } S.onbShown = true; S.wantOnb = false; openOnboard(false); return }
+  // (una sola vez por persona en cada dispositivo: si el enlace se queda guardado en un acceso directo o en el historial, no vuelve a salir)
+  if (S.uid && S.wantOnb) { let ya = false; try { ya = !!localStorage.getItem('rec.onbl.' + S.uid) } catch (e) { } if (ya) S.wantOnb = false }
+  if (S.uid && !S.onbShown && S.wantOnb) { if ($('#app').hidden || S.sheet) { setTimeout(maybeOnboard, 1500); return } S.onbShown = true; S.wantOnb = false; try { localStorage.setItem('rec.onbl.' + S.uid, '1') } catch (e) { } openOnboard(false); return }
   if (!S.uid || S.onbShown || S.mine.length) return;
   // Se ofrece hasta 3 veces (una por visita) mientras la lista siga vacía
   try { const v = localStorage.getItem(onbKey()); if (v === 'done' || +v >= 3) return } catch (e) { }
