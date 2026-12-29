@@ -1,8 +1,8 @@
 import { CONFIG } from './config.js';
 import { UNIVERSOS } from './sagas.js?v=20261221a';
-import { NOVEDADES } from './novedades.js?v=20261229r';
-import { IS_TV } from './tv.js?v=20261229r';
-import * as SN from './sintonia.js?v=20261229r';
+import { NOVEDADES } from './novedades.js?v=20261229s';
+import { IS_TV } from './tv.js?v=20261229s';
+import * as SN from './sintonia.js?v=20261229s';
 
 const FB = 'https://www.gstatic.com/firebasejs/13.4.0/';
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
@@ -1742,7 +1742,7 @@ function quickRateCands() {
 function quickRateHTML() {
   const c = quickRateCands().slice(0, 4); S.qr = c; if (!c.length) return '';
   return `<div class="qrate"><h3 class="sth">Afina tu sintonía</h3><p class="mut small">Si quieres, puntúa algunos títulos que conozcas: cuantas más notas en común, más fiable.</p>
-   <ul>${c.map((x, i) => `<li data-qi="${i}"><span class="qt"><b>${esc(x.it.title)}</b><small class="mut">${esc(K[x.it.kind]?.n || '')}${x.ctx === 'known' ? ' · puntuado en el grupo' : x.ctx === 'mine' ? ' · visto, sin nota' : ''}</small></span>${halfStars('qrate', 0)}${x.ctx === 'known' ? `<button class="ghost sm" data-act="qskip">${x.it.kind === 'libro' ? 'No lo he leído' : 'No lo he visto'}</button>` : '<span></span>'}</li>`).join('')}</ul></div>`;
+   <ul>${c.map((x, i) => `<li data-qi="${i}"><button class="qpic" data-act="qopen" aria-label="Ver la ficha de ${esc(x.it.title)}">${posterOf(x.it) ? `<img src="${esc(posterOf(x.it))}" alt="" loading="lazy">` : `<span aria-hidden="true">${{ libro: '📖', serie: '📺' }[x.it.kind] || '🎬'}</span>`}</button><span class="qt"><button class="linkish qtt" data-act="qopen">${esc(x.it.title)}</button><small class="mut">${esc(K[x.it.kind]?.n || '')}${x.ctx === 'known' ? ' · puntuado en el grupo' : x.ctx === 'mine' ? ' · visto, sin nota' : ''}</small></span>${halfStars('qrate', 0)}${x.ctx === 'known' ? `<button class="ghost sm" data-act="qskip">${x.it.kind === 'libro' ? 'No lo he leído' : 'No lo he visto'}</button>` : '<span></span>'}</li>`).join('')}</ul></div>`;
 }
 // Índice clave → título para el detalle (sin lecturas: listas y fichas ya cargadas)
 function keyIndex() {
@@ -2794,6 +2794,7 @@ const A = {
   sintview: b => { const it = objOfKey(b.dataset.v); if (!it) return; S.prev = S.prev || []; const x = { ...it, note: '', by: '', id: 'p' + S.prev.length }; S.prev.push(x); openItem('prev', x.id) },
   sintadd: async b => { const it = objOfKey(b.dataset.v), id = S.sintP; if (!it) return; if (await addNew(P.mine(), { ...it, note: '', by: S.mem[id]?.alias || '', status: 'pendiente', rating: 0, created: Date.now() }, 'Añadido a tu lista') === true) setTimeout(refreshDetail, 700) },
   qrate: async b => { const x = S.qr?.[+b.closest('[data-qi]')?.dataset.qi], n = +b.dataset.v; if (!x || !n) return; if (x.ctx === 'mine' && !(await run(() => patch(P.mine(), x.it.id, { nota: n, rating: Math.round(n / 2) })))) return; await vote(x.it, n); toast(`Nota guardada: ${x.it.title} (${n}/10)`); render() },
+  qopen: b => { const x = S.qr?.[+b.closest('[data-qi]')?.dataset.qi]; if (!x) return; if (x.ctx === 'mine' || x.ctx === 'fam') return openItem(x.ctx, x.it.id); S.prev = S.prev || []; const y = { ...x.it, note: '', by: '', id: 'p' + S.prev.length }; S.prev.push(y); openItem('prev', y.id) },
   qskip: b => { const x = S.qr?.[+b.closest('[data-qi]')?.dataset.qi]; if (!x) return; (S.qskip ??= new Set()).add(x.k); render() },
   otherpick: b => { watchOther(b.dataset.v); render() },
   othermine: async () => { const it = S.cur.it; if (await addNew(P.mine(), { ...pickL(it), note: '', by: who(S.otherId), status: 'pendiente', rating: 0, created: Date.now() }, 'Guardado en tu lista')) closeSheet() },

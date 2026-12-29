@@ -474,7 +474,9 @@ header .nitem:focus-visible,header .nclose:focus-visible{outline-color:#fff}
 .qrate ul{list-style:none;margin:0;padding:0;display:grid;gap:10px}
 .qrate li{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px}
 .qrate .qt{display:grid;flex:1 1 160px;min-width:0}.qrate .qt small{font-size:12px}
-@media(min-width:640px){.qrate ul{grid-template-columns:minmax(0,1fr) auto auto;align-items:center;column-gap:16px}.qrate li{display:contents}}
+.qrate .qpic{all:unset;cursor:pointer;width:42px;height:63px;border-radius:6px;overflow:hidden;background:var(--line);display:grid;place-items:center;flex:none;font-size:20px}.qrate .qpic img{width:100%;height:100%;object-fit:cover}.qrate .qpic:focus-visible{outline:2px solid var(--red);outline-offset:2px}
+.qrate .qtt{font-weight:700;font-size:15px;text-align:left;justify-self:start;margin-left:0}
+@media(min-width:640px){.qrate ul{grid-template-columns:auto minmax(0,1fr) auto auto;align-items:center;column-gap:16px}.qrate li{display:contents}}
 .probn{display:grid;gap:2px;margin-top:10px;padding:10px 12px;border-radius:12px;background:color-mix(in srgb,var(--red) 9%,var(--card));border-left:4px solid var(--red)}
 .probn .pk{font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--red)}
 .probn b{font-size:18px}.probn b span{font-size:14px;color:var(--mut);font-weight:600}
