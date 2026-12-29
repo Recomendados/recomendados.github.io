@@ -1,8 +1,8 @@
 import { CONFIG } from './config.js';
 import { UNIVERSOS } from './sagas.js?v=20261221a';
-import { NOVEDADES } from './novedades.js?v=20261229y';
-import { IS_TV } from './tv.js?v=20261229y';
-import * as SN from './sintonia.js?v=20261229y';
+import { NOVEDADES } from './novedades.js?v=20261229z';
+import { IS_TV } from './tv.js?v=20261229z';
+import * as SN from './sintonia.js?v=20261229z';
 
 const FB = 'https://www.gstatic.com/firebasejs/13.4.0/';
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
@@ -17,6 +17,10 @@ const WEEK = 7 * 864e5;
 
 const S = { famView: 'comun', otherId: null, other: [], otherUnsub: null, statsSent: '', tab: 'mi-lista', kind: 'todo', status: 'todos', q: '', box: 'in', mine: [], fam: [], inbox: [], sent: [], mem: {}, fichas: {}, sugg: [], hidden: {}, uid: null, perfil: null, g: null, groups: {}, gv: {}, busyK: new Set(), lerr: {}, sheet: '', cur: null, form: null, loaded: false };
 S.agrupar = true; S.orden = 'recientes'; S.soloMias = false;
+// ?bienvenida en el enlace abre la bienvenida una sola vez: se quita del enlace nada más leerlo
+// (si se quedaba, volvía a salir al recargar la app o al guardar algo en la lista)
+S.wantOnb = new URLSearchParams(location.search).has('bienvenida');
+if (S.wantOnb) try { const u = new URL(location.href); u.searchParams.delete('bienvenida'); history.replaceState(history.state, '', u.pathname + u.search + u.hash) } catch (e) { }
 try { const p = JSON.parse(localStorage.getItem('rec.prefs2') || '{}'); if (p.kind) S.kind = p.kind; if (p.status) S.status = p.status; if (p.agrupar === false) S.agrupar = false; if (p.orden) S.orden = p.orden; if (p.soloMias) S.soloMias = true } catch (e) { }
 if (IS_TV) S.kind = 'todo';
 const savePrefs = () => { try { localStorage.setItem('rec.prefs2', JSON.stringify({ kind: S.kind, status: S.status, agrupar: S.agrupar, orden: S.orden, soloMias: S.soloMias })) } catch (e) { } };
@@ -1943,7 +1947,7 @@ async function tonightGo(b) {
 const onbKey = () => 'rec.onb.' + S.uid;
 function maybeOnboard() {
   // ?bienvenida en el enlace la abre siempre (para probarla)
-  if (S.uid && !S.onbShown && new URLSearchParams(location.search).has('bienvenida')) { if ($('#app').hidden || S.sheet) { setTimeout(maybeOnboard, 1500); return } S.onbShown = true; openOnboard(false); try { const u = new URL(location.href); u.searchParams.delete('bienvenida'); history.replaceState(history.state, '', u.pathname + u.search + u.hash) } catch (e) { } return }
+  if (S.uid && !S.onbShown && S.wantOnb) { if ($('#app').hidden || S.sheet) { setTimeout(maybeOnboard, 1500); return } S.onbShown = true; S.wantOnb = false; openOnboard(false); return }
   if (!S.uid || S.onbShown || S.mine.length) return;
   // Se ofrece hasta 3 veces (una por visita) mientras la lista siga vacía
   try { const v = localStorage.getItem(onbKey()); if (v === 'done' || +v >= 3) return } catch (e) { }
@@ -3019,7 +3023,7 @@ function startApp() {
   const C = (...p) => F.collection(db, ...p);
   unsubs.push(
     F.onSnapshot(D('perfiles', S.uid), s => { if (!s.exists()) return; S.perfil = s.data(); syncGroups() }, err),
-    F.onSnapshot(C(...P.mine()), s => { S.mine = list(s); S.loaded = true; if (!s.metadata.fromCache) setTimeout(maybeOnboard, 1200); render(); S.mineAny = true; autoDiscover(); loadCols(); setTimeout(loadBookSeries, 2500); if (!s.metadata.fromCache) { S.mineOk = true; if (S.fichasOk) refreshStale(); queueStats() } }, err),
+    F.onSnapshot(C(...P.mine()), s => { S.mine = list(s); S.loaded = true; if (!s.metadata.fromCache || S.wantOnb) setTimeout(maybeOnboard, 1200); render(); S.mineAny = true; autoDiscover(); loadCols(); setTimeout(loadBookSeries, 2500); if (!s.metadata.fromCache) { S.mineOk = true; if (S.fichasOk) refreshStale(); queueStats() } }, err),
     F.onSnapshot(C('fichas'), s => { S.fichas = Object.fromEntries(s.docs.map(d => [d.id, d.data()])); S.fichasAny = true; autoDiscover(); if (!s.metadata.fromCache) { S.fichasOk = true; if (S.mineOk) refreshStale() } render(); refreshDetail() }, err),
     F.onSnapshot(F.query(C('envios'), F.where('to', '==', S.uid)), s => { S.inbox = list(s); render() }, err),
     F.onSnapshot(F.query(C('envios'), F.where('from', '==', S.uid)), s => { S.sent = list(s); render(); queueStats() }, err),
