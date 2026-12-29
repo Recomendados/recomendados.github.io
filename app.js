@@ -1,7 +1,7 @@
 import { CONFIG } from './config.js';
 import { UNIVERSOS } from './sagas.js?v=20261221a';
-import { NOVEDADES } from './novedades.js?v=20261229j';
-import { IS_TV } from './tv.js?v=20261229j';
+import { NOVEDADES } from './novedades.js?v=20261229k';
+import { IS_TV } from './tv.js?v=20261229k';
 
 const FB = 'https://www.gstatic.com/firebasejs/13.4.0/';
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
@@ -2340,7 +2340,7 @@ function openMe() {
   openSheet(`<h2 style="padding-right:40px">Tu perfil</h2>
   <form data-form="name"><label>Tu nombre (lo ven tus grupos)<input name="alias" maxlength="40" required value="${esc(S.perfil?.alias || '')}"></label><button class="pri" type="submit">Guardar nombre</button></form>
   <label class="toggle sml"><input type="checkbox" data-act="buscable" ${S.perfil?.buscable === false ? '' : 'checked'}> Que otras personas de la app puedan encontrarme por mi correo para enviarme recomendaciones</label>
-  <div class="acts"><button data-act="groups">Tus grupos</button><button data-act="plats">▶ Mis plataformas</button><button data-act="newsopen">🎞️ Novedades</button><button data-act="sagalist">📚 Tus sagas</button>${window.RecTV ? '<button data-act="tvupd">📲 Actualizar la app de la tele</button>' : ''}<button data-act="stats">Estadísticas de «${esc(gName(S.g))}»</button>${isOwner() ? '<button data-act="usage">📊 Uso de toda la app</button>' : ''}<a class="btnlink" href="${FEEDBACK}/" target="_blank" rel="noopener">💡 Pedir mejoras o avisar de fallos</a></div>
+  <div class="acts"><button data-act="groups">Tus grupos</button><button data-act="plats">▶ Mis plataformas</button><button data-act="newsopen">🎞️ Novedades</button><button data-act="sagalist">📚 Tus sagas</button>${window.RecTV ? '<button data-act="tvupd">📲 Actualizar la app de la tele</button>' : ''}<button data-act="stats">Estadísticas de «${esc(gName(S.g))}»</button>${isOwner() ? '<button data-act="usage">📊 Uso de toda la app</button><button data-act="admin">🛠️ Grupos y usuarios</button>' : ''}<a class="btnlink" href="${FEEDBACK}/" target="_blank" rel="noopener">💡 Pedir mejoras o avisar de fallos</a></div>
   <p class="mut small">Has entrado como ${esc(auth.currentUser?.email || '')}</p><button class="ghost sm" data-act="onbopen">Ver la bienvenida de los nuevos usuarios</button><button class="ghost sm" data-act="logout">Cerrar sesión</button>`, 'me');
 }
 async function saveName(f) {
@@ -2586,6 +2586,22 @@ const A = {
   otherfam: async () => { const it = S.cur.it; if (await addNew(FAM(), { ...pickL(it), note: '', by: who(S.otherId), addedBy: S.uid, seenBy: [], created: Date.now() }, 'Añadido al grupo')) closeSheet() },
   stats: () => openStats(),
   usage: () => openUsage(),
+  admin: () => openAdmin(),
+  admtab: b => { S.adm.tab = b.dataset.v; renderAdmin() },
+  admadd: async b => {
+    const g = b.dataset.g, sel = $(`#sheet select[data-g="${CSS.escape(g)}"]`), uid = sel?.value; if (!uid) { toast('Elige a quién añadir'); return }
+    const u = S.adm.users.get(uid), gn = S.adm.groups.get(g)?.nombre || 'el grupo';
+    if (!await ask(`¿Añadir a ${u.alias} a «${gn}»? Verá su lista común y el grupo le aparecerá al abrir la app. Su lista personal sigue privada.`, 'Añadir')) return;
+    if (await run(async () => {
+      await F.setDoc(D('grupos', g, 'miembros', uid), { alias: u.alias, publico: false, unido: Date.now() });
+      if (u.perfil !== false) try { await F.updateDoc(D('perfiles', uid), { grupos: F.arrayUnion(g) }) } catch (e) { if (e?.code !== 'not-found') throw e }
+    }, `${u.alias} está en «${gn}»`)) await loadAdmin();
+  },
+  admrm: async b => {
+    const g = b.dataset.g, uid = b.dataset.u, u = S.adm.users.get(uid), gn = S.adm.groups.get(g)?.nombre || 'el grupo';
+    if (!await ask(`¿Sacar a ${u?.alias || 'esta persona'} de «${gn}»? Dejará de ver su lista común. Lo que añadió al grupo se queda.`, 'Sacar', true)) return;
+    if (await run(() => del(['grupos', g, 'miembros'], uid), 'Fuera de «' + gn + '»')) await loadAdmin();
+  },
   groups: () => openGroups(),
   buscable: async b => { const on = b.checked; if (await run(() => F.setDoc(D('perfiles', S.uid), { buscable: on }, { merge: true }), on ? 'Te pueden encontrar por tu correo' : 'Ya no te encontrarán por tu correo')) { S.perfil.buscable = on; syncDirectory() } },
   agrupar: () => { S.agrupar = !S.agrupar; savePrefs(); render(); if (S.agrupar) { loadCols(); loadBookSeries() } toast(S.agrupar ? 'Sagas agrupadas' : 'Sagas sin agrupar') },
@@ -2699,6 +2715,7 @@ function syncGroups() {
       F.onSnapshot(F.collection(db, 'grupos', g, 'miembros'), s => {
         S.groups[g].mem = Object.fromEntries(s.docs.map(d => [d.id, d.data()]));
         if (!s.metadata.fromCache && !S.groups[g].mem[S.uid]) { dropGroup(g); return }
+        if (S.groups[g].mem[S.uid] && !S.groups[g].vchk) { S.groups[g].vchk = true; F.getDoc(D('grupos', g, 'votos', S.uid)).then(v => { if (!v.exists()) return F.setDoc(D('grupos', g, 'votos', S.uid), { notas: S.perfil?.notas || {} }) }).catch(e => console.warn(e)) }
         if (g === S.g) S.mem = S.groups[g].mem; render();
       }, gone)
     ];
@@ -2956,6 +2973,49 @@ async function openStats() {
 // ---------- uso de toda la app (solo para quien la administra) ----------
 const OWNER_UID = 'hXs7mlgpJ9cXzJP46vK8Dhn77Ze2';   // cuenta de quien administra la app (UID de Firebase)
 const isOwner = () => auth.currentUser?.uid === OWNER_UID;
+// Administración de toda la app (solo su dueño): todos los grupos y personas; meter o sacar a alguien de un grupo.
+async function openAdmin() {
+  if (!isOwner()) return;
+  S.adm = { tab: 'grupos', groups: new Map(), users: new Map(), loading: true }; renderAdmin(); await loadAdmin();
+}
+async function loadAdmin() {
+  const A = S.adm; if (!A) return;
+  try {
+    const gs = (await F.getDocs(F.collection(db, 'grupos'))).docs.map(d => ({ id: d.id, ...d.data() }));
+    const mems = await Promise.all(gs.map(g => F.getDocs(F.collection(db, 'grupos', g.id, 'miembros')).then(s => s.docs.map(d => ({ id: d.id, ...d.data() }))).catch(() => [])));
+    let uso = []; try { uso = (await F.getDocs(F.collection(db, 'uso'))).docs.map(d => ({ id: d.id, ...d.data() })) } catch (e) { }
+    const groups = new Map(), users = new Map();
+    gs.forEach((g, i) => groups.set(g.id, { ...g, mem: mems[i] }));
+    const U = id => users.get(id) || (users.set(id, { id, alias: '', grupos: [], ultima: 0, alta: 0 }), users.get(id));
+    gs.forEach((g, i) => mems[i].forEach(m => { const u = U(m.id); u.alias = u.alias || m.alias || ''; u.grupos.push(g.id) }));
+    uso.forEach(x => { const u = U(x.id); u.ultima = x.ultima || 0; u.alta = x.alta || 0 });
+    users.forEach(u => { if (!u.alias) u.alias = u.id === S.uid ? (S.perfil?.alias || 'Tú') : 'Sin nombre (' + u.id.slice(0, 5) + ')' });
+    Object.assign(A, { groups, users, loading: false, err: '' });
+  } catch (e) { console.warn(e); Object.assign(A, { loading: false, err: 'No se pudieron leer los grupos. ¿Están publicadas las reglas nuevas?' }) }
+  if (S.sheet === 'admin') renderAdmin();
+}
+function renderAdmin() {
+  const A = S.adm; if (!A) return;
+  const head = `<h2 style="padding-right:40px">🛠️ Grupos y usuarios</h2>
+  <div class="seg" role="group" aria-label="Ver"><button data-act="admtab" data-v="grupos" aria-pressed="${A.tab === 'grupos'}">Grupos${A.loading ? '' : ' (' + A.groups.size + ')'}</button><button data-act="admtab" data-v="usuarios" aria-pressed="${A.tab === 'usuarios'}">Personas${A.loading ? '' : ' (' + A.users.size + ')'}</button></div>`;
+  if (A.loading || A.err) { openSheet(head + `<p class="${A.err ? 'err' : 'mut'}">${A.err ? esc(A.err) : 'Cargando…'}</p>`, 'admin', true); return }
+  const byAlias = (a, b) => a.alias.localeCompare(b.alias, 'es'), gname = id => A.groups.get(id)?.nombre || id;
+  const last = u => u.ultima ? 'activo ' + ago(u.ultima) : 'sin actividad registrada';
+  let body;
+  if (A.tab === 'grupos') {
+    body = [...A.groups.values()].sort((a, b) => (a.nombre || '').localeCompare(b.nombre || '', 'es')).map(g => {
+      const ids = new Set(g.mem.map(m => m.id)), mem = g.mem.map(m => A.users.get(m.id)).filter(Boolean).sort(byAlias);
+      const fuera = [...A.users.values()].filter(u => !ids.has(u.id) && !u.alias.startsWith('Sin nombre')).sort(byAlias);
+      return `<section class="admg"><h3>${esc(g.nombre || g.id)} <span class="mut small">· ${mem.length} miembro${mem.length === 1 ? '' : 's'}${isLegacy(g.id) ? ' · grupo antiguo' : ''}</span></h3>
+      <ul class="admm">${mem.map(u => `<li><span>${esc(u.alias)}${u.id === g.admin ? ' <em class="mut small">administra</em>' : ''}</span>${u.id === g.admin ? '' : `<button class="sm ghost danger" data-act="admrm" data-g="${esc(g.id)}" data-u="${esc(u.id)}" aria-label="Sacar a ${esc(u.alias)} de ${esc(g.nombre || '')}">Sacar</button>`}</li>`).join('')}</ul>
+      ${fuera.length ? `<div class="admadd"><select data-g="${esc(g.id)}" aria-label="Persona para añadir a ${esc(g.nombre || '')}"><option value="">Añadir a alguien…</option>${fuera.map(u => `<option value="${esc(u.id)}">${esc(u.alias)}</option>`).join('')}</select><button class="sm" data-act="admadd" data-g="${esc(g.id)}">Añadir</button></div>` : ''}</section>`;
+    }).join('');
+  } else {
+    body = `<ul class="admu">${[...A.users.values()].sort(byAlias).map(u => `<li><b>${esc(u.alias)}</b><span class="mut small">${u.grupos.length ? u.grupos.map(g => esc(gname(g))).join(' · ') : 'sin grupo'} — ${esc(last(u))}</span></li>`).join('')}</ul>
+    <p class="mut small">Para meter o sacar a alguien de un grupo, ve a «Grupos». Solo puedes añadir a quien ya tiene nombre en algún grupo.</p>`;
+  }
+  openSheet(head + body + '<p class="mut small">Solo tú ves esto. No se ven las listas personales ni las notas de nadie.</p>', 'admin', true);
+}
 async function openUsage() {
   if (!isOwner()) return;
   openSheet('<h2 style="padding-right:40px">Uso de la app</h2><p class="mut">Cargando…</p>', 'usage');

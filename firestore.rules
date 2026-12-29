@@ -92,12 +92,17 @@ service cloud.firestore {
         && (!('visibleEn' in d()) || (d().visibleEn is list && d().visibleEn.size() <= 5))
         && (!('notas' in d()) || d().notas is map)
         && optStr(d(), 'actual', 80);
+      // Quien administra la app puede meter a alguien en un grupo (solo toca su lista de grupos, sin leer el resto del perfil).
+      allow update: if isOwner()
+        && d().diff(resource.data).affectedKeys().hasOnly(['grupos'])
+        && d().grupos is list && d().grupos.size() <= 20;
       allow delete: if false;
     }
 
     // ---------- grupos ----------
     match /grupos/{g} {
-      allow read: if inGroup(g);
+      // Quien administra la app ve todos los grupos y sus miembros.
+      allow read: if inGroup(g) || isOwner();
       // Cualquiera puede crear un grupo y queda como administrador.
       // El grupo antiguo lo crea cualquiera de sus miembros, con el primero que entró como administrador.
       allow create: if signedIn() && g.size() <= 80
@@ -116,7 +121,7 @@ service cloud.firestore {
 
       // Miembros: se entra creando tu grupo, con el código de invitación vigente o (grupo antiguo) siendo miembro del antiguo.
       match /miembros/{uid} {
-        allow read: if inGroup(g);
+        allow read: if inGroup(g) || isOwner();
         allow create: if signedIn() && me() == uid
           && d().keys().hasOnly(['alias', 'publico', 'unido', 'codigo'])
           && str(d().alias, 1, 40) && d().publico is bool && optNum(d(), 'unido', 0, 9999999999999)
@@ -125,11 +130,15 @@ service cloud.firestore {
             || ('codigo' in d() && d().codigo == groupAfter(g).codigo)
             || (groupAfter(g).get('legado', '') != '' && isMember() && !registered() && legacyCode() == groupAfter(g).legado)
           );
+        // Quien administra la app mete a alguien en un grupo que ya existe (con su lista privada, como al entrar).
+        allow create: if isOwner() && exists(/databases/$(database)/documents/grupos/$(g))
+          && d().keys().hasOnly(['alias', 'publico', 'unido'])
+          && str(d().alias, 1, 40) && d().publico == false && optNum(d(), 'unido', 0, 9999999999999);
         allow update: if signedIn() && me() == uid
           && d().diff(resource.data).affectedKeys().hasOnly(['alias', 'publico'])
           && str(d().alias, 1, 40) && d().publico is bool;
-        // Salir uno mismo, o que te saque quien administra el grupo.
-        allow delete: if signedIn() && (me() == uid
+        // Salir uno mismo, o que te saque quien administra el grupo o la app.
+        allow delete: if signedIn() && (me() == uid || isOwner()
           || get(/databases/$(database)/documents/grupos/$(g)).data.admin == me());
       }
 

@@ -260,6 +260,24 @@ await no('un usuario normal no lee el uso de todos', getDocs(collection(db('joki
 await no('otra cuenta no es administradora', getDocs(collection(db('otro'), 'uso')));
 await yes('el administrador lee el uso de todos', getDocs(collection(db('hXs7mlgpJ9cXzJP46vK8Dhn77Ze2'), 'uso')));
 
+console.log('Administración de la app');
+const OW = 'hXs7mlgpJ9cXzJP46vK8Dhn77Ze2';
+await yes('el administrador ve todos los grupos', getDocs(collection(db(OW), 'grupos')));
+await yes('el administrador ve los miembros de cualquier grupo', getDocs(collection(db(OW), 'grupos', 'g-cine', 'miembros')));
+await no('un usuario normal no ve todos los grupos', getDocs(collection(db('pepe'), 'grupos')));
+await no('ni los miembros de un grupo ajeno', getDocs(collection(db('pepe'), 'grupos', 'g-cine', 'miembros')));
+await yes('el administrador mete a pepe en «Cine»', setDoc(doc(db(OW), 'grupos', 'g-cine', 'miembros', 'pepe'), { alias: 'Pepe', publico: false, unido: 9 }));
+await yes('y le añade el grupo a su perfil', updateDoc(doc(db(OW), 'perfiles', 'pepe'), { grupos: ['g-trabajo', 'g-cine'] }));
+await yes('pepe ya ve «Cine»', getDocs(collection(db('pepe'), 'grupos', 'g-cine', 'lista')));
+await no('el administrador no toca otros datos del perfil', updateDoc(doc(db(OW), 'perfiles', 'pepe'), { alias: 'Otro' }));
+await no('el administrador no lee los perfiles', getDoc(doc(db(OW), 'perfiles', 'pepe')));
+await no('el administrador no hace pública la lista de nadie', setDoc(doc(db(OW), 'grupos', 'g-cine', 'miembros', 'koldo'), { alias: 'Koldo', publico: true, unido: 9 }));
+await no('ni mete a nadie en un grupo que no existe', setDoc(doc(db(OW), 'grupos', 'g-nada', 'miembros', 'koldo'), { alias: 'Koldo', publico: false, unido: 9 }));
+await no('un usuario normal no mete a otro en un grupo', setDoc(doc(db('ana'), 'grupos', 'g-trabajo', 'miembros', 'koldo'), { alias: 'Koldo', publico: false, unido: 9 }));
+await no('ni toca la lista de grupos de otro', updateDoc(doc(db('ana'), 'perfiles', 'pepe'), { grupos: ['g-cine'] }));
+await yes('el administrador saca a pepe de «Cine»', deleteDoc(doc(db(OW), 'grupos', 'g-cine', 'miembros', 'pepe')));
+await no('pepe ya no ve «Cine»', getDocs(collection(db('pepe'), 'grupos', 'g-cine', 'lista')));
+
 await env.cleanup();
 
 
