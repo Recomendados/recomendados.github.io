@@ -113,7 +113,7 @@ main{max-width:1240px;margin:0 auto;padding:14px 16px 110px}
 
 .ov{position:fixed;inset:0;z-index:20;background:rgba(10,8,20,.5);display:flex;align-items:flex-end;justify-content:center}
 .sh{position:relative;background:var(--bg);width:min(640px,100%);max-height:92vh;overflow:auto;border-radius:22px 22px 0 0;padding:22px 18px calc(26px + env(safe-area-inset-bottom));display:grid;gap:16px}
-@media(min-width:700px){.ov{align-items:center}.sh{border-radius:22px}}
+@media(min-width:700px){.ov{align-items:center;background:rgba(10,8,20,.6)}.sh{border-radius:22px;border:1px solid color-mix(in srgb,var(--ink) 16%,transparent);box-shadow:0 30px 70px -18px rgba(0,0,0,.55),0 8px 20px -10px rgba(0,0,0,.3)}}
 .x{position:absolute;top:10px;right:10px;width:44px;padding:0;border-radius:50%;background:var(--card);border:0;font-size:22px}
 .sh form{display:grid;gap:14px}
 .sh label{display:grid;gap:6px;font-weight:600;font-size:14px}
@@ -514,7 +514,7 @@ header .nitem:focus-visible,header .nclose:focus-visible{outline-color:#fff}
 /* Ficha a página completa en pantallas anchas: carátula a la izquierda y todo lo demás a la derecha */
 @media(min-width:900px){
   #sheet[data-kind=item]{align-items:stretch;background:var(--bg)}
-  #sheet[data-kind=item] .sh{width:100%;max-width:none;max-height:none;height:100%;border-radius:0;padding:28px 32px 48px}
+  #sheet[data-kind=item] .sh{width:100%;max-width:none;max-height:none;height:100%;border-radius:0;padding:28px 32px 48px;border:0;box-shadow:none}
   #sheet[data-kind=item] #shb{width:100%;max-width:1180px;margin:0 auto}
   #sheet[data-kind=item] .det{grid-template-columns:300px minmax(0,1fr);gap:20px 36px;padding-right:0}
   #sheet[data-kind=item] .det>div:nth-child(2){padding-right:56px}
