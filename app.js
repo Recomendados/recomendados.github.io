@@ -1,8 +1,8 @@
 import { CONFIG } from './config.js';
 import { UNIVERSOS } from './sagas.js?v=20261221a';
-import { NOVEDADES } from './novedades.js?v=20261229w';
-import { IS_TV } from './tv.js?v=20261229w';
-import * as SN from './sintonia.js?v=20261229w';
+import { NOVEDADES } from './novedades.js?v=20261229x';
+import { IS_TV } from './tv.js?v=20261229x';
+import * as SN from './sintonia.js?v=20261229x';
 
 const FB = 'https://www.gstatic.com/firebasejs/13.4.0/';
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
@@ -1924,13 +1924,13 @@ const tnSave = () => { try { const { sel, tipo, kids, mias } = S.tn; localStorag
 function openTonight(focus) {
   const st = tnState(), ppl = Object.entries(S.mem).filter(([, m]) => m?.alias).sort((a, b) => (b[0] === S.uid) - (a[0] === S.uid) || a[1].alias.localeCompare(b[1].alias));
   openSheet(`<h2 style="padding-right:40px">🍿 ¿Qué vemos esta noche?</h2>
-   <p class="mut">¿Quién está en el sofá? Busco lo que no ha visto ninguno de los que estáis, ordenado por la nota que probablemente le pondríais.</p>
+   <p class="mut tnsub">¿Quién está en el sofá? Busco lo que no ha visto ninguno y os puede gustar a todos.</p>
    <div class="tnp" role="group" aria-label="Quién está">${ppl.map(([id, m]) => `<button class="tnb" data-act="tnwho" data-v="${esc(id)}" aria-pressed="${st.sel.includes(id)}">${avatar(id, m.alias)}<span>${esc(id === S.uid ? 'Yo' : m.alias)}</span></button>`).join('')}</div>
    <div class="seg" role="group" aria-label="Qué">${[['any', 'Lo que sea'], ['movie', 'Película'], ['tv', 'Serie']].map(([v, t]) => `<button data-act="tntipo" data-v="${v}" aria-pressed="${st.tipo === v}">${t}</button>`).join('')}</div>
    <div class="tnopts"><button class="tnt" data-act="tnkids" data-v="k" aria-pressed="${st.kids}">👶 Apta para niños</button>${myPlats().size ? `<button class="tnt" data-act="tnmias" data-v="m" aria-pressed="${st.mias}">▶ Solo en mis plataformas</button>` : ''}</div>
    <p class="err" id="tgerr"></p><button class="pri wide" data-act="tngo" id="tngo">Buscar</button>`, 'tonight', !!focus);
-  if (focus) $(`#sheet [data-act="${focus[0]}"][data-v="${CSS.escape(focus[1])}"]`)?.focus();
-  else setTimeout(() => $('#tngo')?.focus(), 80);
+  if (focus) $(`#sheet [data-act="${focus[0]}"][data-v="${CSS.escape(focus[1])}"]`)?.focus({ preventScroll: true });
+  else setTimeout(() => { $('#sheet .tnb')?.focus({ preventScroll: true }); const sh = $('#sheet .sh'); if (sh) sh.scrollTop = 0 }, 80);
 }
 async function tonightGo(b) {
   const st = tnState(), err = $('#tgerr'); if (!st.sel.length) { err.textContent = 'Elige al menos a una persona.'; return }

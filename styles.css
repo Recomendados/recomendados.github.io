@@ -751,13 +751,18 @@ html.tv #tvq [data-tvmic]{flex:none;font-size:18px;min-height:52px;padding:0 20p
 html.tv .tabs .tvtnav{all:unset;flex:0 0 auto;cursor:pointer;padding:12px 18px 10px;font-size:17px;font-weight:700;color:var(--mut);white-space:nowrap;border-bottom:3px solid transparent;border-radius:10px}
 html.tv .tabs .tvtnav[hidden]{display:none}
 html.tv .tabs .tvtnav:focus{color:var(--ink);outline:4px solid var(--acc);outline-offset:3px;border-radius:12px;box-shadow:0 0 0 8px color-mix(in srgb,var(--acc) 25%,transparent)}
-.tnp{display:flex;flex-wrap:wrap;gap:12px}
-.tnb{display:grid;justify-items:center;gap:8px;min-width:110px;padding:14px 12px;border-radius:16px;border:2px solid var(--line);background:var(--card);color:var(--ink);font:inherit;font-weight:700;cursor:pointer;opacity:.6}
-.tnb .av{width:54px;height:54px;font-size:22px}
-.tnb[aria-pressed=true]{opacity:1;border-color:var(--red);background:color-mix(in srgb,var(--red) 14%,var(--card))}
-.tnb[aria-pressed=true] span:last-child::after{content:' ✓';color:var(--red)}
+.tnp{display:flex;flex-wrap:wrap;gap:8px}
+.tnb{display:flex;align-items:center;gap:8px;padding:6px 14px 6px 6px;border-radius:99px;border:2px solid var(--line);background:var(--card);color:var(--ink);font:inherit;font-weight:700;font-size:15px;cursor:pointer}
+.tnb .av{width:32px;height:32px;font-size:15px}
+.tnb[aria-pressed=true]{border-color:var(--red);background:rgba(215,38,61,.22)}
+.tnb[aria-pressed=true] span:last-child::after{content:' ✓'}
+.tnb[aria-pressed=false]{opacity:.7}
 .tnb:focus-visible,.tnt:focus-visible{outline:4px solid var(--acc);outline-offset:2px}
-html.tv .tnb:focus,html.tv .tnt:focus{outline:4px solid var(--acc);outline-offset:2px}
-.tnopts{display:flex;flex-wrap:wrap;gap:10px}
-.tnt{padding:10px 16px;border-radius:99px;border:2px solid var(--line);background:var(--card);color:var(--ink);font:inherit;font-weight:600;cursor:pointer}
-.tnt[aria-pressed=true]{border-color:var(--red);background:color-mix(in srgb,var(--red) 14%,var(--card))}
+html.tv .tnb:focus,html.tv .tnt:focus{outline:4px solid var(--acc);outline-offset:2px;opacity:1}
+.tnopts{display:flex;flex-wrap:wrap;gap:8px}
+.tnt{padding:8px 14px;border-radius:99px;border:2px solid var(--line);background:var(--card);color:var(--ink);font:inherit;font-size:15px;font-weight:600;cursor:pointer}
+.tnt[aria-pressed=true]{border-color:var(--red);background:rgba(215,38,61,.22)}
+.tnt[aria-pressed=true]::after{content:' ✓'}
+#sheet[data-kind=tonight] .sh{gap:12px}
+#sheet[data-kind=tonight] h2{margin:0;font-size:24px}
+#sheet[data-kind=tonight] .tnsub{margin:0}
