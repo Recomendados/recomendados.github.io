@@ -293,6 +293,15 @@ await yes('pone su nombre en el grupo', updateDoc(doc(db('nuevo2'), 'grupos', 'g
 await yes('crea su perfil con ese grupo', setDoc(doc(db('nuevo2'), 'perfiles', 'nuevo2'), { alias: 'Laura', grupos: ['g-cine'], actual: 'g-cine', visibleEn: [], notas: {}, creado: 9 }));
 await yes('y borra su apunte', deleteDoc(doc(db('nuevo2'), 'pendientes', 'nuevo2')));
 
+console.log('Eliminar la cuenta');
+await yes('nuevo2 borra sus notas del grupo', deleteDoc(doc(db('nuevo2'), 'grupos', 'g-cine', 'votos', 'nuevo2')));
+await yes('y sus cifras del grupo', deleteDoc(doc(db('nuevo2'), 'grupos', 'g-cine', 'estad', 'nuevo2')));
+await no('nadie borra las notas de otro', deleteDoc(doc(db('ana'), 'grupos', 'g-cine', 'votos', 'miguel')));
+await no('ni sus cifras', deleteDoc(doc(db('ana'), 'grupos', 'g-cine', 'estad', 'miguel')));
+await yes('sale del grupo', deleteDoc(doc(db('nuevo2'), 'grupos', 'g-cine', 'miembros', 'nuevo2')));
+await no('nadie borra el perfil de otro', deleteDoc(doc(db('ana'), 'perfiles', 'nuevo2')));
+await yes('borra su perfil', deleteDoc(doc(db('nuevo2'), 'perfiles', 'nuevo2')));
+
 await env.cleanup();
 
 

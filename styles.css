@@ -451,6 +451,14 @@ header .nitem:focus-visible,header .nclose:focus-visible{outline-color:#fff}
 .admu li{display:grid;padding:6px 0;border-bottom:1px solid var(--line)}
 .admadd{display:flex;gap:8px;flex-wrap:wrap}
 .admm li.admp{flex-wrap:wrap;align-items:flex-start;padding:6px 0;border-bottom:1px solid var(--line)}.admp>span:first-child{flex:1 1 200px}.admp .admadd{flex:1 1 100%}.admadd select{min-height:40px}.admadd select{flex:1 1 180px}
+.sint{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.sint li{display:grid;grid-template-columns:minmax(70px,auto) 1fr auto;gap:4px 10px;align-items:center}
+.sint .sn{font-weight:700}.sint .sd{grid-column:1/-1}
+.sint .sbar{height:8px;border-radius:99px;background:var(--card);overflow:hidden}.sint .sbar i{display:block;height:100%;background:var(--red);border-radius:99px}
+.sintchip{margin:-4px 0 14px;font-size:14px}
+.linkish{all:unset;cursor:pointer;color:var(--red);font-weight:600;text-decoration:underline;text-underline-offset:3px;font-size:13px;margin-left:4px}
+.delacct{color:var(--red)!important}
+.dl{margin:0;padding-left:20px;display:grid;gap:4px}
 .allcoms{list-style:none;margin:0;padding:0;display:grid;gap:12px}.allcoms .cfl{margin:0;padding:8px 10px}.nfoot .cfl q{quotes:"«" "»";color:var(--mut);font-size:13px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .nfoot h3{margin:0 0 10px;font-size:17px}
 .nfoot ul{list-style:none;margin:0 0 12px;padding:0;display:grid;gap:10px 24px;grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr))}

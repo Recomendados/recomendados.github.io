@@ -1,7 +1,7 @@
 import { CONFIG } from './config.js';
 import { UNIVERSOS } from './sagas.js?v=20261221a';
-import { NOVEDADES } from './novedades.js?v=20261229m';
-import { IS_TV } from './tv.js?v=20261229m';
+import { NOVEDADES } from './novedades.js?v=20261229n';
+import { IS_TV } from './tv.js?v=20261229n';
 
 const FB = 'https://www.gstatic.com/firebasejs/13.4.0/';
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
@@ -41,6 +41,18 @@ const avgAll = f => { const ids = new Set([...Object.keys(f?.votos || {}), ...Ob
 const isLegacy = g => String(g || '').startsWith('legado-');
 const myVote = key => S.perfil?.notas?.[key] ?? 0;
 // Media de la nota en el grupo actual: votos de cada miembro en el grupo (o, en «Familia», los antiguos de quien aún no se ha pasado a la versión nueva).
+// Sintonía entre dos miembros del grupo: parecido de sus notas en los títulos que ambos han puntuado
+// (cada punto de diferencia media resta un 10 %). Con menos de 3 títulos en común no se calcula.
+function sintonia(a, b) {
+  const na = S.gv[a]?.notas || {}, nb = S.gv[b]?.notas || {};
+  const common = Object.keys(na).filter(k => na[k] > 0 && nb[k] > 0);
+  const both = S.fam.filter(x => (x.seenBy || []).includes(a) && x.seenBy.includes(b)).length;
+  if (common.length < 3) return { n: common.length, pct: null, both, fav: [] };
+  const diff = common.reduce((t, k) => t + Math.abs(na[k] - nb[k]), 0) / common.length;
+  const fav = common.filter(k => na[k] >= 8 && nb[k] >= 8).sort((x, y) => (nb[y] + na[y]) - (nb[x] + na[x]));
+  return { n: common.length, pct: Math.max(0, Math.round(100 - diff * 10)), both, fav };
+}
+const sintTxt = r => r.pct == null ? `aún pocos títulos puntuados en común (${r.n})` : `${r.pct} % · ${r.n} título${r.n === 1 ? '' : 's'} en común`;
 function avgK(key) {
   const f = S.fichas[key], leg = isLegacy(S.g), ids = leg ? new Set([...Object.keys(S.mem), ...Object.keys(S.legacyMem || {})]) : Object.keys(S.mem);
   const v = [...ids].map(uid => S.gv[uid] ? (S.gv[uid].notas?.[key] || 0) : (leg ? voteOf(f, uid) : 0)).filter(n => n > 0);
@@ -49,7 +61,10 @@ function avgK(key) {
 const starsTxt = n => '★'.repeat(Math.floor(n / 2)) + (n % 2 ? '½' : '');
 const halfStars = (act, cur) => `<div class="rate" role="group" aria-label="Tu nota">${[1, 2, 3, 4, 5].map(k => `<span class="st ${cur >= 2 * k ? 'f' : cur === 2 * k - 1 ? 'h' : ''}"><button data-act="${act}" data-v="${2 * k - 1}" aria-label="${k - 1} estrella${k - 1 === 1 ? '' : 's'} y media (${2 * k - 1} de 10)"></button><button data-act="${act}" data-v="${2 * k}" aria-label="${k} estrella${k > 1 ? 's' : ''} (${2 * k} de 10)"></button></span>`).join('')}<span class="rn">${cur ? cur + '/10' : ''}</span></div>`;
 const meta = it => [K[it.kind]?.n, it.creator || fichaOf(it)?.creator, it.year || fichaOf(it)?.year].filter(Boolean).join(' · ');
-const who = id => id === S.uid ? 'ti' : (S.mem[id]?.alias || Object.values(S.groups).map(x => x.mem?.[id]?.alias).find(Boolean) || S.legacyMem?.[id]?.alias || 'alguien');
+const who = id => id === S.uid ? 'ti' : (S.mem[id]?.alias || Object.values(S.groups).map(x => x.mem?.[id]?.alias).find(Boolean) || S.legacyMem?.[id]?.alias || (gone(id) ? 'un antiguo miembro' : 'alguien'));
+// Quien ya no está en el grupo (se fue o eliminó su cuenta): lo que aportó se queda, como «antiguo miembro»
+const gone = id => !!(id && S.g && Object.keys(S.mem || {}).length && !S.mem[id] && !S.legacyMem?.[id]);
+const comName = c => c.uid === S.uid ? 'Tú' : gone(c.uid) ? 'Antiguo miembro' : (c.alias || who(c.uid));
 const whoEnv = (x, id) => { const w = who(id); return w !== 'alguien' ? w : (id === x.from ? x.fromAlias : x.toAlias) || 'alguien' };
 // Nombre del grupo. Mientras llega de la base de datos se usa el último que se vio en este dispositivo
 // (así, al cargar, la cabecera no enseña unos segundos un nombre que no es, como «Familia»).
@@ -854,8 +869,9 @@ function famView() {
   if (!pub.length) return gbar + seg + `<div class="empty"><h3>Nadie comparte su lista todavía</h3><p>Cada persona decide si enseña su lista personal con el botón «Compartir mi lista», arriba. ${mine ? 'La tuya ya es visible para el grupo.' : 'La tuya ahora mismo es privada.'}</p><button data-act="shareapp">${mine ? 'Dejar de compartir la mía' : 'Compartir mi lista'}</button></div>`;
   if (!pub.some(([id]) => id === S.otherId)) watchOther(pub[0][0]);
   const chips = `<div class="chips" style="margin-bottom:14px" role="group" aria-label="Persona">${pub.map(([id, m]) => `<button data-act="otherpick" data-v="${esc(id)}" aria-pressed="${id === S.otherId}">${esc(m.alias)}</button>`).join('')}</div>`;
-  const list = filt(S.other, 'other');
-  return gbar + seg + chips + (S.otherLoading ? '<p class="mut">Cargando…</p>' : list.length ? grid(S.other, 'other') : `<div class="empty"><p>${S.other.length ? 'Nada con estos filtros.' : 'Su lista está vacía.'}</p></div>`);
+  const list = filt(S.other, 'other'), sr = sintonia(S.uid, S.otherId);
+  const sint = `<p class="sintchip" title="Parecido entre vuestras notas en los títulos que habéis puntuado los dos">🎯 Sintonía contigo: <b>${sr.pct != null ? sr.pct + ' %' : '—'}</b> <span class="mut small">${esc(sr.pct != null ? `${sr.n} títulos en común` : sintTxt(sr))}</span> <button class="linkish" data-act="stats">Ver todas</button></p>`;
+  return gbar + seg + chips + sint + (S.otherLoading ? '<p class="mut">Cargando…</p>' : list.length ? grid(S.other, 'other') : `<div class="empty"><p>${S.other.length ? 'Nada con estos filtros.' : 'Su lista está vacía.'}</p></div>`);
 }
 function watchOther(id) {
   if (S.otherId === id && S.otherUnsub) return;
@@ -1776,7 +1792,7 @@ function comHTML(c, isReply) {
   const pe = e => `<button class="rpe${mine(e) ? ' on' : ''}" data-act="comreac" data-id="${esc(c.id)}" data-v="${e}" aria-pressed="${mine(e)}" aria-label="Reaccionar con ${REAC[e]}">${REAC[e]}</button>`;
   const pop = open ? `<div class="rpop" role="group" aria-label="Elige una reacción">${REAC_QUICK.map(pe).join('')}<button class="rpe rmore" data-act="commore" data-id="${esc(c.id)}" aria-expanded="${!!S.comMore}" aria-label="Más emojis">${S.comMore ? '−' : '+'}</button>${S.comMore ? `<div class="rall">${Object.keys(REAC).filter(e => !REAC_QUICK.includes(e)).map(pe).join('')}</div>` : ''}</div>` : '';
   const canDel = c.uid === S.uid || S.groups[S.g]?.doc?.admin === S.uid;
-  return `<div class="com${c.uid === S.uid ? ' mio' : ''}${isReply ? ' resp' : ''}${open ? ' rabierto' : ''}">${pop}<div class="ch"><b>${esc(c.uid === S.uid ? 'Tú' : c.alias || who(c.uid))}</b><em>${esc(ago(c.creado))}${c.editado ? ' · editado' : ''}</em><span class="chr"><button class="radd" data-act="compick" data-id="${esc(c.id)}" aria-expanded="${open}" aria-label="Reaccionar" title="Reaccionar">${ICO_REAC}</button><button class="cdel" data-act="comreply" data-id="${esc(c.resp && !isReply ? c.id : (c.resp || c.id))}" data-v="${esc(c.uid === S.uid ? 'ti' : c.alias || who(c.uid))}">Responder</button>${canDel ? `<button class="cdel" data-act="comdel" data-id="${esc(c.id)}" aria-label="Borrar comentario">Borrar</button>` : ''}</span></div><p>${esc(c.texto)}</p>${chips ? `<div class="cacts">${chips}</div>` : ''}</div>`;
+  return `<div class="com${c.uid === S.uid ? ' mio' : ''}${isReply ? ' resp' : ''}${open ? ' rabierto' : ''}">${pop}<div class="ch"><b>${esc(comName(c))}</b><em>${esc(ago(c.creado))}${c.editado ? ' · editado' : ''}</em><span class="chr"><button class="radd" data-act="compick" data-id="${esc(c.id)}" aria-expanded="${open}" aria-label="Reaccionar" title="Reaccionar">${ICO_REAC}</button><button class="cdel" data-act="comreply" data-id="${esc(c.resp && !isReply ? c.id : (c.resp || c.id))}" data-v="${esc(c.uid === S.uid ? 'ti' : c.alias || who(c.uid))}">Responder</button>${canDel ? `<button class="cdel" data-act="comdel" data-id="${esc(c.id)}" aria-label="Borrar comentario">Borrar</button>` : ''}</span></div><p>${esc(c.texto)}</p>${chips ? `<div class="cacts">${chips}</div>` : ''}</div>`;
 }
 function comsListHTML(it) {
   const l = comsOf(it.id);
@@ -1858,7 +1874,7 @@ function renderNewsFoot() {
 }
 setTimeout(renderNewsFoot, 0);
 // En el grupo: los últimos comentarios, junto a las novedades (al pulsar se abre la ficha)
-const comLine = (c, byId) => `<button class="cfl" data-act="open" data-ctx="fam" data-com="1" data-id="${esc(c.item)}"><span>${c.resp ? '↪ ' : ''}<b>${esc(c.uid === S.uid ? 'Tú' : c.alias || who(c.uid))}</b> en <b>${esc(byId.get(c.item).title)}</b></span><q>${esc(String(c.texto || '').slice(0, 160))}</q><em>${esc(ago(c.creado))}</em></button>`;
+const comLine = (c, byId) => `<button class="cfl" data-act="open" data-ctx="fam" data-com="1" data-id="${esc(c.item)}"><span>${c.resp ? '↪ ' : ''}<b>${esc(comName(c))}</b> en <b>${esc(byId.get(c.item).title)}</b></span><q>${esc(String(c.texto || '').slice(0, 160))}</q><em>${esc(ago(c.creado))}</em></button>`;
 function groupComs() {
   const byId = new Map((S.fam || []).map(it => [it.id, it]));
   return { byId, l: S.g && !S.comsOff ? [...(S.coms || [])].filter(c => byId.has(c.item)).sort((a, b) => (b.creado || 0) - (a.creado || 0)) : [] };
@@ -2341,7 +2357,66 @@ function openMe() {
   <form data-form="name"><label>Tu nombre (lo ven tus grupos)<input name="alias" maxlength="40" required value="${esc(S.perfil?.alias || '')}"></label><button class="pri" type="submit">Guardar nombre</button></form>
   <label class="toggle sml"><input type="checkbox" data-act="buscable" ${S.perfil?.buscable === false ? '' : 'checked'}> Que otras personas de la app puedan encontrarme por mi correo para enviarme recomendaciones</label>
   <div class="acts"><button data-act="groups">Tus grupos</button><button data-act="plats">▶ Mis plataformas</button><button data-act="newsopen">🎞️ Novedades</button><button data-act="sagalist">📚 Tus sagas</button>${window.RecTV ? '<button data-act="tvupd">📲 Actualizar la app de la tele</button>' : ''}<button data-act="stats">Estadísticas de «${esc(gName(S.g))}»</button>${isOwner() ? '<button data-act="usage">📊 Uso de toda la app</button><button data-act="admin">🛠️ Grupos y usuarios</button>' : ''}<a class="btnlink" href="${FEEDBACK}/" target="_blank" rel="noopener">💡 Pedir mejoras o avisar de fallos</a></div>
-  <p class="mut small">Has entrado como ${esc(auth.currentUser?.email || '')}</p><button class="ghost sm" data-act="onbopen">Ver la bienvenida de los nuevos usuarios</button><button class="ghost sm" data-act="logout">Cerrar sesión</button>`, 'me');
+  <p class="mut small">Has entrado como ${esc(auth.currentUser?.email || '')}</p><button class="ghost sm" data-act="onbopen">Ver la bienvenida de los nuevos usuarios</button><button class="ghost sm" data-act="logout">Cerrar sesión</button>${window.RecTV ? '' : '<button class="ghost sm danger delacct" data-act="delacct">Eliminar mi cuenta…</button>'}`, 'me');
+}
+// ---------- eliminar la cuenta ----------
+const isPwd = () => (auth.currentUser?.providerData || []).some(p => p.providerId === 'password');
+const recentLogin = () => { const t = Date.parse(auth.currentUser?.metadata?.lastSignInTime || ''); return t && Date.now() - t < 4 * 60e3 };
+function openDeleteAccount(err) {
+  const gs = S.perfil?.grupos || [];
+  const adm = gs.filter(g => S.groups[g]?.doc?.admin === S.uid && Object.keys(S.groups[g]?.mem || {}).filter(id => id !== S.uid).length);
+  const head = '<h2 style="padding-right:40px">Eliminar tu cuenta</h2>';
+  if (adm.length) { openSheet(head + `<p>Administras ${adm.map(g => '«' + esc(gName(g)) + '»').join(', ')}. Antes de eliminar tu cuenta, pasa la administración a otra persona: en «Tus grupos», abre el grupo y pulsa «Hacer administrador» junto a su nombre.</p><div class="acts"><button class="pri" data-act="groups">Tus grupos</button><button data-act="close">Cancelar</button></div>`, 'delacct'); return }
+  openSheet(head + `<p>Se borrará para siempre:</p>
+  <ul class="dl"><li>Tu cuenta de acceso y tu perfil (nombre, plataformas…)</li><li>Tu lista personal, tus notas, tus sagas y tus sugerencias descartadas</li><li>Tu sitio en ${gs.length ? gs.map(g => '«' + esc(gName(g)) + '»').join(', ') : 'tus grupos'}</li></ul>
+  <p>Se queda en los grupos, como <b>«antiguo miembro»</b>: lo que añadiste a sus listas comunes, tus comentarios y las sagas que compartiste. Las recomendaciones que enviaste siguen en la lista de quien las recibió.</p>
+  <form data-form="delacct">${!recentLogin() && isPwd() ? '<label>Tu contraseña (por seguridad)<input name="pwd" type="password" autocomplete="current-password" required></label>' : ''}
+  <label><span>Escribe <b>BORRAR</b> para confirmar</span><input name="ok" autocomplete="off" required></label>
+  ${!recentLogin() && !isPwd() ? '<p class="mut small">Por seguridad, Google te pedirá que vuelvas a elegir tu cuenta antes de borrarla.</p>' : ''}
+  <div class="acts"><button class="pri danger-pri" type="submit">Eliminar mi cuenta para siempre</button><button type="button" data-act="close">Cancelar</button></div></form>${err ? `<p class="err">${esc(err)}</p>` : ''}`, 'delacct');
+}
+async function deleteAccount(f) {
+  const d = new FormData(f), u = auth.currentUser, uid = S.uid; if (!u || !uid) return;
+  if (String(d.get('ok') || '').trim().toUpperCase() !== 'BORRAR') { openDeleteAccount('Escribe BORRAR para confirmar.'); return }
+  f.querySelectorAll('button,input').forEach(b => b.disabled = true);
+  // 1) Volver a identificarse si hace rato que entró (Google lo exige para borrar la cuenta)
+  if (!recentLogin()) {
+    try {
+      if (isPwd()) await F.reauthenticateWithCredential(u, F.EmailAuthProvider.credential(u.email, String(d.get('pwd') || '')));
+      else await F.reauthenticateWithPopup(u, new F.GoogleAuthProvider());
+    } catch (e) { console.warn(e); openDeleteAccount(/wrong-password|invalid-credential/.test(e?.code || '') ? 'La contraseña no es correcta.' : 'No se pudo comprobar que eres tú. Cierra sesión, vuelve a entrar y repite.'); return }
+  }
+  openSheet('<h2>Eliminando tu cuenta…</h2><p class="mut">Un momento, no cierres la app.</p>', 'delacct');
+  const gs = [...(S.perfil?.grupos || [])], fichas = Object.entries(S.fichas || {}), email = u.email || '', legacy = gs.some(isLegacy);
+  stopSubs(); S.deleting = true;
+  const quiet = p => p.catch(e => console.warn(e));
+  try {
+    // 2) Grupos: sus notas y cifras fuera; luego sale del grupo (lo aportado se queda)
+    for (const g of gs) {
+      await quiet(F.deleteDoc(D('grupos', g, 'votos', uid)));
+      await quiet(F.deleteDoc(D('grupos', g, 'estad', uid)));
+      await quiet(F.deleteDoc(D('grupos', g, 'miembros', uid)));
+    }
+    if (legacy) await quiet(F.updateDoc(D('miembros', uid), { alias: 'Antiguo miembro', publico: false }));
+    // 3) Datos personales
+    for (const c of ['items', 'sagas', 'ocultas']) {
+      const snap = await F.getDocs(F.collection(db, 'usuarios', uid, c)).catch(() => ({ docs: [] }));
+      for (let i = 0; i < snap.docs.length; i += 400) { const b = F.writeBatch(db); snap.docs.slice(i, i + 400).forEach(x => b.delete(x.ref || D('usuarios', uid, c, x.id))); await quiet(b.commit()) }
+    }
+    // Sus notas en las fichas compartidas
+    for (const [k, fi] of fichas) if (fi?.notas?.[uid] != null || fi?.votos?.[uid] != null) await quiet(F.updateDoc(D('fichas', k), { ['notas.' + uid]: F.deleteField(), ['votos.' + uid]: F.deleteField() }));
+    if (email) await quiet(emailHash(email).then(h => F.deleteDoc(D('directorio', h))));
+    await quiet(F.deleteDoc(D('uso', uid)));
+    await quiet(F.deleteDoc(D('pendientes', uid)));
+    await F.deleteDoc(D('perfiles', uid));
+    // 4) La cuenta de acceso
+    try { Object.keys(localStorage).filter(k => k.startsWith('rec.')).forEach(k => localStorage.removeItem(k)) } catch (e) { }
+    S.acctDeleted = true;
+    await F.deleteUser(u);
+  } catch (e) {
+    console.warn(e); S.deleting = false; S.acctDeleted = false;
+    openSheet(`<h2>No se pudo terminar</h2><p>Parte de tus datos se han borrado, pero algo falló (${esc(e?.code || 'error')}). Cierra sesión, vuelve a entrar y repite «Eliminar mi cuenta».</p><div class="acts"><button data-act="logout">Cerrar sesión</button></div>`, 'delacct');
+  }
 }
 async function saveName(f) {
   const a = String(new FormData(f).get('alias') || '').trim(); if (!a) return;
@@ -2586,6 +2661,8 @@ const A = {
   otherfam: async () => { const it = S.cur.it; if (await addNew(FAM(), { ...pickL(it), note: '', by: who(S.otherId), addedBy: S.uid, seenBy: [], created: Date.now() }, 'Añadido al grupo')) closeSheet() },
   stats: () => openStats(),
   usage: () => openUsage(),
+  delacct: () => openDeleteAccount(),
+  relogin: () => showLogin(),
   admin: () => openAdmin(),
   admtab: b => { S.adm.tab = b.dataset.v; renderAdmin() },
   admadd: async b => {
@@ -2673,7 +2750,7 @@ const A = {
 let downOnBack = false;
 document.addEventListener('pointerdown', e => { downOnBack = e.target.id === 'sheet' }, true);
 document.addEventListener('click', e => { if (e.target.id === 'sheet') { if (downOnBack) requestClose(); downOnBack = false; return } const b = e.target.closest('[data-act]'); if (b && A[b.dataset.act]) { if (b.tagName !== 'INPUT') e.preventDefault(); A[b.dataset.act](b) } });
-document.addEventListener('submit', e => { const f = e.target.closest('form[data-form]'); if (!f) return; e.preventDefault(); ({ item: saveItem, send: sendItem, name: saveName, welcome: x => welcome(x, e.submitter?.value), sgname: renameSaga, newsaga: newSaga, finduser: findUser, together, plats: savePlats, comment: sendComment, newgroup: newGroup, joincode: joinCodeForm, renamegroup: renameGroup, email: emailAuth, import: analyzeImport, doimport: doImport })[f.dataset.form]?.(f) });
+document.addEventListener('submit', e => { const f = e.target.closest('form[data-form]'); if (!f) return; e.preventDefault(); ({ item: saveItem, send: sendItem, name: saveName, welcome: x => welcome(x, e.submitter?.value), delacct: x => deleteAccount(x), sgname: renameSaga, newsaga: newSaga, finduser: findUser, together, plats: savePlats, comment: sendComment, newgroup: newGroup, joincode: joinCodeForm, renamegroup: renameGroup, email: emailAuth, import: analyzeImport, doimport: doImport })[f.dataset.form]?.(f) });
 document.addEventListener('change', e => {
   const t = e.target;
   if (t.id === 'status') { S.status = t.value; savePrefs(); render() }
@@ -2994,6 +3071,17 @@ function queueStats() {
     } catch (e) { console.warn(e) }
   }, 4000);
 }
+function sintHTML(ids, titleOf) {
+  const others = ids.filter(id => id !== S.uid);
+  if (!others.length) return '';
+  const mine = others.map(id => ({ id, r: sintonia(S.uid, id) })).sort((a, b) => (b.r.pct ?? -1) - (a.r.pct ?? -1) || b.r.n - a.r.n);
+  let best = null;
+  for (let i = 0; i < ids.length; i++) for (let j = i + 1; j < ids.length; j++) { const r = sintonia(ids[i], ids[j]); if (r.pct != null && (!best || r.pct > best.r.pct || (r.pct === best.r.pct && r.n > best.r.n))) best = { a: ids[i], b: ids[j], r } }
+  const nm = id => id === S.uid ? 'tú' : (S.mem[id]?.alias || who(id));
+  return `<h3 class="sth">🎯 Sintonía contigo</h3><ul class="sint">${mine.map(({ id, r }) => `<li><span class="sn">${esc(nm(id))}</span>${r.pct != null ? `<span class="sbar"><i style="width:${r.pct}%"></i></span><b>${r.pct} %</b>` : '<span class="mut small">—</span>'}<span class="mut small sd">${esc(sintTxt(r))}${r.fav.length ? ' · os encantó ' + esc(r.fav.slice(0, 2).map(titleOf).filter(Boolean).join(' y ')) : ''}${r.both ? ` · ${r.both} visto${r.both === 1 ? '' : 's'} de la lista común por los dos` : ''}</span></li>`).join('')}</ul>
+   ${best ? `<p class="small">La pareja con más sintonía del grupo: <b>${esc(nm(best.a))}</b> y <b>${esc(nm(best.b))}</b> (${best.r.pct} %).</p>` : ''}
+   <p class="mut small">Se calcula con las notas que cada uno ha puesto a los mismos títulos: cuanto más se parecen, más sintonía. Hacen falta al menos 3 títulos puntuados por los dos.</p>`;
+}
 async function openStats() {
   openSheet('<h2 style="padding-right:40px">Estadísticas</h2><p class="mut">Cargando…</p>', 'stats');
   let est = {}; try { const s = await F.getDocs(F.collection(db, 'grupos', S.g, 'estad')); est = Object.fromEntries(s.docs.map(d => [d.id, d.data()])) } catch (e) { }
@@ -3016,6 +3104,7 @@ async function openStats() {
    <h3 class="sth">Por tipo</h3><div class="bars">${kinds.map(([l, n]) => `<div class="bar"><span>${l}</span><i style="width:${Math.round(n / kmax * 100)}%"></i><b>${n}</b></div>`).join('')}</div>
    <h3 class="sth">Por persona</h3><div class="scroll"><table class="st"><thead><tr><th>Persona</th><th>Títulos</th><th>Vistos</th><th>Puntuados</th><th>Enviados</th><th>Última vez</th></tr></thead><tbody>
    ${rows.map(r => `<tr><td>${esc(r.m.alias || 'alguien')}${r.id === S.uid ? ' (tú)' : ''}</td><td>${num(r.e.items)}</td><td>${num(r.e.vistos)}</td><td>${num(r.e.puntuados)}</td><td>${num(r.e.enviados)}</td><td>${r.e.ultima ? esc(ago(r.e.ultima)) : '—'}</td></tr>`).join('')}</tbody></table></div>
+   ${sintHTML(mem.map(([id]) => id), titleOf)}
    ${rated.length ? `<h3 class="sth">Mejor valorados en el grupo</h3><ol class="top">${rated.map(x => `<li>${esc(x.f.title)} <span class="mut">${x.a.a}/10 · ${x.a.n} voto${x.a.n > 1 ? 's' : ''}</span></li>`).join('')}</ol>` : ''}
    ${most.length ? `<h3 class="sth">Más votados</h3><ol class="top">${most.map(x => `<li>${esc(x.f.title)} <span class="mut">${x.a.n} voto${x.a.n > 1 ? 's' : ''} · ${x.a.a}/10</span></li>`).join('')}</ol>` : ''}
    <p class="mut small">Lista común: ${S.fam.length} títulos, ${famSeen} ya vistos o leídos por alguien. Las cifras de cada persona se actualizan cuando abre la app; quien aún no la ha abierto con esta versión sale a cero. Solo se comparten números, nunca los títulos de las listas privadas.</p>`, 'stats');
@@ -3122,7 +3211,11 @@ async function init() {
   F.getRedirectResult(auth).catch(() => { });
   F.onAuthStateChanged(auth, async u => {
     stopSubs(); closeSheet();
-    if (!u) { S.uid = null; showLogin(); return }
+    if (!u) {
+      S.uid = null;
+      if (S.acctDeleted) { S.acctDeleted = false; S.deleting = false; gate('<h2>Tu cuenta se ha eliminado</h2><p class="mut">Gracias por haber usado Recomendados. Si algún día quieres volver, solo tienes que entrar de nuevo.</p><button class="pri" data-act="relogin">Volver al inicio</button>'); return }
+      showLogin(); return
+    }
     S.uid = u.uid; gate('<p class="mut">Entrando…</p>');
     await enterApp();
   });

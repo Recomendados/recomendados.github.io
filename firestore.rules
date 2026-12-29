@@ -96,7 +96,8 @@ service cloud.firestore {
       allow update: if isOwner()
         && d().diff(resource.data).affectedKeys().hasOnly(['grupos'])
         && d().grupos is list && d().grupos.size() <= 20;
-      allow delete: if false;
+      // Cada uno puede borrar su perfil (al eliminar su cuenta).
+      allow delete: if signedIn() && me() == uid;
     }
 
     // ---------- grupos ----------
@@ -154,6 +155,7 @@ service cloud.firestore {
         allow read: if inGroup(g);
         allow write: if inGroup(g) && me() == uid
           && d().keys().hasOnly(['notas']) && d().notas is map && d().notas.size() <= 5000;
+        allow delete: if signedIn() && me() == uid;
       }
 
       // Sagas compartidas con el grupo: las ve todo el grupo; solo las cambia quien las creó
@@ -198,6 +200,7 @@ service cloud.firestore {
       match /estad/{uid} {
         allow read: if inGroup(g);
         allow write: if inGroup(g) && me() == uid && validStats();
+        allow delete: if signedIn() && me() == uid;
       }
     }
 
