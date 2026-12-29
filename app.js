@@ -1,7 +1,7 @@
 import { CONFIG } from './config.js';
 import { UNIVERSOS } from './sagas.js?v=20261221a';
-import { NOVEDADES } from './novedades.js?v=20261229i';
-import { IS_TV } from './tv.js?v=20261229i';
+import { NOVEDADES } from './novedades.js?v=20261229j';
+import { IS_TV } from './tv.js?v=20261229j';
 
 const FB = 'https://www.gstatic.com/firebasejs/13.4.0/';
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
@@ -846,7 +846,9 @@ function sagaRow(it) {
 function famView() {
   const seg = `<div class="seg" style="margin-bottom:14px"><button data-act="famview" data-v="comun" aria-pressed="${S.famView === 'comun'}">Lista común</button><button data-act="famview" data-v="cada" aria-pressed="${S.famView === 'cada'}">Listas de cada uno</button></div>`;
   const gbar = `<div class="gbar"><button class="gsel" data-act="groups" aria-label="Cambiar de grupo">👥 <b>${esc(gName(S.g))}</b> ▾</button><button class="sm ghost" data-act="managegroup">Gestionar e invitar</button></div>`;
-  if (S.famView === 'comun') return gbar + seg + dupBar(S.fam, 'fam') + grid(S.fam, 'fam');
+  const solo = !isLegacy(S.g) && S.mem[S.uid] && Object.keys(S.mem).length === 1
+    ? `<div class="soloinv"><p><b>Aún solo estás tú en «${esc(gName(S.g))}».</b> Invita a alguien para empezar a recomendaros cosas.</p><button class="pri sm" data-act="invite">Invitar</button></div>` : '';
+  if (S.famView === 'comun') return gbar + solo + seg + dupBar(S.fam, 'fam') + grid(S.fam, 'fam');
   const pub = Object.entries(S.mem).filter(([id, m]) => id !== S.uid && m?.publico).sort((a, b) => (a[1].alias || '').localeCompare(b[1].alias || ''));
   const mine = S.mem[S.uid]?.publico;
   if (!pub.length) return gbar + seg + `<div class="empty"><h3>Nadie comparte su lista todavía</h3><p>Cada persona decide si enseña su lista personal con el botón «Compartir mi lista», arriba. ${mine ? 'La tuya ya es visible para el grupo.' : 'La tuya ahora mismo es privada.'}</p><button data-act="shareapp">${mine ? 'Dejar de compartir la mía' : 'Compartir mi lista'}</button></div>`;
@@ -2520,7 +2522,9 @@ const A = {
     S.form.ref = r.ref; S.form.poster = r.poster || ''; S.form.picked = r.title; $('#sugs').innerHTML = ''; $('#linked').textContent = '✓ Vinculado: carátula, notas y plataformas automáticas';
   },
   copy: async b => { try { await navigator.clipboard.writeText(b.dataset.v); toast('Enlace copiado') } catch (e) { toast('No se pudo copiar') } },
-  share: async b => { try { await navigator.share({ title: 'Recomendados GDM', text: 'Únete a nuestras recomendaciones de libros, series y películas', url: b.dataset.v }) } catch (e) { } },
+  share: async b => { try { await navigator.share({ title: 'Recomendados', text: inviteText(gName(S.g)), url: b.dataset.v }) } catch (e) { } },
+  shareinv: async b => { try { await navigator.share({ title: 'Recomendados', text: inviteText(gName(S.g)), url: b.dataset.v }) } catch (e) { } },
+  invite: () => openInvite(false),
   keep: b => keepEnv(b.dataset.id, 'mine'), tofam: b => keepEnv(b.dataset.id, 'fam'),
   envhide: async b => { const id = b.dataset.id, inc = S.inbox.some(x => x.id === id && x.to === S.uid); await run(() => patch('envios', id, inc ? { hidTo: true } : { hidFrom: true }), inc ? 'Quitada de Recibidas' : 'Quitada de Enviadas'); if (!$('#sheet').hidden) closeSheet() },
   discard: async b => { await run(() => patch('envios', b.dataset.id, { state: 'descartada' }), 'Descartada'); if (!$('#sheet').hidden) closeSheet() },
@@ -2663,6 +2667,7 @@ addEventListener('hashchange', route);
 let unsubs = [];
 function stopSubs() { unsubs.forEach(u => u()); unsubs = []; S.otherUnsub?.(); S.otherUnsub = null; S.otherId = null; S.statsSent = ''; refreshed = false; curSubs.forEach(u => u()); curSubs = []; Object.keys(gsubs).forEach(g => { gsubs[g].forEach(u => u()); delete gsubs[g] }); S.mySagas = []; S.gSagas = []; indexMySagas(); Object.assign(S, { perfil: null, g: null, groups: {}, gv: {}, legacyMem: {}, mineOk: false, fichasOk: false, mineAny: false, fichasAny: false, hidden: {}, mine: [], fam: [], inbox: [], sent: [], mem: {}, fichas: {}, sugg: [], loaded: false, discovered: false }) }
 function startApp() {
+  if (S.inviteNew) { S.inviteNew = false; setTimeout(() => openInvite(true), 400) }
   $('#gate').hidden = true; $('#app').hidden = false; route();
   const list = s => s.docs.map(d => ({ id: d.id, ...d.data() }));
   const err = e => { console.warn(e); note(e?.code === 'permission-denied' ? 'No tienes acceso a estos datos.' : 'No se pudieron cargar algunos datos.') };
@@ -2746,6 +2751,17 @@ async function joinByCode(code, alias) {
   await F.setDoc(D('grupos', g, 'votos', S.uid), { notas }).catch(e => console.warn(e));
   return { g, nombre };
 }
+// Invitar al grupo: enlace por WhatsApp, compartir o copiar. Sale sola al crear un grupo.
+const inviteText = n => `Te invito a «${n}» en Recomendados, para recomendarnos libros, series y películas 👉 `;
+function openInvite(nuevo) {
+  const d = S.groups[S.g]?.doc || {}, n = gName(S.g), link = linkFor(d.codigo);
+  if (!d.codigo) { openManage(); return }
+  openSheet(`<h2 style="padding-right:40px">${nuevo ? `Tu grupo «${esc(n)}» está listo 🎉` : `Invita a «${esc(n)}»`}</h2>
+  <p>${nuevo ? 'Ahora invita a los tuyos: ' : ''}quien abra este enlace entra directamente en el grupo. Veréis la lista común y podréis enviaros recomendaciones.</p>
+  <div class="acts invacts"><a class="btnlink pri" href="https://wa.me/?text=${enc(inviteText(n) + link)}" target="_blank" rel="noopener">💬 Invitar por WhatsApp</a>${navigator.share ? `<button data-act="shareinv" data-v="${esc(link)}">Compartir…</button>` : ''}<button data-act="copy" data-v="${esc(link)}">Copiar enlace</button></div>
+  <p class="mut small">Puedes volver a invitar cuando quieras desde «Gestionar e invitar», en la pestaña del grupo.</p>
+  ${nuevo ? '<div class="acts"><button class="ghost" data-act="close">Ahora no</button></div>' : ''}`, 'invitenew');
+}
 async function createGroup(nombre, alias) {
   const g = 'g' + nid(), code = newCode(), now = Date.now(), b = F.writeBatch(db);
   b.set(D('grupos', g), { nombre, admin: S.uid, codigo: code, creado: now });
@@ -2802,7 +2818,7 @@ async function welcome(f, go) {
   if (go !== 'create' && !code) { showWelcome('Pega el código o el enlace de invitación, o crea tu propio grupo.'); return }
   f.querySelectorAll('button').forEach(b => b.disabled = true);
   try {
-    if (go === 'create') await createGroup(nombre, alias); else await joinByCode(code, alias);
+    if (go === 'create') { await createGroup(nombre, alias); S.inviteNew = true } else await joinByCode(code, alias);
     clearInviteParam(); await enterApp();
   } catch (e) { console.warn(e); showWelcome(e?.code === 'no-invite' ? 'Ese enlace de invitación no existe o ya no vale. Pide uno nuevo.' : e?.code === 'permission-denied' ? 'Ese enlace de invitación ya no vale. Pide uno nuevo.' : 'No se pudo completar. Revisa la conexión.') }
 }
@@ -2879,7 +2895,7 @@ async function renameGroup(f) {
 async function newGroup(f) {
   const nombre = String(new FormData(f).get('nombre') || '').trim(); if (!nombre) return;
   f.querySelector('[type=submit]').disabled = true;
-  try { const g = await createGroup(nombre, S.perfil.alias); S.perfil.grupos = [...new Set([...(S.perfil.grupos || []), g])]; syncGroups(); setGroup(g); toast('Grupo creado'); openManage() }
+  try { const g = await createGroup(nombre, S.perfil.alias); S.perfil.grupos = [...new Set([...(S.perfil.grupos || []), g])]; syncGroups(); setGroup(g); openInvite(true) }
   catch (e) { console.warn(e); toast('No se pudo crear el grupo.'); f.querySelector('[type=submit]').disabled = false }
 }
 async function joinCodeForm(f) {
