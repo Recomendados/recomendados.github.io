@@ -721,3 +721,6 @@ html.tv .toggle input:focus{outline:4px solid var(--acc);outline-offset:3px}
 .acts.qa>:last-child:nth-child(odd){grid-column:1/-1}
 /* Tele: panel de búsqueda con «Hablar» primero */
 html.tv #tvq [data-tvmic]{flex:none;font-size:18px;min-height:52px;padding:0 20px}
+.resumes{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 2px}
+.plat a.logo.resume{background:var(--red);color:#fff;border-color:var(--red);font-weight:600;padding:7px 14px}
+.plat a.logo.resume:hover,.plat a.logo.resume:focus-visible{filter:brightness(1.08)}
