@@ -528,7 +528,7 @@ button:not(:disabled):active,.btnlink:active,.dlink:active{transform:scale(.98)}
 /* Cabecera roja: sus botones mantienen su propio estilo */
 header button:not(:disabled):hover{background:rgba(255,255,255,.26);border-color:transparent}
 header #shareapp:not(.on):hover{background:#fff;filter:brightness(.95)}
-header .nclose:hover,header .nitem:hover{background:transparent}
+header .nclose:hover,header .nitem:hover,header .hg:hover{background:transparent}
 .hsa:not(:disabled):hover{background:var(--bg)}
 #zoom .zx:hover{background:rgba(255,255,255,.3)}
 /* Barra de filtros en el ordenador: los desplegables a su tamaño y la búsqueda ocupa el resto */
