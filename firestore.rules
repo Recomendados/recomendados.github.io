@@ -37,6 +37,11 @@ service cloud.firestore {
         && optStr(m, 'by', 100) && optStr(m, 'poster', 500) && validRef(m)
         && optNum(m, 'created', 0, 9999999999999);
     }
+    // Foto de perfil o del grupo: una imagen JPEG pequeña guardada como texto (se reduce en el propio dispositivo)
+    function validFoto(m) {
+      return !('foto' in m) || m.foto == null || m.foto == ''
+        || (m.foto is string && m.foto.size() <= 40000 && m.foto.matches('^data:image/jpeg;base64,[A-Za-z0-9+/=]+$'));
+    }
     function validCode(c) { return c is string && c.matches('^[A-Za-z0-9_-]{4,60}$'); }
     // Clips de YouTube de un título: solo sus identificadores, como mucho 5
     function validClips() {
@@ -83,7 +88,8 @@ service cloud.firestore {
     match /perfiles/{uid} {
       allow read: if signedIn() && me() == uid;
       allow create, update: if signedIn() && me() == uid
-        && d().keys().hasOnly(['alias', 'grupos', 'actual', 'visibleEn', 'notas', 'creado', 'buscable', 'plataformas', 'portadas'])
+        && d().keys().hasOnly(['alias', 'grupos', 'actual', 'visibleEn', 'notas', 'creado', 'buscable', 'plataformas', 'portadas', 'foto'])
+        && validFoto(d())
         && (!('portadas' in d()) || (d().portadas is map && d().portadas.size() <= 500))
         && (!('buscable' in d()) || d().buscable is bool)
         && (!('plataformas' in d()) || (d().plataformas is list && d().plataformas.size() <= 20))
@@ -115,8 +121,8 @@ service cloud.firestore {
               && get(/databases/$(database)/documents/miembros/$(d().admin)).data.codigo == d().legado)
         );
       allow update: if signedIn() && resource.data.admin == me()
-        && d().diff(resource.data).affectedKeys().hasOnly(['nombre', 'codigo', 'admin'])
-        && str(d().nombre, 1, 60) && validCode(d().codigo)
+        && d().diff(resource.data).affectedKeys().hasOnly(['nombre', 'codigo', 'admin', 'foto'])
+        && str(d().nombre, 1, 60) && validCode(d().codigo) && validFoto(d())
         && exists(/databases/$(database)/documents/grupos/$(g)/miembros/$(d().admin));
       allow delete: if false;
 
@@ -124,8 +130,8 @@ service cloud.firestore {
       match /miembros/{uid} {
         allow read: if inGroup(g) || isOwner();
         allow create: if signedIn() && me() == uid
-          && d().keys().hasOnly(['alias', 'publico', 'unido', 'codigo'])
-          && str(d().alias, 1, 40) && d().publico is bool && optNum(d(), 'unido', 0, 9999999999999)
+          && d().keys().hasOnly(['alias', 'publico', 'unido', 'codigo', 'foto'])
+          && str(d().alias, 1, 40) && d().publico is bool && optNum(d(), 'unido', 0, 9999999999999) && validFoto(d())
           && (
             groupAfter(g).admin == me()
             || ('codigo' in d() && d().codigo == groupAfter(g).codigo)
@@ -136,8 +142,8 @@ service cloud.firestore {
           && d().keys().hasOnly(['alias', 'publico', 'unido'])
           && str(d().alias, 1, 40) && d().publico == false && optNum(d(), 'unido', 0, 9999999999999);
         allow update: if signedIn() && me() == uid
-          && d().diff(resource.data).affectedKeys().hasOnly(['alias', 'publico'])
-          && str(d().alias, 1, 40) && d().publico is bool;
+          && d().diff(resource.data).affectedKeys().hasOnly(['alias', 'publico', 'foto'])
+          && str(d().alias, 1, 40) && d().publico is bool && validFoto(d());
         // Salir uno mismo, o que te saque quien administra el grupo o la app.
         allow delete: if signedIn() && (me() == uid || isOwner()
           || get(/databases/$(database)/documents/grupos/$(g)).data.admin == me());

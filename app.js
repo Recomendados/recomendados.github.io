@@ -1,8 +1,8 @@
 import { CONFIG } from './config.js';
 import { UNIVERSOS } from './sagas.js?v=20261221a';
-import { NOVEDADES } from './novedades.js?v=20261230a';
-import { IS_TV } from './tv.js?v=20261230a';
-import * as SN from './sintonia.js?v=20261230a';
+import { NOVEDADES } from './novedades.js?v=20261230b';
+import { IS_TV } from './tv.js?v=20261230b';
+import * as SN from './sintonia.js?v=20261230b';
 
 const FB = 'https://www.gstatic.com/firebasejs/13.4.0/';
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
@@ -874,7 +874,7 @@ function sagaRow(it) {
 }
 function famView() {
   const seg = `<div class="seg" style="margin-bottom:14px"><button data-act="famview" data-v="comun" aria-pressed="${S.famView === 'comun'}">Lista común</button><button data-act="famview" data-v="cada" aria-pressed="${S.famView === 'cada'}">Listas de cada uno</button><button data-act="famview" data-v="sint" aria-pressed="${S.famView === 'sint'}">Sintonía</button></div>`;
-  const gbar = `<div class="gbar"><button class="gsel" data-act="groups" aria-label="Cambiar de grupo">👥 <b>${esc(gName(S.g))}</b> ▾</button><button class="sm ghost" data-act="managegroup">Gestionar e invitar</button></div>`;
+  const gbar = `<div class="gbar"><button class="gsel" data-act="groups" aria-label="Cambiar de grupo">${gFoto(S.g) ? gAvatar(S.g) : '👥'} <b>${esc(gName(S.g))}</b> ▾</button><button class="sm ghost" data-act="managegroup">Gestionar e invitar</button></div>`;
   const solo = !isLegacy(S.g) && S.mem[S.uid] && Object.keys(S.mem).length === 1
     ? `<div class="soloinv"><p><b>Aún solo estás tú en «${esc(gName(S.g))}».</b> Invita a alguien para empezar a recomendaros cosas.</p><button class="pri sm" data-act="invite">Invitar</button></div>` : '';
   if (S.famView === 'comun') return gbar + solo + seg + dupBar(S.fam, 'fam') + grid(S.fam, 'fam');
@@ -1025,7 +1025,7 @@ function render() {
   tvChannel(); heroRender(); renderComFoot();
   $$('.tabs a').forEach(a => a.setAttribute('aria-current', a.getAttribute('href').slice(1) === S.tab ? 'page' : 'false'));
   const n = S.inbox.filter(x => x.state === 'nueva' && !x.hidTo).length; $('#badge').textContent = n || ''; $('#badge').hidden = !n;
-  { const hg = $('#hg'), gn = S.g ? gName(S.g, '') : ''; hg.textContent = gn; hg.hidden = !gn; hg.title = gn ? 'Cambiar de grupo (ahora: ' + gn + ')' : ''; document.title = gn ? 'Recomendados · ' + gn : 'Recomendados' }
+  { const hg = $('#hg'), gn = S.g ? gName(S.g, '') : '', gf = S.g ? gFoto(S.g) : ''; hg.innerHTML = (gf ? `<img class="hgf" src="${esc(gf)}" alt="">` : '') + esc(gn); hg.hidden = !gn; hg.title = gn ? 'Cambiar de grupo (ahora: ' + gn + ')' : ''; document.title = gn ? 'Recomendados · ' + gn : 'Recomendados' }
   $('#agr').setAttribute('aria-pressed', S.agrupar); $('#agr').hidden = S.kind === 'saga' || (S.tab !== 'mi-lista' && S.tab !== 'grupo'); $('#hello').textContent = S.perfil?.alias ? 'Hola, ' + S.perfil.alias : 'Perfil'; $('#tabg').textContent = S.g ? gName(S.g) : 'Grupo'; { const sb = $('#shareapp'), on = !!S.mem[S.uid]?.publico; sb.hidden = !S.mem[S.uid]; sb.classList.toggle('on', on); sb.querySelector('span').textContent = on ? 'Lista compartida' : 'Compartir mi lista'; sb.setAttribute('aria-pressed', on) }
   $$('.chips button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === S.kind)));
   $('#status').value = S.status; $('#orden').value = S.orden; $('#orden').hidden = S.tab === 'recomendaciones' || S.tab === 'descubrir';
@@ -1720,7 +1720,7 @@ function sintExpl(r) {
   return 'Faltan datos: aún no tenéis títulos ni notas en común';
 }
 const avHue = id => [...String(id)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7);
-const avatar = (id, name, big) => `<span class="av${big ? ' big' : ''}" aria-hidden="true" style="--h:${avHue(id)}">${esc((String(name || '?').trim()[0] || '?').toUpperCase())}</span>`;
+const avatar = (id, name, big) => { const f = fotoDe(id); return f ? `<span class="av foto${big ? ' big' : ''}" aria-hidden="true"><img src="${esc(f)}" alt=""></span>` : `<span class="av${big ? ' big' : ''}" aria-hidden="true" style="--h:${avHue(id)}">${esc((String(name || '?').trim()[0] || '?').toUpperCase())}</span>` };
 const pctHTML = r => r.pct != null ? `<b>${r.pct} %</b>${r.estimada ? '<small>estimada</small>' : ''}` : '<small>Faltan datos</small>';
 function sintView() {
   loadSintListas();
@@ -1810,6 +1810,15 @@ function openTogether() {
   <p class="err" id="tgerr"></p><button class="pri wide" type="submit">Buscar</button></form>`, 'together');
 }
 const notasDe = u => { if (u !== S.uid) return S.gv[u]?.notas || {}; const m = { ...(S.perfil?.notas || {}) }; for (const it of S.mine) { const n = myNota(it); if (n) m[fkey(it)] = n } return m };
+async function fillCreator(r, f) {
+  try {
+    const id = r.ref.id, name = r.ref.type === 'tv'
+      ? ((await vcache('d:tv' + id, () => tmdb(`/tv/${id}`, { append_to_response: 'credits' }))).created_by || []).map(c => c.name).slice(0, 2).join(', ')
+      : ((await vcache('cr:' + id, () => tmdb(`/movie/${id}/credits`))).crew || []).filter(c => c.job === 'Director').map(c => c.name).slice(0, 2).join(', ');
+    const el = f.elements.creator;
+    if (name && el && f.isConnected && S.form?.ref?.id === id && !el.value.trim()) { el.value = name; r.creator = name }
+  } catch (e) { }
+}
 const KIDS = { movie: [10751, 16], tv: [10762, 10751, 16] }, NOKIDS = [27, 53, 80, 10752, 9648];
 async function together(f) {
   const d = new FormData(f), sel = d.getAll('who').map(String), err = $('#tgerr');
@@ -2582,8 +2591,57 @@ async function setShare(on) {
   }, on ? 'Tu lista ya la ve el grupo' : 'Tu lista vuelve a ser privada en este grupo');
   if (ok) { S.perfil.visibleEn = [...vis]; closeSheet() }
 }
+/* ---------- fotos de perfil y del grupo ---------- */
+const gAvatar = (g, big) => { const f = gFoto(g); return f ? `<span class="av foto${big ? ' big' : ''}" aria-hidden="true"><img src="${esc(f)}" alt=""></span>` : `<span class="av${big ? ' big' : ''}" aria-hidden="true" style="--h:${avHue(g)}">👥</span>` };
+// Sin Firebase Storage (pide plan de pago): la foto se recorta en cuadrado y se reduce a 160 px en el propio
+// dispositivo, y se guarda como texto (JPEG, como mucho unos 40 KB) en la ficha de miembro de cada grupo y en la del grupo.
+const FOTO_MAX = 40000;
+const fotoOk = f => typeof f === 'string' && f.startsWith('data:image/jpeg;base64,') && f.length <= FOTO_MAX;
+function fotoDe(id) { const m = S.mem?.[id]; const f = m && 'foto' in m ? m.foto : id === S.uid ? S.perfil?.foto : Object.values(S.groups).map(x => x.mem?.[id]?.foto).find(Boolean); return fotoOk(f) ? f : '' }
+const gFoto = g => { const f = S.groups[g]?.doc?.foto; return fotoOk(f) ? f : '' };
+async function fotoDesdeArchivo(file) {
+  if (!/^image\//.test(file.type || 'image/')) throw new Error('tipo');
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = url });
+    const w = img.naturalWidth, h = img.naturalHeight, s = Math.min(w, h); if (!s) throw new Error('vacía');
+    const c = document.createElement('canvas'); c.width = c.height = 160; const x = c.getContext('2d');
+    x.fillStyle = '#fff'; x.fillRect(0, 0, 160, 160); x.drawImage(img, (w - s) / 2, (h - s) / 2, s, s, 0, 0, 160, 160);
+    for (const q of [0.85, 0.72, 0.6, 0.45]) { const d = c.toDataURL('image/jpeg', q); if (fotoOk(d)) return d }
+    throw new Error('grande');
+  } finally { URL.revokeObjectURL(url) }
+}
+async function guardarMiFoto(foto) {
+  const ok = await run(async () => {
+    await F.setDoc(D('perfiles', S.uid), { foto }, { merge: true });
+    await Promise.all((S.perfil?.grupos || []).filter(g => S.groups[g]?.mem?.[S.uid]).map(g => patch(['grupos', g, 'miembros'], S.uid, { foto }).catch(e => console.warn(e))));
+  }, foto ? 'Foto guardada' : 'Foto quitada');
+  if (ok) { S.perfil.foto = foto; for (const g of Object.keys(S.groups)) { if (S.groups[g].mem?.[S.uid]) S.groups[g].mem[S.uid] = { ...S.groups[g].mem[S.uid], foto }; S.groups[g].fotoOk = true } S.mem = S.groups[S.g]?.mem || S.mem; SC = null; render() }
+  return ok;
+}
+async function guardarFotoGrupo(foto) {
+  const g = S.g, d = S.groups[g]?.doc; if (!d || d.admin !== S.uid) return false;
+  const ok = await run(() => F.updateDoc(D('grupos', g), { foto }), foto ? 'Foto del grupo guardada' : 'Foto del grupo quitada');
+  if (ok) { S.groups[g].doc = { ...d, foto }; render() }
+  return ok;
+}
+// Si cambias de foto en un dispositivo o entras en un grupo nuevo, tu ficha de miembro se pone al día
+function fotoSync(g) {
+  const G = S.groups[g], m = G?.mem?.[S.uid]; if (!m || G.fotoOk || !S.perfil) return; G.fotoOk = true;
+  const mia = fotoOk(S.perfil.foto) ? S.perfil.foto : '';
+  if ((m.foto || '') !== mia) patch(['grupos', g, 'miembros'], S.uid, { foto: mia }).catch(e => console.warn(e));
+}
+document.addEventListener('change', async e => {
+  const i = e.target.closest?.('input[data-fotoin]'); if (!i) return; const file = i.files?.[0]; i.value = ''; if (!file) return;
+  let foto; try { foto = await fotoDesdeArchivo(file) } catch (x) { toast(x.message === 'tipo' ? 'Elige una imagen (JPG, PNG…).' : 'No se pudo usar esa imagen. Prueba con otra.'); return }
+  if (i.dataset.fotoin === 'grupo') { if (await guardarFotoGrupo(foto)) openManage() } else if (await guardarMiFoto(foto)) openMe();
+});
+// La etiqueta «Poner foto» también se abre con el teclado
+document.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches?.('label.btn') && e.target.querySelector('input[data-fotoin]')) { e.preventDefault(); e.target.querySelector('input').click() } });
+const fotoEd = (quien, foto, cara, txt) => `<div class="fotoed">${cara}<div class="fotoacts"><label class="btn sm" tabindex="0">📷 ${foto ? 'Cambiar foto' : 'Poner foto'}<input type="file" accept="image/*" data-fotoin="${quien}" hidden></label>${foto ? `<button class="sm ghost" data-act="fotoquita" data-v="${quien}">Quitar</button>` : ''}<p class="mut small">${txt}</p></div></div>`;
 function openMe() {
   openSheet(`<h2 style="padding-right:40px">Tu perfil</h2>
+  ${window.RecTV ? '' : fotoEd('yo', fotoOk(S.perfil?.foto), avatar(S.uid, S.perfil?.alias, true), 'La ven las personas de tus grupos. Se recorta en cuadrado.')}
   <form data-form="name"><label>Tu nombre (lo ven tus grupos)<input name="alias" maxlength="40" required value="${esc(S.perfil?.alias || '')}"></label><button class="pri" type="submit">Guardar nombre</button></form>
   <label class="toggle sml"><input type="checkbox" data-act="buscable" ${S.perfil?.buscable === false ? '' : 'checked'}> Que otras personas de la app puedan encontrarme por mi correo para enviarme recomendaciones</label>
   <div class="acts"><button data-act="groups">Tus grupos</button><button data-act="plats">▶ Mis plataformas</button><button data-act="newsopen">🎞️ Novedades</button><button data-act="sagalist">📚 Tus sagas</button>${window.RecTV ? '<button data-act="tvupd">📲 Actualizar la app de la tele</button>' : ''}<button data-act="stats">Estadísticas de «${esc(gName(S.g))}»</button>${isOwner() ? '<button data-act="usage">📊 Uso de toda la app</button><button data-act="admin">🛠️ Grupos y usuarios</button>' : ''}<a class="btnlink" href="${FEEDBACK}/" target="_blank" rel="noopener">💡 Pedir mejoras o avisar de fallos</a></div>
@@ -2825,6 +2883,8 @@ const A = {
     const otroAlf = t => /[\u0370-\u1FFF\u3000-\uFFFF]/.test(t), typed = f.elements.title.value.trim();
     f.elements.title.value = otroAlf(r.title) && typed && !otroAlf(typed) ? typed : r.title; f.elements.year.value = r.year || ''; if (r.creator) f.elements.creator.value = r.creator;
     S.form.ref = r.ref; S.form.poster = r.poster || ''; S.form.picked = r.title; $('#sugs').innerHTML = ''; $('#linked').textContent = '✓ Vinculado: carátula, notas y plataformas automáticas';
+    // La búsqueda de TMDB no trae el director (ni el creador de una serie): se pide aparte y se rellena si el campo sigue vacío
+    if (!r.creator && r.ref?.src === 'tmdb') fillCreator(r, f);
   },
   copy: async b => { try { await navigator.clipboard.writeText(b.dataset.v); toast('Enlace copiado') } catch (e) { toast('No se pudo copiar') } },
   share: async b => { try { await navigator.share({ title: 'Recomendados', text: inviteText(gName(S.g)), url: b.dataset.v }) } catch (e) { } },
@@ -2893,6 +2953,7 @@ const A = {
   copymine: async () => { const it = S.cur.it; if (await addNew(P.mine(), { ...pickL(it), by: it.by || '', status: (it.seenBy || []).includes(S.uid) ? 'terminado' : 'pendiente', rating: 0, created: Date.now() }, 'Guardado en tu lista')) closeSheet() },
   famview: b => { S.famView = b.dataset.v; render() },
   sintp: b => openSintPerson(b.dataset.v),
+  fotoquita: async b => { if (b.dataset.v === 'grupo') { if (await ask('¿Quitar la foto del grupo?', 'Quitar') && await guardarFotoGrupo('')) openManage() } else if (await ask('¿Quitar tu foto?', 'Quitar') && await guardarMiFoto('')) openMe() },
   sintopen: () => { closeSheet(); S.famView = 'sint'; if (location.hash !== '#grupo') location.hash = '#grupo'; else render() },
   sintview: b => { const it = objOfKey(b.dataset.v); if (!it) return; S.prev = S.prev || []; const x = { ...it, note: '', by: '', id: 'p' + S.prev.length }; S.prev.push(x); openItem('prev', x.id) },
   sintadd: async b => { const it = objOfKey(b.dataset.v), id = S.sintP; if (!it) return; if (await addNew(P.mine(), { ...it, note: '', by: S.mem[id]?.alias || '', status: 'pendiente', rating: 0, created: Date.now() }, 'Añadido a tu lista') === true) setTimeout(refreshDetail, 700) },
@@ -3052,6 +3113,7 @@ function syncGroups() {
         if (!s.metadata.fromCache && !S.groups[g].mem[S.uid]) { dropGroup(g); return }
         if (S.groups[g].mem[S.uid] && !S.groups[g].vchk) { S.groups[g].vchk = true; F.getDoc(D('grupos', g, 'votos', S.uid)).then(v => { if (!v.exists()) return F.setDoc(D('grupos', g, 'votos', S.uid), { notas: S.perfil?.notas || {} }) }).catch(e => console.warn(e)) }
         if (g === S.g) S.mem = S.groups[g].mem; render();
+        fotoSync(g);
       }, gone)
     ];
   }
@@ -3234,7 +3296,7 @@ async function checkInviteLink() {
 function openGroups() {
   const gs = S.perfil?.grupos || [];
   openSheet(`<h2 style="padding-right:40px">Tus grupos</h2>
-  <div class="glist">${gs.map(g => { const d = S.groups[g]?.doc, n = Object.keys(S.groups[g]?.mem || {}).length; const t = n + (isLegacy(g) ? Object.keys(S.legacyMem || {}).filter(id => !S.groups[g]?.mem?.[id]).length : 0); return `<button class="gitem" data-act="setgroup" data-v="${esc(g)}" aria-pressed="${g === S.g}"><b>${esc(gName(g))}</b><span>${t} miembro${t === 1 ? '' : 's'}${d?.admin === S.uid ? ' · lo administras' : ''}</span>${g === S.g ? '<i>✓</i>' : ''}</button>` }).join('')}</div>
+  <div class="glist">${gs.map(g => { const d = S.groups[g]?.doc, n = Object.keys(S.groups[g]?.mem || {}).length; const t = n + (isLegacy(g) ? Object.keys(S.legacyMem || {}).filter(id => !S.groups[g]?.mem?.[id]).length : 0); return `<button class="gitem" data-act="setgroup" data-v="${esc(g)}" aria-pressed="${g === S.g}">${gAvatar(g)}<b>${esc(gName(g))}</b><span>${t} miembro${t === 1 ? '' : 's'}${d?.admin === S.uid ? ' · lo administras' : ''}</span>${g === S.g ? '<i>✓</i>' : ''}</button>` }).join('')}</div>
   <div class="acts"><button data-act="managegroup">Gestionar «${esc(gName(S.g))}» e invitar</button></div>
   <h3 class="sth">Crear un grupo</h3>
   <form data-form="newgroup"><label>Nombre<input name="nombre" maxlength="60" required placeholder="Amigos, Trabajo…"></label><button class="pri" type="submit">Crear grupo</button></form>
@@ -3246,11 +3308,12 @@ function openManage() {
   const old = isLegacy(g) ? Object.entries(S.legacyMem || {}).filter(([id]) => !S.mem[id]) : [];
   const mem = Object.entries(S.mem).sort((a, b) => (b[0] === d.admin) - (a[0] === d.admin) || (a[1].alias || '').localeCompare(b[1].alias || ''));
   openSheet(`<h2 style="padding-right:40px">${esc(gName(g))}</h2>
+  ${adm ? fotoEd('grupo', !!gFoto(g), gAvatar(g, true), 'Sale junto al nombre del grupo. Solo la cambia quien lo administra.') : ''}
   ${adm ? `<form data-form="renamegroup"><label>Nombre del grupo<input name="nombre" maxlength="60" required value="${esc(d.nombre || '')}"></label><button class="sm" type="submit">Cambiar nombre</button></form>` : ''}
   <div class="invite"><b>Invitar a alguien</b><p class="mut small">Pásale este enlace. Entrará con su cuenta y se unirá a «${esc(gName(g))}».</p>${d.codigo ? `<code>${esc(link)}</code>
   <div class="acts"><button class="sm" data-act="copy" data-v="${esc(link)}">Copiar enlace</button>${navigator.share ? `<button class="sm" data-act="share" data-v="${esc(link)}">Compartir…</button>` : ''}${adm ? '<button class="sm ghost" data-act="renewcode">Renovar enlace</button>' : ''}</div>${adm ? '<p class="mut small">«Renovar enlace» anula el anterior: úsalo si se ha compartido con quien no debía.</p>' : ''}` : '<p class="mut">Cargando…</p>'}</div>
   <h3 class="sth">Miembros (${mem.length + old.length})</h3>
-  <ul class="mlist">${mem.map(([id, m]) => `<li><span><b>${esc(m.alias || 'alguien')}</b>${id === S.uid ? ' (tú)' : ''}${id === d.admin ? ' <em class="adm">admin</em>' : ''}${m.publico ? ' <span class="mut small">· comparte su lista</span>' : ''}</span>${adm && id !== S.uid ? `<span class="acts"><button class="sm ghost" data-act="makeadmin" data-v="${esc(id)}">Hacer admin</button><button class="sm danger" data-act="kick" data-v="${esc(id)}">Sacar</button></span>` : ''}</li>`).join('')}${old.map(([id, m]) => `<li><span><b>${esc(m.alias || 'alguien')}</b> <span class="mut small">· aún no ha abierto la versión nueva; entrará solo al abrirla</span></span></li>`).join('')}</ul>
+  <ul class="mlist">${mem.map(([id, m]) => `<li><span class="mwho">${avatar(id, m.alias)}<b>${esc(m.alias || 'alguien')}</b>${id === S.uid ? ' (tú)' : ''}${id === d.admin ? ' <em class="adm">admin</em>' : ''}${m.publico ? ' <span class="mut small">· comparte su lista</span>' : ''}</span>${adm && id !== S.uid ? `<span class="acts"><button class="sm ghost" data-act="makeadmin" data-v="${esc(id)}">Hacer admin</button><button class="sm danger" data-act="kick" data-v="${esc(id)}">Sacar</button></span>` : ''}</li>`).join('')}${old.map(([id, m]) => `<li><span><b>${esc(m.alias || 'alguien')}</b> <span class="mut small">· aún no ha abierto la versión nueva; entrará solo al abrirla</span></span></li>`).join('')}</ul>
   <button class="ghost sm" data-act="leavegroup">Salir de «${esc(gName(g))}»</button>`, 'manage');
 }
 async function leaveGroup() {

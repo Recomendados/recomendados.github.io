@@ -766,3 +766,17 @@ html.tv .tnb:focus,html.tv .tnt:focus{outline:4px solid var(--acc);outline-offse
 #sheet[data-kind=tonight] .sh{gap:12px}
 #sheet[data-kind=tonight] h2{margin:0;font-size:24px}
 #sheet[data-kind=tonight] .tnsub{margin:0}
+/* Fotos de perfil y del grupo */
+.av.foto{background:none;overflow:hidden;padding:0}
+.av img{width:100%;height:100%;object-fit:cover;border-radius:50%;display:block}
+.fotoed{display:flex;gap:14px;align-items:center}
+.fotoacts{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.fotoacts p{flex-basis:100%;margin:0}
+.fotoacts label.btn{min-height:38px;padding:0 14px;font-size:14px}
+.gitem{grid-template-columns:auto 1fr;column-gap:12px;align-items:center}
+.gitem .av{grid-row:1/span 2;width:38px;height:38px;font-size:17px}
+.gitem>b,.gitem>span{grid-column:2}
+.mlist .mwho{display:inline-flex;align-items:center;gap:10px;flex-wrap:wrap}
+.mlist .av{width:32px;height:32px;font-size:14px}
+.gsel .av{width:24px;height:24px;font-size:12px;display:inline-grid;vertical-align:middle;margin-right:2px}
+.hgf{width:.78em;height:.78em;border-radius:50%;object-fit:cover;vertical-align:-.04em;margin-right:.22em;border:2px solid rgba(255,255,255,.7)}

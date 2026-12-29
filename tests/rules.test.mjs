@@ -302,6 +302,20 @@ await yes('sale del grupo', deleteDoc(doc(db('nuevo2'), 'grupos', 'g-cine', 'mie
 await no('nadie borra el perfil de otro', deleteDoc(doc(db('ana'), 'perfiles', 'nuevo2')));
 await yes('borra su perfil', deleteDoc(doc(db('nuevo2'), 'perfiles', 'nuevo2')));
 
+console.log('Fotos de perfil y del grupo');
+const FOTO = 'data:image/jpeg;base64,' + 'A'.repeat(2000) + '==';
+await yes('miguel pone su foto en su perfil', setDoc(doc(db('miguel'), 'perfiles', 'miguel'), { foto: FOTO }, { merge: true }));
+await yes('y en su ficha de miembro de «Cine»', updateDoc(doc(db('miguel'), 'grupos', 'g-cine', 'miembros', 'miguel'), { foto: FOTO }));
+await yes('ana la ve', getDoc(doc(db('ana'), 'grupos', 'g-cine', 'miembros', 'miguel')));
+await yes('miguel la quita', updateDoc(doc(db('miguel'), 'grupos', 'g-cine', 'miembros', 'miguel'), { foto: '' }));
+await no('ana no cambia la foto de miguel', updateDoc(doc(db('ana'), 'grupos', 'g-cine', 'miembros', 'miguel'), { foto: FOTO }));
+await no('una foto demasiado grande no se guarda', updateDoc(doc(db('miguel'), 'grupos', 'g-cine', 'miembros', 'miguel'), { foto: 'data:image/jpeg;base64,' + 'A'.repeat(41000) }));
+await no('ni algo que no es una imagen', updateDoc(doc(db('miguel'), 'grupos', 'g-cine', 'miembros', 'miguel'), { foto: 'javascript:alert(1)' }));
+await no('ni en el perfil', setDoc(doc(db('miguel'), 'perfiles', 'miguel'), { foto: 'https://ejemplo.com/x.jpg' }, { merge: true }));
+await yes('ana (admin) pone foto a «Cine»', updateDoc(doc(db('ana'), 'grupos', 'g-cine'), { foto: FOTO }));
+await no('miguel (no admin) no cambia la foto de «Cine»', updateDoc(doc(db('miguel'), 'grupos', 'g-cine'), { foto: '' }));
+await yes('ana la quita', updateDoc(doc(db('ana'), 'grupos', 'g-cine'), { foto: '' }));
+
 await env.cleanup();
 
 
