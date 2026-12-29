@@ -136,6 +136,7 @@ main{max-width:1240px;margin:0 auto;padding:14px 16px 110px}
 .rate .st button:first-child{left:-3px}.rate .st button:last-child{right:-3px}
 .rate .st button:focus-visible{outline:3px solid var(--acc);outline-offset:-2px;border-radius:6px}
 .rate .rn{margin-left:6px;font-weight:700;color:var(--mut);font-size:15px;min-width:3.2em}
+.rate.preview .rn{color:var(--ink)}.rate.preview .st.f::before,.rate.preview .st.h::before{opacity:.75}
 .ok{border-color:var(--ok);color:var(--ok)}
 .ppl{display:flex;flex-wrap:wrap;gap:8px}
 .pp{display:block!important}.pp input{position:absolute;opacity:0}

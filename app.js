@@ -1,8 +1,8 @@
 import { CONFIG } from './config.js';
 import { UNIVERSOS } from './sagas.js?v=20261221a';
-import { NOVEDADES } from './novedades.js?v=20261229q';
-import { IS_TV } from './tv.js?v=20261229q';
-import * as SN from './sintonia.js?v=20261229q';
+import { NOVEDADES } from './novedades.js?v=20261229r';
+import { IS_TV } from './tv.js?v=20261229r';
+import * as SN from './sintonia.js?v=20261229r';
 
 const FB = 'https://www.gstatic.com/firebasejs/13.4.0/';
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
@@ -48,7 +48,24 @@ function avgK(key) {
   return v.length ? { a: (v.reduce((s, n) => s + n, 0) / v.length).toFixed(1), n: v.length } : null;
 }
 const starsTxt = n => '★'.repeat(Math.floor(n / 2)) + (n % 2 ? '½' : '');
-const halfStars = (act, cur) => `<div class="rate" role="group" aria-label="Tu nota">${[1, 2, 3, 4, 5].map(k => `<span class="st ${cur >= 2 * k ? 'f' : cur === 2 * k - 1 ? 'h' : ''}"><button data-act="${act}" data-v="${2 * k - 1}" aria-label="${k - 1} estrella${k - 1 === 1 ? '' : 's'} y media (${2 * k - 1} de 10)"></button><button data-act="${act}" data-v="${2 * k}" aria-label="${k} estrella${k > 1 ? 's' : ''} (${2 * k} de 10)"></button></span>`).join('')}<span class="rn">${cur ? cur + '/10' : ''}</span></div>`;
+const halfStars = (act, cur) => `<div class="rate" role="group" aria-label="Tu nota" data-cur="${cur || 0}"${act === 'rate' || act === 'vote' ? ' data-toggle="1"' : ''}>${[1, 2, 3, 4, 5].map(k => `<span class="st ${cur >= 2 * k ? 'f' : cur === 2 * k - 1 ? 'h' : ''}"><button data-act="${act}" data-v="${2 * k - 1}" aria-label="${k - 1} estrella${k - 1 === 1 ? '' : 's'} y media (${2 * k - 1} de 10)"></button><button data-act="${act}" data-v="${2 * k}" aria-label="${k} estrella${k > 1 ? 's' : ''} (${2 * k} de 10)"></button></span>`).join('')}<span class="rn">${cur ? cur + '/10' : ''}</span></div>`;
+// Estrellas: al pasar el ratón (o al moverte con el teclado o el mando) se ve la nota que vas a poner
+// (mitad izquierda de una estrella = media estrella), y al tocar cambian al momento, sin esperar a que se guarde.
+function paintRate(r, v) {
+  r.querySelectorAll('.st').forEach((st, i) => { st.classList.toggle('f', v >= 2 * (i + 1)); st.classList.toggle('h', v === 2 * i + 1) });
+  const rn = r.querySelector('.rn'); if (rn) rn.textContent = v ? v + '/10' : '';
+}
+const rateBtn = e => e.target?.closest?.('.rate .st button');
+const ratePreview = b => { const r = b.closest('.rate'); r.classList.add('preview'); paintRate(r, +b.dataset.v) };
+const rateRestore = (e, r) => { if (r && !r.contains(e.relatedTarget)) { r.classList.remove('preview'); paintRate(r, +r.dataset.cur || 0) } };
+document.addEventListener('pointerover', e => { const b = rateBtn(e); if (b && e.pointerType === 'mouse') ratePreview(b) });
+document.addEventListener('pointerout', e => rateRestore(e, e.target?.closest?.('.rate')));
+document.addEventListener('focusin', e => { const b = rateBtn(e); if (b && b.matches(':focus-visible')) ratePreview(b) });
+document.addEventListener('focusout', e => rateRestore(e, e.target?.closest?.('.rate')));
+document.addEventListener('click', e => {
+  const b = rateBtn(e); if (!b) return; const r = b.closest('.rate'), v = +b.dataset.v, nv = r.dataset.toggle && +r.dataset.cur === v ? 0 : v;
+  r.dataset.cur = nv; r.classList.remove('preview'); paintRate(r, nv);
+}, true);
 const meta = it => [K[it.kind]?.n, it.creator || fichaOf(it)?.creator, it.year || fichaOf(it)?.year].filter(Boolean).join(' · ');
 const who = id => id === S.uid ? 'ti' : (S.mem[id]?.alias || Object.values(S.groups).map(x => x.mem?.[id]?.alias).find(Boolean) || S.legacyMem?.[id]?.alias || (gone(id) ? 'un antiguo miembro' : 'alguien'));
 // Quien ya no está en el grupo (se fue o eliminó su cuenta): lo que aportó se queda, como «antiguo miembro»
