@@ -520,6 +520,8 @@ button:disabled{opacity:.5;cursor:not-allowed}
   /* (mismo margen arriba que a los lados; la portada no sube para no comerse el de arriba) */
   html:not(.tv) .card{padding:9px;margin:-9px}
   html:not(.tv) .card:hover .cv{transform:none}
+  /* La etiqueta («Visto por ti»…) va sobre la portada, no sobre el borde del hover */
+  html:not(.tv) .card>.tag{top:17px;left:17px}
   html:not(.tv) .srow{padding:11px 11px 15px;margin:0 -9px}
 }
 button:not(:disabled):active,.btnlink:active,.dlink:active{transform:scale(.98)}
