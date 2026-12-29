@@ -1,8 +1,8 @@
 import { CONFIG } from './config.js';
 import { UNIVERSOS } from './sagas.js?v=20261221a';
-import { NOVEDADES } from './novedades.js?v=20261230b';
-import { IS_TV } from './tv.js?v=20261230b';
-import * as SN from './sintonia.js?v=20261230b';
+import { NOVEDADES } from './novedades.js?v=20261230c';
+import { IS_TV } from './tv.js?v=20261230c';
+import * as SN from './sintonia.js?v=20261230c';
 
 const FB = 'https://www.gstatic.com/firebasejs/13.4.0/';
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
@@ -52,7 +52,7 @@ function avgK(key) {
   return v.length ? { a: (v.reduce((s, n) => s + n, 0) / v.length).toFixed(1), n: v.length } : null;
 }
 const starsTxt = n => '★'.repeat(Math.floor(n / 2)) + (n % 2 ? '½' : '');
-const halfStars = (act, cur) => `<div class="rate" role="group" aria-label="Tu nota" data-cur="${cur || 0}"${act === 'rate' || act === 'vote' ? ' data-toggle="1"' : ''}>${[1, 2, 3, 4, 5].map(k => `<span class="st ${cur >= 2 * k ? 'f' : cur === 2 * k - 1 ? 'h' : ''}"><button data-act="${act}" data-v="${2 * k - 1}" aria-label="${k - 1} estrella${k - 1 === 1 ? '' : 's'} y media (${2 * k - 1} de 10)"></button><button data-act="${act}" data-v="${2 * k}" aria-label="${k} estrella${k > 1 ? 's' : ''} (${2 * k} de 10)"></button></span>`).join('')}<span class="rn">${cur ? cur + '/10' : ''}</span></div>`;
+const halfStars = (act, cur) => `<div class="rate" role="group" aria-label="Tu nota" data-cur="${cur || 0}"${act === 'rate' || act === 'vote' || act === 'fnota' ? ' data-toggle="1"' : ''}>${[1, 2, 3, 4, 5].map(k => `<span class="st ${cur >= 2 * k ? 'f' : cur === 2 * k - 1 ? 'h' : ''}"><button type="button" data-act="${act}" data-v="${2 * k - 1}" aria-label="${k - 1} estrella${k - 1 === 1 ? '' : 's'} y media (${2 * k - 1} de 10)"></button><button type="button" data-act="${act}" data-v="${2 * k}" aria-label="${k} estrella${k > 1 ? 's' : ''} (${2 * k} de 10)"></button></span>`).join('')}<span class="rn">${cur ? cur + '/10' : ''}</span></div>`;
 // Estrellas: al pasar el ratón (o al moverte con el teclado o el mando) se ve la nota que vas a poner
 // (mitad izquierda de una estrella = media estrella), y al tocar cambian al momento, sin esperar a que se guarde.
 function paintRate(r, v) {
@@ -2480,6 +2480,7 @@ function openForm(it, ctx) {
    ${S.form.ctx === 'inbox' ? '' : `<label>¿Quién te lo recomendó?<input name="by" maxlength="60" placeholder="Ej.: mi hermana, un compañero, un podcast…" value="${v('by')}"></label>`}
    <label>Tu comentario<textarea name="note" rows="2" maxlength="400" placeholder="Por qué te lo recomendaron, qué te gustó, dónde verlo…">${v('note')}</textarea></label>
    <label id="clipsl" ${kind === 'libro' ? 'hidden' : ''}>Clips de YouTube <span class="mut small">(opcional, hasta 5; el tráiler sale solo)</span><textarea name="clips" rows="2" maxlength="1200" placeholder="Pega uno o varios enlaces de YouTube, uno por línea">${esc(clipsOf(it).map(x => 'https://youtu.be/' + x).join('\n'))}</textarea></label>
+   ${it ? '' : `<div class="fnota"><span class="lbl">Tu nota <span class="mut small">(opcional: si ya lo has visto o leído, puntúalo ya)</span></span>${halfStars('fnota', 0)}<input type="hidden" name="nota" value="0"></div>`}
    ${it ? '' : `<div class="destw"><span class="lbl">Guardar en</span><div class="seg" role="radiogroup" aria-label="Guardar en"><label><input type="radio" name="dest" value="mine" ${S.tab !== 'grupo' ? 'checked' : ''}><span>Mi lista</span></label><label><input type="radio" name="dest" value="fam" ${S.tab === 'grupo' ? 'checked' : ''}><span>Grupo</span></label></div></div>`}
    <button class="pri wide" type="submit">${it ? 'Guardar cambios' : 'Añadir'}</button>
   </form>`, 'form');
@@ -2516,10 +2517,12 @@ async function saveItem(f) {
   let ok;
   if (S.form.id) ok = await run(() => patch(S.form.ctx === 'fam' ? FAM() : P.mine(), S.form.id, base), 'Guardado');
   else {
-    const now = Date.now();
-    ok = g('dest') === 'fam' ? await addNew(FAM(), { ...base, addedBy: S.uid, seenBy: [], created: now }, 'Añadido al grupo')
-      : await addNew(P.mine(), { ...base, status: 'pendiente', rating: 0, created: now }, 'Añadido a tu lista');
+    // Con nota: se guarda como visto/leído y la nota cuenta ya en el grupo (medias y sintonía)
+    const now = Date.now(), nota = Math.max(0, Math.min(10, Math.round(+g('nota') || 0)));
+    ok = g('dest') === 'fam' ? await addNew(FAM(), { ...base, addedBy: S.uid, seenBy: nota ? [S.uid] : [], created: now }, nota ? `Añadido al grupo con tu nota (${nota}/10)` : 'Añadido al grupo')
+      : await addNew(P.mine(), { ...base, status: nota ? 'terminado' : 'pendiente', rating: Math.round(nota / 2), ...(nota ? { nota } : {}), created: now }, nota ? `Añadido a tu lista como ${base.kind === 'libro' ? 'leído' : 'visto'} (${nota}/10)` : 'Añadido a tu lista');
     if (ok === 'dup') { btn.disabled = false; btn.textContent = 'Añadir'; return }
+    if (ok === true && nota) vote(base, nota);
   }
   closeSheet(); if (ok) enrich(base, false);
 }
@@ -2959,6 +2962,7 @@ const A = {
   sintadd: async b => { const it = objOfKey(b.dataset.v), id = S.sintP; if (!it) return; if (await addNew(P.mine(), { ...it, note: '', by: S.mem[id]?.alias || '', status: 'pendiente', rating: 0, created: Date.now() }, 'Añadido a tu lista') === true) setTimeout(refreshDetail, 700) },
   qrate: async b => { const x = S.qr?.[+b.closest('[data-qi]')?.dataset.qi], n = +b.dataset.v; if (!x || !n) return; if (x.ctx === 'mine' && !(await run(() => patch(P.mine(), x.it.id, { nota: n, rating: Math.round(n / 2) })))) return; await vote(x.it, n); toast(`Nota guardada: ${x.it.title} (${n}/10)`); render() },
   qopen: b => { const x = S.qr?.[+b.closest('[data-qi]')?.dataset.qi]; if (!x) return; if (x.ctx === 'mine' || x.ctx === 'fam') return openItem(x.ctx, x.it.id); S.prev = S.prev || []; const y = { ...x.it, note: '', by: '', id: 'p' + S.prev.length }; S.prev.push(y); openItem('prev', y.id) },
+  fnota: b => { const r = b.closest('.rate'), i = $('form[data-form=item] input[name=nota]'); if (r && i) i.value = r.dataset.cur || '0' },
   qskip: b => { const x = S.qr?.[+b.closest('[data-qi]')?.dataset.qi]; if (!x) return; (S.qskip ??= new Set()).add(x.k); render() },
   otherpick: b => { watchOther(b.dataset.v); render() },
   othermine: async () => { const it = S.cur.it; if (await addNew(P.mine(), { ...pickL(it), note: '', by: who(S.otherId), status: 'pendiente', rating: 0, created: Date.now() }, 'Guardado en tu lista')) closeSheet() },

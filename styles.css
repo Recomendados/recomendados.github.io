@@ -775,8 +775,10 @@ html.tv .tnb:focus,html.tv .tnt:focus{outline:4px solid var(--acc);outline-offse
 .fotoacts label.btn{min-height:38px;padding:0 14px;font-size:14px}
 .gitem{grid-template-columns:auto 1fr;column-gap:12px;align-items:center}
 .gitem .av{grid-row:1/span 2;width:38px;height:38px;font-size:17px}
-.gitem>b,.gitem>span{grid-column:2}
+.gitem>b,.gitem>span:not(.av){grid-column:2}
 .mlist .mwho{display:inline-flex;align-items:center;gap:10px;flex-wrap:wrap}
 .mlist .av{width:32px;height:32px;font-size:14px}
 .gsel .av{width:24px;height:24px;font-size:12px;display:inline-grid;vertical-align:middle;margin-right:2px}
 .hgf{width:.78em;height:.78em;border-radius:50%;object-fit:cover;vertical-align:-.04em;margin-right:.22em;border:2px solid rgba(255,255,255,.7)}
+
+.fnota{display:grid;gap:6px}.fnota .lbl{font-weight:600;font-size:14px}.fnota .rate .st{font-size:34px}
