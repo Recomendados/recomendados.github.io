@@ -13,6 +13,9 @@
   @media (prefers-color-scheme: dark) { html:root:not([data-theme=light]){--hov:#3a3848;--line2:#817e90} }
 }
 *{box-sizing:border-box;min-width:0}
+/* Fondo rojo detrás de la página: Safari del iPhone tiñe con él la barra de arriba (la hora, la batería) */
+html{background:var(--red)}
+body{min-height:100vh;min-height:100dvh}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "DM Sans",system-ui,sans-serif;overflow-x:clip}
 body.lock{overflow:hidden}
 h1,h2,h3{margin:0;line-height:1.05}
