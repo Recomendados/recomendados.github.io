@@ -1,8 +1,8 @@
 import { CONFIG } from './config.js';
 import { UNIVERSOS } from './sagas.js?v=20261221a';
-import { NOVEDADES } from './novedades.js?v=20261229u';
-import { IS_TV } from './tv.js?v=20261229u';
-import * as SN from './sintonia.js?v=20261229u';
+import { NOVEDADES } from './novedades.js?v=20261229v';
+import { IS_TV } from './tv.js?v=20261229v';
+import * as SN from './sintonia.js?v=20261229v';
 
 const FB = 'https://www.gstatic.com/firebasejs/13.4.0/';
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
@@ -823,7 +823,8 @@ function grid(arr, ctx) {
   // En la tele, «Todo» se ve en filas horizontales por tipo, como en las apps de streaming
   if (IS_TV && S.kind === 'todo') {
     const T = [['peli', 'Películas'], ['serie', 'Series'], ['libro', 'Libros'], ['saga', 'Sagas']];
-    return web + T.map(([k, t]) => { const h = out.filter((_, i) => kinds[i] === k); return h.length ? `<section class="dsec tvrow"><h3>${t} <span class="mut">${h.length}</span></h3><div class="srow">${h.join('')}</div></section>` : '' }).join('');
+    const tn = ctx === 'mine' && !(S.q || '').trim() && Object.keys(S.mem).length > 1 ? '<section class="dsec tvrow tvtn"><button class="tvtnb" data-act="tonight">🍿 ¿Qué vemos esta noche?<small>Elige quién está en el sofá y te digo qué os puede gustar a todos</small></button></section>' : '';
+    return web + tn + T.map(([k, t]) => { const h = out.filter((_, i) => kinds[i] === k); return h.length ? `<section class="dsec tvrow"><h3>${t} <span class="mut">${h.length}</span></h3><div class="srow">${h.join('')}</div></section>` : '' }).join('');
   }
   return `<div class="grid">${out.join('')}</div>`;
 }
@@ -1807,49 +1808,129 @@ function openTogether() {
 const notasDe = u => { if (u !== S.uid) return S.gv[u]?.notas || {}; const m = { ...(S.perfil?.notas || {}) }; for (const it of S.mine) { const n = myNota(it); if (n) m[fkey(it)] = n } return m };
 const KIDS = { movie: [10751, 16], tv: [10762, 10751, 16] }, NOKIDS = [27, 53, 80, 10752, 9648];
 async function together(f) {
-  const d = new FormData(f), sel = d.getAll('who').map(String), type = d.get('tipo') === 'tv' ? 'tv' : 'movie', kids = !!d.get('kids'), mias = !!d.get('mias'), err = $('#tgerr');
+  const d = new FormData(f), sel = d.getAll('who').map(String), err = $('#tgerr');
   if (sel.length < 2) { err.textContent = 'Elige al menos dos personas.'; return }
   const btn = f.querySelector('[type=submit]'); btn.disabled = true; btn.textContent = 'Buscando…'; err.textContent = '';
-  const nm = u => u === S.uid ? (S.perfil?.alias || 'Yo') : (S.mem[u]?.alias || who(u));
-  try {
-    const pre = `tmdb-${type}-`, seenK = new Set(), notas = Object.fromEntries(sel.map(u => [u, notasDe(u)]));
-    for (const u of sel) for (const [k, n] of Object.entries(notas[u])) if (n > 0) seenK.add(k);
-    for (const it of S.fam) if ((it.seenBy || []).some(u => sel.includes(u))) seenK.add(fkey(it));
-    for (const it of S.mine) if (it.status === 'terminado') seenK.add(fkey(it));
-    const cand = new Map(), mute = [];
+  try { await juntosMostrar({ sel, tipo: d.get('tipo') === 'tv' ? 'tv' : 'movie', kids: !!d.get('kids'), mias: !!d.get('mias') }, err, 'Para ver juntos') }
+  finally { btn.disabled = false; btn.textContent = 'Buscar' }
+}
+const nmJ = u => u === S.uid ? (S.perfil?.alias || 'Yo') : (S.mem[u]?.alias || who(u));
+const KIDS_EDAD = new Set(['TP', '7']);
+// Busca qué ver juntos (móvil y tele). Candidatos: recomendaciones de TMDB a partir de lo que os gustó a cada uno,
+// y lo que el grupo ya tiene (lista común, lo pendiente de cada presente, lo que han puntuado los que no están).
+// Fuera lo que ya haya visto alguno de los presentes. Orden: la nota probable media de los presentes (sintonía)
+// cuando la hay; si no, cuánto encaja con los gustos de cada uno.
+async function juntosBuscar({ sel, tipo, kids, mias }) {
+  const types = tipo === 'any' ? ['movie', 'tv'] : [tipo];
+  await loadSintListas();
+  const notas = Object.fromEntries(sel.map(u => [u, notasDe(u)])), seenK = new Set();
+  for (const u of sel) for (const [k, n] of Object.entries(notas[u])) if (n > 0) seenK.add(k);
+  for (const it of S.fam) if ((it.seenBy || []).some(u => sel.includes(u))) seenK.add(fkey(it));
+  if (sel.includes(S.uid)) for (const it of S.mine) if (it.status === 'terminado') seenK.add(fkey(it));
+  for (const u of sel) for (const it of SL[u]?.items || []) if (it.status === 'terminado') seenK.add(fkey(it));
+  const cand = new Map(), mute = new Set();
+  const get = (k, rec, pop) => { let e = cand.get(k); if (!e) { e = { rec, who: new Map(), pop: pop || 0, src: [] }; cand.set(k, e) } return e };
+  // 1. Recomendaciones de TMDB por lo que le encantó a cada presente
+  for (const type of types) {
+    const pre = `tmdb-${type}-`;
     for (const u of sel) {
-      const liked = Object.entries(notas[u]).filter(([k, n]) => k.startsWith(pre) && n >= 8).sort((a, b) => b[1] - a[1]).slice(0, 8);
-      if (!liked.length) { mute.push(nm(u)); continue }
+      const liked = Object.entries(notas[u]).filter(([k, n]) => k.startsWith(pre) && n >= 8).sort((a, b) => b[1] - a[1]).slice(0, types.length > 1 ? 5 : 8);
+      if (!liked.length) { mute.add(u); continue }
       const lists = await Promise.all(liked.map(([k, n]) => vcache('rc:' + k, () => tmdb(`/${type}/${k.slice(pre.length)}/recommendations`)).then(j => ({ n, j })).catch(() => null)));
       for (const x of lists.filter(Boolean)) for (const r of x.j.results || []) {
         const rec = { ...tmdbRec(r, type), g: r.genre_ids || [] }, k = fkey(rec);
         if (seenK.has(k) || S.hidden[k] || !rec.poster || r.adult) continue;
-        const e = cand.get(k) || { rec, who: new Map(), w: 0, pop: r.vote_average || 0 };
-        e.who.set(u, Math.max(e.who.get(u) || 0, x.n - 7)); cand.set(k, e);
+        const e = get(k, rec, r.vote_average); e.rec.g ??= rec.g; e.who.set(u, Math.max(e.who.get(u) || 0, x.n - 7));
       }
     }
-    const kidOk = g => !kids || (g.some(x => KIDS[type].includes(x)) && !g.some(x => NOKIDS.includes(x)));
-    let list = [...cand.values()].filter(e => e.who.size >= 2 && kidOk(e.rec.g)).map(e => ({ ...e, w: e.who.size * 10 + [...e.who.values()].reduce((a, b) => a + b, 0) + e.pop / 10 })).sort((a, b) => b.w - a.w);
-    // Si hay poco, lo más valorado de los géneros que comparten
-    if (list.length < 8) {
-      const gc = new Map(); for (const e of cand.values()) for (const g of e.rec.g) { const s = gc.get(g) || new Set(); for (const u of e.who.keys()) s.add(u); gc.set(g, s) }
-      const need = sel.length - mute.length, common = [...gc.entries()].filter(([, s]) => s.size >= Math.max(2, need)).sort((a, b) => b[1].size - a[1].size).map(([g]) => g).filter(g => !kids || !NOKIDS.includes(g)).slice(0, 2);
-      if (common.length || kids) {
-        const j = await vcache(`tg:${type}:${common.join(',')}:${kids}`, () => tmdb(`/discover/${type}`, { with_genres: [...common, ...(kids ? [type === 'tv' ? 10762 : 10751] : [])].join(','), without_genres: kids ? NOKIDS.join(',') : '10767,10763,10764', sort_by: 'vote_average.desc', 'vote_count.gte': type === 'movie' ? 1000 : 300, include_adult: 'false' }));
-        for (const r of j.results || []) { const rec = { ...tmdbRec(r, type), g: r.genre_ids || [] }, k = fkey(rec); if (seenK.has(k) || S.hidden[k] || !rec.poster || list.some(x => fkey(x.rec) === k)) continue; list.push({ rec, who: new Map(sel.map(u => [u, 0])), w: 0, gen: true }) }
-      }
-    }
-    list = list.slice(0, 30);
-    if (mias) { await Promise.all(list.map(async e => { try { const w = await providers(e.rec.ref); e.rec.prov = w.p; e.rec.edad = w.e } catch (x) { e.rec.prov = [] } })); list = list.filter(e => canWatch(e.rec.prov).length) }
-    list = list.slice(0, 12);
-    if (!list.length) { err.textContent = 'No he encontrado nada que encaje con todos. Prueba con menos personas o quitando filtros.'; return }
-    const names = listY(sel.map(nm)), secT = `Para ver juntos: ${names}`;
-    const items = list.map(e => ({ kind: type === 'tv' ? 'serie' : 'peli', ref: e.rec.ref, title: e.rec.title, year: e.rec.year, creator: '', poster: e.rec.poster, prov: e.rec.prov, edad: e.rec.edad, by: '', note: '', sec: 'juntos', secT, why: e.gen ? 'Muy valorada en un género que os gusta' : 'Encaja con ' + listY([...e.who.keys()].map(nm)), showWhy: true, key: fkey(e.rec) }));
+  }
+  for (const u of sel) if (Object.values(notas[u]).some(n => n >= 8)) mute.delete(u);
+  // 2. Lo que el grupo ya tiene
+  const addIt = (it, src) => {
+    if (!it || it.kind === 'libro' || it.kind === 'saga') return; const t = tmdbType(it); if (!t || !types.includes(t)) return;
+    const k = fkey(it); if (seenK.has(k) || S.hidden[k]) return; const poster = posterOf(it); if (!poster) return;
+    const f = fichaOf(it) || {}, e = get(k, { kind: t === 'tv' ? 'serie' : 'peli', ref: it.ref, title: it.title, year: it.year || f.year || '', creator: '', poster, prov: f.plataformas || it.prov || null, edad: f.edad ?? it.edad ?? null, g: null }, +f.tmdb || 0);
+    if (!e.src.includes(src)) e.src.push(src);
+  };
+  for (const it of S.fam) addIt(it, 'grupo');
+  for (const u of sel) for (const it of (u === S.uid ? S.mine : SL[u]?.items) || []) if (it.status !== 'terminado') addIt(it, 'pend:' + u);
+  for (const [id, v] of Object.entries(S.gv)) if (!sel.includes(id)) for (const [k, n] of Object.entries(v.notas || {})) if (n >= 7) addIt(objOfKey(k), 'nota:' + id);
+  // 3. Nota probable de cada presente (según quién está en sintonía con él o ella)
+  const perf = Object.fromEntries(sintMiembros().map(id => [id, perfilSint(id)])), vec = {};
+  for (const u of sel) if (perf[u]) vec[u] = SN.afinidades(perf[u], Object.values(perf).filter(p => p.id !== u)).map(af => ({ perfil: perf[af.id], af }));
+  for (const [k, e] of cand) { const ps = sel.map(u => vec[u] && SN.notaProbable(perf[u], vec[u], k)).filter(Boolean); e.pred = ps.length ? ps.reduce((s, p) => s + p.nota, 0) / ps.length : null; e.npred = ps.length }
+  const kidOk = e => !kids || (e.rec.g ? e.rec.g.some(x => KIDS[e.rec.ref.type].includes(x)) && !e.rec.g.some(x => NOKIDS.includes(x)) : KIDS_EDAD.has(e.rec.edad));
+  const need = Math.min(2, sel.length);
+  let list = [...cand.values()].filter(e => kidOk(e) && (e.pred == null || e.pred >= 5) && (e.who.size >= need || e.src.length || e.pred != null))
+    .map(e => ({ ...e, w: (e.pred == null ? 1 : e.pred >= 7 ? 2 : 1) * 1000 + (e.pred || 0) * 20 + e.npred * 5 + e.who.size * 10 + [...e.who.values()].reduce((a, b) => a + b, 0) + (e.src.length ? 8 : 0) + e.pop / 10 }))
+    .sort((a, b) => b.w - a.w);
+  // Si hay poco, lo más valorado de los géneros que comparten
+  if (list.length < 8) for (const type of types) {
+    const gc = new Map(); for (const e of cand.values()) if (e.rec.ref.type === type) for (const g of e.rec.g || []) { const s = gc.get(g) || new Set(); for (const u of e.who.keys()) s.add(u); gc.set(g, s) }
+    const common = [...gc.entries()].filter(([, s]) => s.size >= Math.max(need, sel.length - mute.size)).sort((a, b) => b[1].size - a[1].size).map(([g]) => g).filter(g => !kids || !NOKIDS.includes(g)).slice(0, 2);
+    if (!common.length && !kids) continue;
+    try {
+      const j = await vcache(`tg:${type}:${common.join(',')}:${kids}`, () => tmdb(`/discover/${type}`, { with_genres: [...common, ...(kids ? [type === 'tv' ? 10762 : 10751] : [])].join(','), without_genres: kids ? NOKIDS.join(',') : '10767,10763,10764', sort_by: 'vote_average.desc', 'vote_count.gte': type === 'movie' ? 1000 : 300, include_adult: 'false' }));
+      for (const r of j.results || []) { const rec = { ...tmdbRec(r, type), g: r.genre_ids || [] }, k = fkey(rec); if (seenK.has(k) || S.hidden[k] || !rec.poster || list.some(x => fkey(x.rec) === k)) continue; list.push({ rec, who: new Map(), src: [], pred: null, npred: 0, w: 0, gen: true }) }
+    } catch (e) { }
+  }
+  list = list.slice(0, 36);
+  if (mias) { await Promise.all(list.map(async e => { if (e.rec.prov?.length) return; try { const w = await providers(e.rec.ref); e.rec.prov = w.p; e.rec.edad ??= w.e } catch (x) { e.rec.prov = [] } })); list = list.filter(e => canWatch(e.rec.prov).length) }
+  return { list: list.slice(0, IS_TV ? 18 : 12), mute: [...mute] };
+}
+function juntosWhy(e, sel) {
+  if (e.pred != null) {
+    const fans = e.src.filter(s => s.startsWith('nota:')).map(s => s.slice(5)).filter(id => (S.gv[id]?.notas?.[fkey(e.rec)] || 0) >= 8).map(nmJ);
+    return `Nota probable para ${sel.length > 1 ? 'vosotros' : 'ti'}: ${Math.round(e.pred)}/10${fans.length ? ` · a ${listY(fans)} le encantó` : ''}`;
+  }
+  const pend = e.src.filter(s => s.startsWith('pend:')).map(s => nmJ(s.slice(5)));
+  if (pend.length) return `${listY(pend)} la ${pend.length > 1 ? 'tienen' : 'tiene'} pendiente`;
+  if (e.src.includes('grupo')) return 'Está en la lista del grupo';
+  if (e.gen) return 'Muy valorada en un género que os gusta';
+  return sel.length > 1 ? 'Encaja con ' + listY([...e.who.keys()].map(nmJ)) : 'Parecida a lo que te gustó';
+}
+async function juntosMostrar(opts, err, titulo) {
+  try {
+    const { list, mute } = await juntosBuscar(opts);
+    if (!list.length) { err.textContent = 'No he encontrado nada que encaje. Prueba con menos personas o quitando filtros.'; return false }
+    const secT = `${titulo}: ${listY(opts.sel.map(nmJ))}`;
+    const items = list.map(e => ({ kind: e.rec.ref.type === 'tv' ? 'serie' : 'peli', ref: e.rec.ref, title: e.rec.title, year: e.rec.year, creator: '', poster: e.rec.poster, prov: e.rec.prov, edad: e.rec.edad, by: '', note: '', sec: 'juntos', secT, why: juntosWhy(e, opts.sel), showWhy: true, key: fkey(e.rec) }));
     S.sugg = [...items, ...S.sugg.filter(x => x.sec !== 'juntos')];
-    closeSheet(); if (S.tab !== 'descubrir') location.hash = 'descubrir'; render(); markAvail(items); window.scrollTo(0, 0);
-    if (mute.length) toast(`${listY(mute)} aún no ${mute.length > 1 ? 'han' : 'ha'} puntuado nada así: no he podido tener en cuenta sus gustos`);
-  } catch (e) { console.warn(e); err.textContent = 'No se pudo buscar. Prueba otra vez.' }
-  finally { btn.disabled = false; btn.textContent = 'Buscar' }
+    // Al cerrar la ventana el navegador vuelve atrás en el historial: se cambia de pestaña cuando ha terminado
+    const go = () => { if (S.tab !== 'descubrir') location.hash = 'descubrir'; render(); markAvail(items); window.scrollTo(0, 0); if (IS_TV) setTimeout(() => document.querySelector('#view .dsec .card')?.focus(), 450) };
+    if (S.hist) { addEventListener('popstate', () => setTimeout(go, 0), { once: true }); closeSheet() } else { closeSheet(); go() }
+    if (mute.length) toast(`${listY(mute.map(nmJ))} aún no ${mute.length > 1 ? 'han' : 'ha'} puntuado nada así: he tenido menos en cuenta sus gustos`);
+    return true;
+  } catch (e) { console.warn(e); err.textContent = 'No se pudo buscar. Prueba otra vez.'; return false }
+}
+
+/* ---------- tele: ¿Qué vemos esta noche? ---------- */
+const tnKey = () => 'rec.tn.' + S.g;
+function tnState() {
+  if (S.tn?.g === S.g) return S.tn;
+  let st = {}; try { st = JSON.parse(localStorage.getItem(tnKey()) || '{}') } catch (e) { }
+  const ok = id => S.mem[id]?.alias;
+  S.tn = { g: S.g, sel: (st.sel || []).filter(ok), tipo: ['any', 'movie', 'tv'].includes(st.tipo) ? st.tipo : 'any', kids: !!st.kids, mias: st.mias !== false && myPlats().size > 0 };
+  if (!S.tn.sel.length) S.tn.sel = [S.uid];
+  return S.tn;
+}
+const tnSave = () => { try { const { sel, tipo, kids, mias } = S.tn; localStorage.setItem(tnKey(), JSON.stringify({ sel, tipo, kids, mias })) } catch (e) { } };
+function openTonight(focus) {
+  const st = tnState(), ppl = Object.entries(S.mem).filter(([, m]) => m?.alias).sort((a, b) => (b[0] === S.uid) - (a[0] === S.uid) || a[1].alias.localeCompare(b[1].alias));
+  openSheet(`<h2 style="padding-right:40px">🍿 ¿Qué vemos esta noche?</h2>
+   <p class="mut">¿Quién está en el sofá? Busco lo que no ha visto ninguno de los que estáis, ordenado por la nota que probablemente le pondríais.</p>
+   <div class="tnp" role="group" aria-label="Quién está">${ppl.map(([id, m]) => `<button class="tnb" data-act="tnwho" data-v="${esc(id)}" aria-pressed="${st.sel.includes(id)}">${avatar(id, m.alias)}<span>${esc(id === S.uid ? 'Yo' : m.alias)}</span></button>`).join('')}</div>
+   <div class="seg" role="group" aria-label="Qué">${[['any', 'Lo que sea'], ['movie', 'Película'], ['tv', 'Serie']].map(([v, t]) => `<button data-act="tntipo" data-v="${v}" aria-pressed="${st.tipo === v}">${t}</button>`).join('')}</div>
+   <div class="tnopts"><button class="tnt" data-act="tnkids" data-v="k" aria-pressed="${st.kids}">👶 Apta para niños</button>${myPlats().size ? `<button class="tnt" data-act="tnmias" data-v="m" aria-pressed="${st.mias}">▶ Solo en mis plataformas</button>` : ''}</div>
+   <p class="err" id="tgerr"></p><button class="pri wide" data-act="tngo" id="tngo">Buscar</button>`, 'tonight', !!focus);
+  if (focus) $(`#sheet [data-act="${focus[0]}"][data-v="${CSS.escape(focus[1])}"]`)?.focus();
+  else setTimeout(() => $('#tngo')?.focus(), 80);
+}
+async function tonightGo(b) {
+  const st = tnState(), err = $('#tgerr'); if (!st.sel.length) { err.textContent = 'Elige al menos a una persona.'; return }
+  tnSave(); b.disabled = true; b.textContent = 'Buscando…'; err.textContent = '';
+  try { await juntosMostrar({ sel: st.sel, tipo: st.tipo, kids: st.kids, mias: st.mias }, err, 'Esta noche') }
+  finally { if (b.isConnected) { b.disabled = false; b.textContent = 'Buscar' } }
 }
 
 /* ---------- bienvenida para quien tiene la lista vacía ---------- */
@@ -2783,7 +2864,13 @@ const A = {
   sagalist: () => openSagaList(),
   sagaopenl: b => { S.saga = null; openSaga(b.dataset.v, S.tab === 'grupo' ? 'fam' : 'mine') },
   sagactx: b => { S.saga.ctx = b.dataset.v; renderSaga() },
-  together: () => openTogether(),
+  together: () => IS_TV ? openTonight() : openTogether(),
+  tonight: () => openTonight(),
+  tnwho: b => { const st = tnState(), v = b.dataset.v; st.sel = st.sel.includes(v) ? st.sel.filter(x => x !== v) : [...st.sel, v]; openTonight(['tnwho', v]) },
+  tntipo: b => { tnState().tipo = b.dataset.v; openTonight(['tntipo', b.dataset.v]) },
+  tnkids: () => { const st = tnState(); st.kids = !st.kids; openTonight(['tnkids', 'k']) },
+  tnmias: () => { const st = tnState(); st.mias = !st.mias; openTonight(['tnmias', 'm']) },
+  tngo: b => tonightGo(b),
   plats: () => openPlats(),
   tvupd: () => tvCheckUpdate(true),
   solomias: b => { S.soloMias = b.checked; savePrefs(); render(); if (S.soloMias) markAvail(S.sugg) },
