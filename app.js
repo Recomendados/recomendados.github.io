@@ -1,7 +1,7 @@
 import { CONFIG } from './config.js';
 import { UNIVERSOS } from './sagas.js?v=20261221a';
-import { NOVEDADES } from './novedades.js?v=20261229o';
-import { IS_TV } from './tv.js?v=20261229o';
+import { NOVEDADES } from './novedades.js?v=20261229n';
+import { IS_TV } from './tv.js?v=20261229n';
 
 const FB = 'https://www.gstatic.com/firebasejs/13.4.0/';
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
@@ -1305,26 +1305,6 @@ function deepUrl(it, n) {
   const nn = norm(n), pn = platOf(n), m = o.find(x => norm(x.n) === nn) || (pn && o.find(x => platOf(x.n) === pn));
   return m ? safeUrl(m.u) || '' : '';
 }
-// «Seguir viendo»: Netflix y Prime Video tienen enlaces que reproducen la serie desde donde la dejaste
-// (llevan ellos el progreso; nosotros no sabemos el capítulo). Solo para las series que tengo empezadas.
-const viendo = it => it.kind === 'serie' && (it.status === 'empezado' || S.mine.find(x => fkey(x) === fkey(it))?.status === 'empezado');
-function resumeUrl(it, n) {
-  const d = deepUrl(it, n); let m;
-  if ((m = d.match(/^https:\/\/www\.netflix\.com\/(?:[a-z-]+\/)?title\/(\d{4,12})(?:[/?#]|$)/))) return 'https://www.netflix.com/watch/' + m[1];
-  if ((m = d.match(/^https:\/\/app\.primevideo\.com\/detail\?(?:.*&)?gti=([\w.-]{10,80})(?:&|$)/))) return 'https://app.primevideo.com/watch?gti=' + m[1] + '&time=auto';
-  return '';
-}
-function resumeHTML(it, f) {
-  if (!viendo(it)) return '';
-  const seen = new Set(), btns = [];
-  for (const p of f.plataformas || []) {
-    if (p.t !== 'suscripción' && p.t !== 'gratis') continue;
-    const u = resumeUrl(it, p.n), k = platOf(p.n) || norm(p.n); if (!u || seen.has(k)) continue; seen.add(k);
-    const name = /netflix/.test(norm(p.n)) ? 'Netflix' : 'Prime Video', pk = appPkg(p.n);
-    btns.push(`<a class="logo resume" href="${esc(u)}" target="_blank" rel="noopener" data-t="${esc(it.title)}" data-n="${esc(p.n)}"${pk ? ` data-pkg="${esc(pk)}"` : ''} data-deep="1">▶ Seguir viendo en ${name}</a>`);
-  }
-  return btns.length ? `<p class="resumes">${btns.join('')}</p><p class="mut small">Se abre por el capítulo donde lo dejaste (lo recuerda la propia plataforma).</p>` : '';
-}
 function watchUrl(n, it, f) {
   const title = it.title, d = deepUrl(it, n); if (d) return d;
   const w = WATCH.find(([re]) => re.test(norm(n)));
@@ -1342,7 +1322,7 @@ function infoHTML(it) {
   if (!book && f?.act) {
     const g = {}; (f.plataformas || []).forEach(p => (g[p.t || 'otras'] ??= []).push(p));
     const order = [['suscripción', 'Con suscripción'], ['gratis', 'Gratis'], ['alquiler', 'Alquiler'], ['compra', 'Compra']];
-    plat = `<div class="plat"><h4>Dónde verla en España</h4>${resumeHTML(it, f)}${(f.plataformas || []).length ? order.filter(([k]) => g[k]).map(([k, l]) => `<p><span class="mut">${l}:</span> ${g[k].map(p => { const u = watchUrl(p.n, it, f), pk = u && appPkg(p.n), dp = !!deepUrl(it, p.n); return `<${u ? `a href="${esc(u)}" target="_blank" rel="noopener" title="Abrir en ${esc(p.n)}"${` data-t="${esc(it.title)}" data-n="${esc(p.n)}"${pk ? ` data-pkg="${esc(pk)}"` : ''}${dp ? ' data-deep="1"' : ''}`}` : 'span'} class="logo">${/^\/[\w.-]+$/.test(p.logo || '') ? `<img src="${esc(img(p.logo, 'w92'))}" alt="">` : ''}${esc(p.n)}${u ? '<span class="go" aria-hidden="true">↗</span>' : ''}</${u ? 'a' : 'span'}>` }).join('')}</p>`).join('') : '<p class="mut">Ahora mismo no está en ninguna plataforma de streaming en España.</p>'}<p class="mut small">Datos de JustWatch${f.jw ? ` · <a href="${esc(f.jw)}" target="_blank" rel="noopener">ver en JustWatch</a>` : ''}</p></div>`;
+    plat = `<div class="plat"><h4>Dónde verla en España</h4>${(f.plataformas || []).length ? order.filter(([k]) => g[k]).map(([k, l]) => `<p><span class="mut">${l}:</span> ${g[k].map(p => { const u = watchUrl(p.n, it, f), pk = u && appPkg(p.n), dp = !!deepUrl(it, p.n); return `<${u ? `a href="${esc(u)}" target="_blank" rel="noopener" title="Abrir en ${esc(p.n)}"${` data-t="${esc(it.title)}" data-n="${esc(p.n)}"${pk ? ` data-pkg="${esc(pk)}"` : ''}${dp ? ' data-deep="1"' : ''}`}` : 'span'} class="logo">${/^\/[\w.-]+$/.test(p.logo || '') ? `<img src="${esc(img(p.logo, 'w92'))}" alt="">` : ''}${esc(p.n)}${u ? '<span class="go" aria-hidden="true">↗</span>' : ''}</${u ? 'a' : 'span'}>` }).join('')}</p>`).join('') : '<p class="mut">Ahora mismo no está en ninguna plataforma de streaming en España.</p>'}<p class="mut small">Datos de JustWatch${f.jw ? ` · <a href="${esc(f.jw)}" target="_blank" rel="noopener">ver en JustWatch</a>` : ''}</p></div>`;
   }
   const state = busy ? '<p class="mut">Buscando datos…</p>' : S.lerr[key] ? `<p class="err">${esc(S.lerr[key])}</p>` : f?.act && !f.ref ? '<p class="mut">No encontré este título en la base de datos. Usa «Editar» para elegir el correcto.</p>' : '';
   return `<div class="info"><div class="scores">${notas}</div>${f?.sinopsis ? `<p class="syn${S.synOpen ? ' open' : ''}">${esc(f.sinopsis)}</p>${f.sinopsis.length > 220 && !S.synOpen ? '<button class="ghost sm" data-act="synmore" style="justify-self:start">Ver más</button>' : ''}` : ''}${plat}${state}
