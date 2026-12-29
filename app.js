@@ -1,8 +1,8 @@
 import { CONFIG } from './config.js';
 import { UNIVERSOS } from './sagas.js?v=20261221a';
-import { NOVEDADES } from './novedades.js?v=20261229x';
-import { IS_TV } from './tv.js?v=20261229x';
-import * as SN from './sintonia.js?v=20261229x';
+import { NOVEDADES } from './novedades.js?v=20261229y';
+import { IS_TV } from './tv.js?v=20261229y';
+import * as SN from './sintonia.js?v=20261229y';
 
 const FB = 'https://www.gstatic.com/firebasejs/13.4.0/';
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
@@ -3312,28 +3312,30 @@ async function openStats() {
   openSheet('<h2 style="padding-right:40px">Estadísticas</h2><p class="mut">Cargando…</p>', 'stats');
   let est = {}; try { const s = await F.getDocs(F.collection(db, 'grupos', S.g, 'estad')); est = Object.fromEntries(s.docs.map(d => [d.id, d.data()])) } catch (e) { }
   if (S.sheet !== 'stats') return;
-  const now = Date.now(), mem = Object.entries(S.mem), num = n => Number(n || 0);
+  // Todo lo de aquí es del grupo: su lista común, lo que cada uno ha añadido, visto y puntuado de ella, y sus comentarios.
+  // Las listas personales no cuentan (son de cada uno); de ellas solo sale si alguien ha usado la app.
+  const now = Date.now(), mem = Object.entries(S.mem), num = n => Number(n || 0), leg = isLegacy(S.g);
   const act = days => mem.filter(([id]) => est[id]?.ultima && now - est[id].ultima < days * 864e5).length;
-  const sum = k => Object.values(est).reduce((t, e) => t + num(e[k]), 0);
   const famK = k => S.fam.filter(x => x.kind === k).length;
-  const kinds = [['Libros', sum('libros') + famK('libro')], ['Series', sum('series') + famK('serie')], ['Películas', sum('pelis') + famK('peli')]], kmax = Math.max(1, ...kinds.map(k => k[1]));
-  const keys = new Set([...Object.values(S.gv).flatMap(x => Object.keys(x.notas || {})), ...(isLegacy(S.g) ? Object.keys(S.fichas) : [])]);
-  const titleOf = k => S.fichas[k]?.title || [...S.mine, ...S.fam].find(x => fkey(x) === k)?.title || '';
-  const all = [...keys].map(k => ({ f: { title: titleOf(k) }, a: avgK(k) })).filter(x => x.a && x.f.title), votos = all.reduce((t, x) => t + x.a.n, 0);
+  const kinds = [['Libros', famK('libro')], ['Series', famK('serie')], ['Películas', famK('peli')]], kmax = Math.max(1, ...kinds.map(k => k[1]));
+  const keys = [...new Set(S.fam.map(fkey))], titleOf = k => S.fam.find(x => fkey(x) === k)?.title || S.fichas[k]?.title || '';
+  const notaDe = (id, k) => S.gv[id] ? (S.gv[id].notas?.[k] || 0) : (leg ? voteOf(S.fichas[k], id) : 0);
+  const all = keys.map(k => ({ title: titleOf(k), a: avgK(k) })).filter(x => x.a && x.title), votos = all.reduce((t, x) => t + x.a.n, 0);
   const rated = [...all].sort((a, b) => b.a.a - a.a.a || b.a.n - a.a.n).slice(0, 5);
-  const most = [...all].sort((a, b) => b.a.n - a.a.n || b.a.a - a.a.a).slice(0, 5);
-  const famSeen = S.fam.filter(x => (x.seenBy || []).length).length;
+  const most = [...all].filter(x => x.a.n > 1).sort((a, b) => b.a.n - a.a.n || b.a.a - a.a.a).slice(0, 5);
+  const famSeen = S.fam.filter(x => (x.seenBy || []).length).length, coms = (S.coms || []).length;
   const tile = (n, l) => `<div class="tile"><b>${esc(n)}</b><span>${esc(l)}</span></div>`;
-  const rows = mem.map(([id, m]) => ({ id, m, e: est[id] || {} })).sort((a, b) => num(b.e.items) - num(a.e.items));
+  const rows = mem.map(([id, m]) => ({ id, m, e: est[id] || {}, add: S.fam.filter(x => x.addedBy === id).length, vis: S.fam.filter(x => (x.seenBy || []).includes(id)).length, pun: keys.filter(k => notaDe(id, k) > 0).length, com: (S.coms || []).filter(c => c.uid === id).length }))
+    .sort((a, b) => b.add - a.add || b.vis - a.vis || b.pun - a.pun);
   openSheet(`<h2 style="padding-right:40px">Estadísticas de «${esc(gName(S.g))}»</h2>
-   <div class="tiles">${tile(mem.length, 'miembros')}${tile(act(7), 'activos esta semana')}${tile(sum('items') + S.fam.length, 'títulos en total')}${tile(S.fam.length, 'en la lista común')}${tile(sum('enviados'), 'recomendaciones enviadas')}${tile(votos, 'votos')}</div>
-   <h3 class="sth">Por tipo</h3><div class="bars">${kinds.map(([l, n]) => `<div class="bar"><span>${l}</span><i style="width:${Math.round(n / kmax * 100)}%"></i><b>${n}</b></div>`).join('')}</div>
-   <h3 class="sth">Por persona</h3><div class="scroll"><table class="st"><thead><tr><th>Persona</th><th>Títulos</th><th>Vistos</th><th>Puntuados</th><th>Enviados</th><th>Última vez</th></tr></thead><tbody>
-   ${rows.map(r => `<tr><td>${esc(r.m.alias || 'alguien')}${r.id === S.uid ? ' (tú)' : ''}</td><td>${num(r.e.items)}</td><td>${num(r.e.vistos)}</td><td>${num(r.e.puntuados)}</td><td>${num(r.e.enviados)}</td><td>${r.e.ultima ? esc(ago(r.e.ultima)) : '—'}</td></tr>`).join('')}</tbody></table></div>
+   <div class="tiles">${tile(mem.length, 'miembros')}${tile(act(7), 'activos esta semana')}${tile(S.fam.length, 'en la lista común')}${tile(famSeen, 'vistos o leídos por alguien')}${tile(votos, votos === 1 ? 'nota puesta' : 'notas puestas')}${tile(coms, coms === 1 ? 'comentario' : 'comentarios')}</div>
+   ${S.fam.length ? `<h3 class="sth">Lista común por tipo</h3><div class="bars">${kinds.map(([l, n]) => `<div class="bar"><span>${l}</span><i style="width:${Math.round(n / kmax * 100)}%"></i><b>${n}</b></div>`).join('')}</div>` : '<p class="mut">La lista común aún está vacía: lo que añadáis al grupo saldrá aquí.</p>'}
+   <h3 class="sth">Por persona</h3><div class="scroll"><table class="st"><thead><tr><th>Persona</th><th>Añadidos</th><th>Vistos</th><th>Puntuados</th><th>Comentarios</th><th>Última vez</th></tr></thead><tbody>
+   ${rows.map(r => `<tr><td>${esc(r.m.alias || 'alguien')}${r.id === S.uid ? ' (tú)' : ''}</td><td>${r.add}</td><td>${r.vis}</td><td>${r.pun}</td><td>${r.com}</td><td>${r.e.ultima ? esc(ago(r.e.ultima)) : '—'}</td></tr>`).join('')}</tbody></table></div>
    ${mem.length > 1 ? `<h3 class="sth">🎯 Sintonía</h3><p class="small">Con quién coincides más en gustos, y la nota que probablemente pondrás a lo que aún no has puntuado. <button class="linkish" data-act="sintopen">Ver la sintonía del grupo</button></p>` : ''}
-   ${rated.length ? `<h3 class="sth">Mejor valorados en el grupo</h3><ol class="top">${rated.map(x => `<li>${esc(x.f.title)} <span class="mut">${x.a.a}/10 · ${x.a.n} voto${x.a.n > 1 ? 's' : ''}</span></li>`).join('')}</ol>` : ''}
-   ${most.length ? `<h3 class="sth">Más votados</h3><ol class="top">${most.map(x => `<li>${esc(x.f.title)} <span class="mut">${x.a.n} voto${x.a.n > 1 ? 's' : ''} · ${x.a.a}/10</span></li>`).join('')}</ol>` : ''}
-   <p class="mut small">Lista común: ${S.fam.length} títulos, ${famSeen} ya vistos o leídos por alguien. Las cifras de cada persona se actualizan cuando abre la app; quien aún no la ha abierto con esta versión sale a cero. Solo se comparten números, nunca los títulos de las listas privadas.</p>`, 'stats');
+   ${rated.length ? `<h3 class="sth">Mejor valorados de la lista común</h3><ol class="top">${rated.map(x => `<li>${esc(x.title)} <span class="mut">${x.a.a}/10 · ${x.a.n} nota${x.a.n > 1 ? 's' : ''}</span></li>`).join('')}</ol>` : ''}
+   ${most.length ? `<h3 class="sth">Los que más habéis puntuado</h3><ol class="top">${most.map(x => `<li>${esc(x.title)} <span class="mut">${x.a.n} notas · ${x.a.a}/10</span></li>`).join('')}</ol>` : ''}
+   <p class="mut small">Todo se refiere a la lista común del grupo: lo que cada uno ha añadido, visto, puntuado o comentado en ella. Las listas personales no cuentan aquí. «Última vez» es cuándo abrió la app por última vez.</p>`, 'stats');
 }
 // ---------- uso de toda la app (solo para quien la administra) ----------
 const OWNER_UID = 'hXs7mlgpJ9cXzJP46vK8Dhn77Ze2';   // cuenta de quien administra la app (UID de Firebase)
