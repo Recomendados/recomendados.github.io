@@ -1,7 +1,7 @@
 import { CONFIG } from './config.js';
 import { UNIVERSOS } from './sagas.js?v=20261221a';
-import { NOVEDADES } from './novedades.js?v=20261229k';
-import { IS_TV } from './tv.js?v=20261229k';
+import { NOVEDADES } from './novedades.js?v=20261229l';
+import { IS_TV } from './tv.js?v=20261229l';
 
 const FB = 'https://www.gstatic.com/firebasejs/13.4.0/';
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
@@ -2597,6 +2597,21 @@ const A = {
       if (u.perfil !== false) try { await F.updateDoc(D('perfiles', uid), { grupos: F.arrayUnion(g) }) } catch (e) { if (e?.code !== 'not-found') throw e }
     }, `${u.alias} está en «${gn}»`)) await loadAdmin();
   },
+  admaddp: async b => {
+    const uid = b.dataset.u, g = $(`#sheet select[data-u="${CSS.escape(uid)}"]`)?.value; if (!g) { toast('Elige un grupo'); return }
+    const u = S.adm.users.get(uid), gn = S.adm.groups.get(g)?.nombre || 'el grupo';
+    if (!await ask(`¿Añadir a ${u.alias} a «${gn}»? La próxima vez que abra la app entrará directamente en el grupo (solo tendrá que confirmar su nombre).`, 'Añadir')) return;
+    if (await run(async () => {
+      await F.setDoc(D('grupos', g, 'miembros', uid), { alias: String(u.alias || 'Sin nombre').slice(0, 40), publico: false, unido: Date.now() });
+      await F.setDoc(D('pendientes', uid), { grupos: F.arrayUnion(g) }, { merge: true });
+      try { await F.updateDoc(D('perfiles', uid), { grupos: F.arrayUnion(g) }) } catch (e) { if (e?.code !== 'not-found') console.warn(e) }
+    }, `${u.alias} añadido a «${gn}»`)) await loadAdmin();
+  },
+  admdropp: async b => {
+    const uid = b.dataset.u, u = S.adm.users.get(uid);
+    if (!await ask(`¿Quitar a ${u?.alias || 'esta persona'} de la lista de personas sin grupo? Si vuelve a entrar sin grupo, aparecerá otra vez.`, 'Quitar')) return;
+    if (await run(() => F.deleteDoc(D('pendientes', uid)), 'Quitado de la lista')) await loadAdmin();
+  },
   admrm: async b => {
     const g = b.dataset.g, uid = b.dataset.u, u = S.adm.users.get(uid), gn = S.adm.groups.get(g)?.nombre || 'el grupo';
     if (!await ask(`¿Sacar a ${u?.alias || 'esta persona'} de «${gn}»? Dejará de ver su lista común. Lo que añadió al grupo se queda.`, 'Sacar', true)) return;
@@ -2816,7 +2831,32 @@ async function migrateLegacy() {
   await F.setDoc(D('grupos', g, 'votos', S.uid), { notas }).catch(e => console.warn(e));
   return p;
 }
+// Quien entra y aún no está en ningún grupo queda apuntado en «pendientes» (solo lo ven esa persona y quien administra la app),
+// para que se le pueda meter en un grupo. Si ya se le ha metido, al entrar solo tiene que confirmar su nombre.
+function notePending() {
+  if (S.pendNoted || !S.uid) return; S.pendNoted = true;
+  const u = auth.currentUser, nombre = (S.perfil?.alias || u?.displayName || (u?.email || '').split('@')[0] || 'Sin nombre').slice(0, 60);
+  F.setDoc(D('pendientes', S.uid), { nombre, email: (u?.email || '').slice(0, 200), creado: Date.now() }, { merge: true }).catch(e => console.warn(e));
+}
+const dropPending = () => { if (S.uid) F.deleteDoc(D('pendientes', S.uid)).catch(() => { }) };
+function showPendingWelcome(err) {
+  const P = S.pend, name = S.perfil?.alias || auth.currentUser?.displayName?.split(' ')[0] || P.nombre || '';
+  const ns = P.gnames.map(n => '«' + esc(n) + '»').join(', ');
+  gate(`<h2>Te han añadido a ${ns}</h2><p class="mut">Verás su lista común y podréis enviaros recomendaciones. Tu lista personal es privada salvo que decidas compartirla.</p>
+  <form data-form="welcome"><label>Tu nombre<input name="alias" maxlength="40" required value="${esc(name)}"></label>
+  <button class="pri wide" type="submit" name="go" value="pend">Entrar</button></form>${err ? `<p class="err">${esc(err)}</p>` : ''}
+  <button class="ghost sm" data-act="logout">Usar otra cuenta</button>`);
+}
+async function enterPending(alias) {
+  const gs = S.pend.grupos, now = Date.now();
+  await Promise.all(gs.map(g => F.updateDoc(D('grupos', g, 'miembros', S.uid), { alias }).catch(e => console.warn(e))));
+  const all = [...new Set([...(S.perfil?.grupos || []), ...gs])];
+  await F.setDoc(D('perfiles', S.uid), S.perfil ? { alias, grupos: all, actual: gs[0] } : { alias, grupos: all, actual: gs[0], visibleEn: [], notas: {}, creado: now }, { merge: true });
+  S.pend = null; dropPending();
+}
 function showWelcome(err, busy) {
+  notePending();
+  if (S.pend) { showPendingWelcome(err); return }
   let code = ''; try { code = new URLSearchParams(location.search).get('c') || '' } catch (e) { }
   const name = S.perfil?.alias || auth.currentUser?.displayName?.split(' ')[0] || '';
   gate(`<h2>Bienvenido a Recomendados</h2><p class="mut">Cada grupo (familia, amigos, trabajo…) tiene su lista común y comparte recomendaciones. Puedes estar en varios.</p>
@@ -2831,12 +2871,13 @@ function showWelcome(err, busy) {
 async function welcome(f, go) {
   const d = new FormData(f), alias = String(d.get('alias') || '').trim(), code = codeFrom(d.get('code')), nombre = String(d.get('nombre') || '').trim();
   if (!alias) return;
+  if (go === 'pend') { f.querySelectorAll('button').forEach(b => b.disabled = true); try { await enterPending(alias); await enterApp() } catch (e) { console.warn(e); showWelcome('No se pudo completar. Revisa la conexión.') } return }
   if (go === 'create' && !nombre) { showWelcome('Pon un nombre al grupo.'); return }
   if (go !== 'create' && !code) { showWelcome('Pega el código o el enlace de invitación, o crea tu propio grupo.'); return }
   f.querySelectorAll('button').forEach(b => b.disabled = true);
   try {
     if (go === 'create') { await createGroup(nombre, alias); S.inviteNew = true } else await joinByCode(code, alias);
-    clearInviteParam(); await enterApp();
+    dropPending(); clearInviteParam(); await enterApp();
   } catch (e) { console.warn(e); showWelcome(e?.code === 'no-invite' ? 'Ese enlace de invitación no existe o ya no vale. Pide uno nuevo.' : e?.code === 'permission-denied' ? 'Ese enlace de invitación ya no vale. Pide uno nuevo.' : 'No se pudo completar. Revisa la conexión.') }
 }
 const clearInviteParam = () => { try { const u = new URL(location.href); if (u.searchParams.has('c')) { u.searchParams.delete('c'); history.replaceState(history.state, '', u.pathname + u.search + u.hash) } localStorage.removeItem('rec.code') } catch (e) { } };
@@ -2844,7 +2885,16 @@ async function enterApp() {
   let p = null;
   try { const s = await F.getDoc(D('perfiles', S.uid)); if (s.exists()) p = s.data() } catch (e) { }
   if (!p) try { p = await migrateLegacy() } catch (e) { console.warn(e) }
-  if (!p || !(p.grupos || []).length) { S.perfil = p; showWelcome(); return }
+  if (!p || !(p.grupos || []).length) {
+    S.perfil = p; S.pend = null;
+    // ¿Le ha metido ya en un grupo quien administra la app?
+    try {
+      const s = await F.getDoc(D('pendientes', S.uid)), gs = s.exists() ? (s.data().grupos || []) : [];
+      const ok = (await Promise.all(gs.map(g => F.getDoc(D('grupos', g)).then(x => x.exists() ? { g, n: x.data().nombre } : null).catch(() => null)))).filter(Boolean);
+      if (ok.length) S.pend = { nombre: s.data().nombre, grupos: ok.map(x => x.g), gnames: ok.map(x => x.n) };
+    } catch (e) { console.warn(e) }
+    showWelcome(); return
+  }
   S.perfil = p; startApp();
 }
 // Enlace de invitación abierto ya dentro de la app
@@ -2983,14 +3033,18 @@ async function loadAdmin() {
   try {
     const gs = (await F.getDocs(F.collection(db, 'grupos'))).docs.map(d => ({ id: d.id, ...d.data() }));
     const mems = await Promise.all(gs.map(g => F.getDocs(F.collection(db, 'grupos', g.id, 'miembros')).then(s => s.docs.map(d => ({ id: d.id, ...d.data() }))).catch(() => [])));
-    let uso = []; try { uso = (await F.getDocs(F.collection(db, 'uso'))).docs.map(d => ({ id: d.id, ...d.data() })) } catch (e) { }
+    let uso = [], pend = []; try { uso = (await F.getDocs(F.collection(db, 'uso'))).docs.map(d => ({ id: d.id, ...d.data() })) } catch (e) { }
+    try { pend = (await F.getDocs(F.collection(db, 'pendientes'))).docs.map(d => ({ id: d.id, ...d.data() })) } catch (e) { console.warn(e) }
     const groups = new Map(), users = new Map();
     gs.forEach((g, i) => groups.set(g.id, { ...g, mem: mems[i] }));
     const U = id => users.get(id) || (users.set(id, { id, alias: '', grupos: [], ultima: 0, alta: 0 }), users.get(id));
     gs.forEach((g, i) => mems[i].forEach(m => { const u = U(m.id); u.alias = u.alias || m.alias || ''; u.grupos.push(g.id) }));
     uso.forEach(x => { const u = U(x.id); u.ultima = x.ultima || 0; u.alta = x.alta || 0 });
     users.forEach(u => { if (!u.alias) u.alias = u.id === S.uid ? (S.perfil?.alias || 'Tú') : 'Sin nombre (' + u.id.slice(0, 5) + ')' });
-    Object.assign(A, { groups, users, loading: false, err: '' });
+    // Quien entró pero no está en ningún grupo (si ya está en alguno, sobra el aviso)
+    const pending = new Map(pend.filter(x => !users.get(x.id)?.grupos.length || (x.grupos || []).length).map(x => [x.id, x]));
+    pending.forEach((x, id) => { const u = U(id); if (!u.grupos.length || u.alias.startsWith('Sin nombre')) u.alias = x.nombre || u.alias; u.email = x.email || ''; u.pend = x });
+    Object.assign(A, { groups, users, pending, loading: false, err: '' });
   } catch (e) { console.warn(e); Object.assign(A, { loading: false, err: 'No se pudieron leer los grupos. ¿Están publicadas las reglas nuevas?' }) }
   if (S.sheet === 'admin') renderAdmin();
 }
@@ -3011,8 +3065,13 @@ function renderAdmin() {
       ${fuera.length ? `<div class="admadd"><select data-g="${esc(g.id)}" aria-label="Persona para añadir a ${esc(g.nombre || '')}"><option value="">Añadir a alguien…</option>${fuera.map(u => `<option value="${esc(u.id)}">${esc(u.alias)}</option>`).join('')}</select><button class="sm" data-act="admadd" data-g="${esc(g.id)}">Añadir</button></div>` : ''}</section>`;
     }).join('');
   } else {
-    body = `<ul class="admu">${[...A.users.values()].sort(byAlias).map(u => `<li><b>${esc(u.alias)}</b><span class="mut small">${u.grupos.length ? u.grupos.map(g => esc(gname(g))).join(' · ') : 'sin grupo'} — ${esc(last(u))}</span></li>`).join('')}</ul>
-    <p class="mut small">Para meter o sacar a alguien de un grupo, ve a «Grupos». Solo puedes añadir a quien ya tiene nombre en algún grupo.</p>`;
+    const sin = [...A.pending.values()].map(x => A.users.get(x.id)).filter(u => u && !u.grupos.length).sort(byAlias);
+    const gopts = [...A.groups.values()].sort((a, b) => (a.nombre || '').localeCompare(b.nombre || '', 'es')).map(g => `<option value="${esc(g.id)}">${esc(g.nombre || g.id)}</option>`).join('');
+    body = (sin.length ? `<section class="admg"><h3>Sin grupo <span class="mut small">· ${sin.length}</span></h3><p class="mut small" style="margin:0">Entraron pero no crearon un grupo ni usaron una invitación. Si les metes en uno, al volver a abrir la app solo tendrán que confirmar su nombre.</p>
+      <ul class="admm">${sin.map(u => { const ya = (u.pend.grupos || []).map(g => gname(g)); return `<li class="admp"><span><b>${esc(u.alias)}</b>${u.email ? `<br><span class="mut small">${esc(u.email)}</span>` : ''}${ya.length ? `<br><span class="mut small">Añadido a ${esc(ya.join(', '))}: entrará al abrir la app</span>` : `<br><span class="mut small">${u.pend.creado ? 'Entró ' + esc(ago(u.pend.creado)) : ''}</span>`}</span>
+        <span class="admadd"><select data-u="${esc(u.id)}" aria-label="Grupo para ${esc(u.alias)}"><option value="">Grupo…</option>${gopts}</select><button class="sm" data-act="admaddp" data-u="${esc(u.id)}">Añadir</button><button class="sm ghost" data-act="admdropp" data-u="${esc(u.id)}" aria-label="Quitar a ${esc(u.alias)} de esta lista">Quitar</button></span></li>` }).join('')}</ul></section>` : '')
+      + `<ul class="admu">${[...A.users.values()].filter(u => u.grupos.length || !u.pend).sort(byAlias).map(u => `<li><b>${esc(u.alias)}</b><span class="mut small">${u.grupos.length ? u.grupos.map(g => esc(gname(g))).join(' · ') : 'sin grupo'} — ${esc(last(u))}</span></li>`).join('')}</ul>
+    <p class="mut small">A quien ya está en algún grupo lo metes o sacas de otros en «Grupos».</p>`;
   }
   openSheet(head + body + '<p class="mut small">Solo tú ves esto. No se ven las listas personales ni las notas de nadie.</p>', 'admin', true);
 }

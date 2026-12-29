@@ -208,6 +208,23 @@ service cloud.firestore {
       allow delete: if signedIn() && me() == uid;
     }
 
+    // Personas que han entrado pero aún no están en ningún grupo: cada una apunta su nombre y su correo,
+    // y solo quien administra la app lo ve (y puede apuntar a qué grupos la ha metido).
+    match /pendientes/{uid} {
+      allow read: if isOwner() || (signedIn() && me() == uid);
+      allow create: if signedIn() && me() == uid
+        && d().keys().hasOnly(['nombre', 'email', 'creado'])
+        && str(d().nombre, 1, 60) && optStr(d(), 'email', 200) && optNum(d(), 'creado', 0, 9999999999999);
+      allow update: if signedIn() && me() == uid
+        && d().diff(resource.data).affectedKeys().hasOnly(['nombre', 'email', 'creado'])
+        && str(d().nombre, 1, 60) && optStr(d(), 'email', 200) && optNum(d(), 'creado', 0, 9999999999999);
+      allow create, update: if isOwner()
+        && d().keys().hasOnly(['nombre', 'email', 'creado', 'grupos'])
+        && optStr(d(), 'nombre', 60) && optStr(d(), 'email', 200)
+        && d().grupos is list && d().grupos.size() <= 20;
+      allow delete: if isOwner() || (signedIn() && me() == uid);
+    }
+
     // Invitaciones: el ID es el código. Se puede abrir sabiendo el código, pero no listar.
     match /invitaciones/{code} {
       allow get: if signedIn();

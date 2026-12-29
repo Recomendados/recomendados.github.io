@@ -278,6 +278,21 @@ await no('ni toca la lista de grupos de otro', updateDoc(doc(db('ana'), 'perfile
 await yes('el administrador saca a pepe de «Cine»', deleteDoc(doc(db(OW), 'grupos', 'g-cine', 'miembros', 'pepe')));
 await no('pepe ya no ve «Cine»', getDocs(collection(db('pepe'), 'grupos', 'g-cine', 'lista')));
 
+console.log('Personas sin grupo');
+await yes('quien entra sin grupo se apunta', setDoc(doc(db('nuevo2'), 'pendientes', 'nuevo2'), { nombre: 'Laura', email: 'laura@example.com', creado: 1 }));
+await yes('y lo vuelve a apuntar', setDoc(doc(db('nuevo2'), 'pendientes', 'nuevo2'), { nombre: 'Laura G', email: 'laura@example.com', creado: 2 }));
+await no('no se apunta a un grupo él solo', setDoc(doc(db('nuevo2'), 'pendientes', 'nuevo2'), { nombre: 'Laura', grupos: ['g-cine'] }));
+await no('nadie apunta a otro', setDoc(doc(db('ana'), 'pendientes', 'nuevo2'), { nombre: 'X', creado: 1 }));
+await no('nadie ve la lista de personas sin grupo', getDocs(collection(db('ana'), 'pendientes')));
+await yes('el administrador ve la lista', getDocs(collection(db(OW), 'pendientes')));
+await yes('el administrador apunta el grupo', setDoc(doc(db(OW), 'pendientes', 'nuevo2'), { grupos: ['g-cine'] }, { merge: true }));
+await yes('y le mete en el grupo', setDoc(doc(db(OW), 'grupos', 'g-cine', 'miembros', 'nuevo2'), { alias: 'Laura G', publico: false, unido: 9 }));
+await yes('la persona lee a qué grupo la han metido', getDoc(doc(db('nuevo2'), 'pendientes', 'nuevo2')));
+await yes('ya ve el grupo', getDoc(doc(db('nuevo2'), 'grupos', 'g-cine')));
+await yes('pone su nombre en el grupo', updateDoc(doc(db('nuevo2'), 'grupos', 'g-cine', 'miembros', 'nuevo2'), { alias: 'Laura' }));
+await yes('crea su perfil con ese grupo', setDoc(doc(db('nuevo2'), 'perfiles', 'nuevo2'), { alias: 'Laura', grupos: ['g-cine'], actual: 'g-cine', visibleEn: [], notas: {}, creado: 9 }));
+await yes('y borra su apunte', deleteDoc(doc(db('nuevo2'), 'pendientes', 'nuevo2')));
+
 await env.cleanup();
 
 
