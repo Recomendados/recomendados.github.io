@@ -1,8 +1,8 @@
 import { CONFIG } from './config.js';
 import { UNIVERSOS } from './sagas.js?v=20261221a';
-import { NOVEDADES } from './novedades.js?v=20261230d';
-import { IS_TV } from './tv.js?v=20261230d';
-import * as SN from './sintonia.js?v=20261230d';
+import { NOVEDADES } from './novedades.js?v=20261230e';
+import { IS_TV } from './tv.js?v=20261230e';
+import * as SN from './sintonia.js?v=20261230e';
 
 const FB = 'https://www.gstatic.com/firebasejs/13.4.0/';
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
@@ -1026,7 +1026,7 @@ function render() {
   $$('.tabs a').forEach(a => a.setAttribute('aria-current', a.getAttribute('href').slice(1) === S.tab ? 'page' : 'false'));
   const n = S.inbox.filter(x => x.state === 'nueva' && !x.hidTo).length; $('#badge').textContent = n || ''; $('#badge').hidden = !n;
   { const hg = $('#hg'), gn = S.g ? gName(S.g, '') : '', gf = S.g ? gFoto(S.g) : ''; hg.innerHTML = (gf ? `<img class="hgf" src="${esc(gf)}" alt="">` : '') + esc(gn); hg.hidden = !gn; hg.title = gn ? 'Cambiar de grupo (ahora: ' + gn + ')' : ''; document.title = gn ? 'Recomendados · ' + gn : 'Recomendados' }
-  $('#agr').setAttribute('aria-pressed', S.agrupar); $('#agr').hidden = S.kind === 'saga' || (S.tab !== 'mi-lista' && S.tab !== 'grupo'); $('#hello').textContent = S.perfil?.alias ? 'Hola, ' + S.perfil.alias : 'Perfil'; $('#tabg').textContent = S.g ? gName(S.g) : 'Grupo'; { const sb = $('#shareapp'), on = !!S.mem[S.uid]?.publico; sb.hidden = !S.mem[S.uid]; sb.classList.toggle('on', on); sb.querySelector('span').textContent = on ? 'Lista compartida' : 'Compartir mi lista'; sb.setAttribute('aria-pressed', on) }
+  $('#agr').setAttribute('aria-pressed', S.agrupar); $('#agr').hidden = S.kind === 'saga' || (S.tab !== 'mi-lista' && S.tab !== 'grupo'); { const al = S.perfil?.alias || '', h = $('#hello'), html = al ? avatar(S.uid, al) + `<span>${esc(al)}</span>` : '<span>Perfil</span>'; if (h.dataset.h !== html) { h.dataset.h = html; h.innerHTML = html } h.setAttribute('aria-label', al ? `Tu perfil (${al}) e invitaciones` : 'Tu perfil e invitaciones') } $('#tabg').textContent = S.g ? gName(S.g) : 'Grupo'; { const sb = $('#shareapp'), on = !!S.mem[S.uid]?.publico; sb.hidden = !S.mem[S.uid]; sb.classList.toggle('on', on); sb.querySelector('span').textContent = on ? 'Lista compartida' : 'Compartir mi lista'; sb.setAttribute('aria-pressed', on) }
   $$('.chips button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === S.kind)));
   $('#status').value = S.status; $('#orden').value = S.orden; $('#orden').hidden = S.tab === 'recomendaciones' || S.tab === 'descubrir';
   $('#status').hidden = S.tab === 'recomendaciones' || S.tab === 'descubrir'; $('#q').hidden = S.tab === 'descubrir';
