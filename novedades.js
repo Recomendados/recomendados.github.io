@@ -1,6 +1,10 @@
 // Últimas novedades de la app (la primera es la más reciente). Se muestran en la cinta de la parte de arriba.
 // id: único y creciente; t: texto corto (cabe en una línea del móvil); d: fecha y hora con zona (AAAA-MM-DDTHH:MM:SS+01:00); tab/act: a dónde lleva al tocarla.
 export const NOVEDADES = [
+  { id: 42, d: '2026-12-30T11:40:00+01:00', t: '🏠 Toca «Recomendados» arriba para volver a Mi lista', tab: 'mi-lista' },
+  { id: 41, d: '2026-12-30T11:39:00+01:00', t: '📊 Las estadísticas del grupo, ahora en la pestaña del grupo', tab: 'grupo' },
+  { id: 40, d: '2026-12-30T11:38:00+01:00', t: '⭐ Puntúa desde cualquier ficha, aunque el título no esté en tu lista', tab: 'recomendaciones' },
+  { id: 39, d: '2026-12-30T11:37:00+01:00', t: '🎯 «Afina tu sintonía» ya no cambia sola mientras otros votan', tab: 'grupo' },
   { id: 38, d: '2026-12-30T00:30:00+01:00', t: '🙂 Arriba, tu foto y tu nombre en lugar de «Hola»: tócalos para ir a tu perfil', act: 'me' },
   { id: 37, d: '2026-12-30T00:07:00+01:00', t: '⭐ Puntúa al añadir un título si ya lo has visto o leído', tab: 'mi-lista' },
   { id: 36, d: '2026-12-29T23:38:00+01:00', t: '📷 Pon foto a tu perfil y, si eres admin, a tu grupo', tab: 'grupo' },

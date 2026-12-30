@@ -42,7 +42,7 @@ header p{font-size:15px;opacity:.92;margin-top:6px;max-width:34ch}
 #hello:hover{background:rgba(255,255,255,.26)}
 #hello:empty{display:none}
 .hb{display:flex;gap:8px;align-items:center}
-#shareapp{display:inline-flex;align-items:center;gap:6px;white-space:nowrap;background:#fff;color:var(--red);border:0;font-size:14px;font-weight:700;min-height:40px;border-radius:var(--r);padding:0 14px}
+#shareapp{display:inline-flex;align-items:center;gap:6px;white-space:nowrap;background:#fff;color:var(--red);border:0;font-size:14px;font-weight:700;min-height:40px;border-radius:999px;padding:0 16px}
 #shareapp[hidden]{display:none}
 #shareapp.on{background:rgba(255,255,255,.16);color:#fff;box-shadow:inset 0 0 0 2px rgba(255,255,255,.7)}
 nav.tabs{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line)}
@@ -315,6 +315,8 @@ body.zooming{overflow:hidden}
 .gbtns{display:flex;gap:6px;flex-wrap:wrap}
 .plink{all:unset;cursor:pointer;color:inherit;text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:3px;text-decoration-thickness:2px}
 .plink:hover,.plink:focus-visible{text-decoration-color:var(--red)}
+.plink{display:inline-block;padding:4px 10px;margin:2px 0;border-radius:10px}
+.plink:has(.pav){padding-left:4px}
 .plink:focus-visible{outline:3px solid var(--acc);outline-offset:2px;border-radius:4px}
 .castw h4{margin:0 0 8px}
 .cast{display:flex;gap:10px;overflow-x:auto;padding-bottom:6px;scroll-snap-type:x proximity;-webkit-overflow-scrolling:touch}
@@ -776,7 +778,7 @@ html.tv .tnb:focus,html.tv .tnt:focus{outline:4px solid var(--acc);outline-offse
 .av.foto{background:none;overflow:hidden;padding:0}
 .av img{width:100%;height:100%;object-fit:cover;border-radius:50%;display:block}
 .fotoed{display:flex;gap:14px;align-items:center}
-.fotoacts{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.fotoacts{display:flex;flex-wrap:wrap;gap:8px;align-items:center;align-self:center}
 .fotoacts p{flex-basis:100%;margin:0}
 .fotoacts label.btn{min-height:38px;padding:0 14px;font-size:14px}
 .gitem{grid-template-columns:auto 1fr;column-gap:12px;align-items:center}
@@ -785,6 +787,14 @@ html.tv .tnb:focus,html.tv .tnt:focus{outline:4px solid var(--acc);outline-offse
 .mlist .mwho{display:inline-flex;align-items:center;gap:10px;flex-wrap:wrap}
 .mlist .av{width:32px;height:32px;font-size:14px}
 .gsel .av{width:24px;height:24px;font-size:12px;display:inline-grid;vertical-align:middle;margin-right:2px}
-.hgf{width:.78em;height:.78em;border-radius:50%;object-fit:cover;vertical-align:-.04em;margin-right:.22em;border:2px solid rgba(255,255,255,.7)}
+.hgf{width:.78em;height:.78em;border-radius:50%;object-fit:cover;vertical-align:-.04em;margin-right:.22em;border:1.5px solid rgba(255,255,255,.35)}
 
 .fnota{display:grid;gap:6px}.fnota .lbl{font-weight:600;font-size:14px}.fnota .rate .st{font-size:34px}
+
+/* #84: el título «Recomendados» lleva a Mi lista */
+.hlogo{color:inherit;text-decoration:none;cursor:pointer;border-radius:6px}
+.hlogo:focus-visible{outline:3px solid var(--acc);outline-offset:3px}
+/* #83: estadísticas junto a «Gestionar e invitar» */
+.gbtns{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+/* #81: puntuar desde cualquier ficha */
+.ovote{display:grid;gap:4px}.ovote .lbl{font-size:13px;font-weight:600;color:var(--mut)}

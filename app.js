@@ -1,8 +1,8 @@
 import { CONFIG } from './config.js';
 import { UNIVERSOS } from './sagas.js?v=20261221a';
-import { NOVEDADES } from './novedades.js?v=20261230e';
-import { IS_TV } from './tv.js?v=20261230e';
-import * as SN from './sintonia.js?v=20261230e';
+import { NOVEDADES } from './novedades.js?v=20261230f';
+import { IS_TV } from './tv.js?v=20261230f';
+import * as SN from './sintonia.js?v=20261230f';
 
 const FB = 'https://www.gstatic.com/firebasejs/13.4.0/';
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
@@ -52,7 +52,7 @@ function avgK(key) {
   return v.length ? { a: (v.reduce((s, n) => s + n, 0) / v.length).toFixed(1), n: v.length } : null;
 }
 const starsTxt = n => '★'.repeat(Math.floor(n / 2)) + (n % 2 ? '½' : '');
-const halfStars = (act, cur) => `<div class="rate" role="group" aria-label="Tu nota" data-cur="${cur || 0}"${act === 'rate' || act === 'vote' || act === 'fnota' ? ' data-toggle="1"' : ''}>${[1, 2, 3, 4, 5].map(k => `<span class="st ${cur >= 2 * k ? 'f' : cur === 2 * k - 1 ? 'h' : ''}"><button type="button" data-act="${act}" data-v="${2 * k - 1}" aria-label="${k - 1} estrella${k - 1 === 1 ? '' : 's'} y media (${2 * k - 1} de 10)"></button><button type="button" data-act="${act}" data-v="${2 * k}" aria-label="${k} estrella${k > 1 ? 's' : ''} (${2 * k} de 10)"></button></span>`).join('')}<span class="rn">${cur ? cur + '/10' : ''}</span></div>`;
+const halfStars = (act, cur) => `<div class="rate" role="group" aria-label="Tu nota" data-cur="${cur || 0}"${act === 'rate' || act === 'vote' || act === 'fnota' || act === 'ovote' ? ' data-toggle="1"' : ''}>${[1, 2, 3, 4, 5].map(k => `<span class="st ${cur >= 2 * k ? 'f' : cur === 2 * k - 1 ? 'h' : ''}"><button type="button" data-act="${act}" data-v="${2 * k - 1}" aria-label="${k - 1} estrella${k - 1 === 1 ? '' : 's'} y media (${2 * k - 1} de 10)"></button><button type="button" data-act="${act}" data-v="${2 * k}" aria-label="${k} estrella${k > 1 ? 's' : ''} (${2 * k} de 10)"></button></span>`).join('')}<span class="rn">${cur ? cur + '/10' : ''}</span></div>`;
 // Estrellas: al pasar el ratón (o al moverte con el teclado o el mando) se ve la nota que vas a poner
 // (mitad izquierda de una estrella = media estrella), y al tocar cambian al momento, sin esperar a que se guarde.
 function paintRate(r, v) {
@@ -874,7 +874,7 @@ function sagaRow(it) {
 }
 function famView() {
   const seg = `<div class="seg" style="margin-bottom:14px"><button data-act="famview" data-v="comun" aria-pressed="${S.famView === 'comun'}">Lista común</button><button data-act="famview" data-v="cada" aria-pressed="${S.famView === 'cada'}">Listas de cada uno</button><button data-act="famview" data-v="sint" aria-pressed="${S.famView === 'sint'}">Sintonía</button></div>`;
-  const gbar = `<div class="gbar"><button class="gsel" data-act="groups" aria-label="Cambiar de grupo">${gFoto(S.g) ? gAvatar(S.g) : '👥'} <b>${esc(gName(S.g))}</b> ▾</button><button class="sm ghost" data-act="managegroup">Gestionar e invitar</button></div>`;
+  const gbar = `<div class="gbar"><button class="gsel" data-act="groups" aria-label="Cambiar de grupo">${gFoto(S.g) ? gAvatar(S.g) : '👥'} <b>${esc(gName(S.g))}</b> ▾</button><span class="gbtns"><button class="sm ghost" data-act="stats" aria-label="Estadísticas de «${esc(gName(S.g))}»">📊 Estadísticas</button><button class="sm ghost" data-act="managegroup">Gestionar e invitar</button></span></div>`;
   const solo = !isLegacy(S.g) && S.mem[S.uid] && Object.keys(S.mem).length === 1
     ? `<div class="soloinv"><p><b>Aún solo estás tú en «${esc(gName(S.g))}».</b> Invita a alguien para empezar a recomendaros cosas.</p><button class="pri sm" data-act="invite">Invitar</button></div>` : '';
   if (S.famView === 'comun') return gbar + solo + seg + dupBar(S.fam, 'fam') + grid(S.fam, 'fam');
@@ -1369,6 +1369,7 @@ function openItem(ctx, id, keep) {
   }
   if (ctx === 'inbox') c = it.state === 'nueva' ? `<div class="acts"><button class="pri" data-act="keep" data-id="${esc(id)}">Guardar en mi lista</button><button data-act="tofam" data-id="${esc(id)}">Añadir al grupo</button><button class="ghost" data-act="discard" data-id="${esc(id)}">Descartar</button></div>` : `<p class="mut">${it.state === 'guardada' ? 'Ya la guardaste.' : 'La descartaste.'}</p>`;
   if (ctx === 'prev') { const mineIt = inMyLists(it); c = `<div class="acts">${mineIt ? `<button class="pri" data-act="personopen" data-v="${esc(mineIt.id)}">Ya está en tu lista: abrir</button>` : '<button class="pri" data-act="prevmine">＋ Mi lista</button>'}<button data-act="prevfam">Añadir al grupo</button></div>${it._back ? `<div class="acts"><button class="sm ghost" data-act="prevback">‹ Volver a ${it._back.sim ? 'los similares' : esc(it._back.name)}</button></div>` : ''}` }
+  if (ctx !== 'mine' && ctx !== 'fam' && it.kind !== 'saga') top = `<div class="ovote"><span class="lbl">Tu nota${it.kind === 'libro' ? ' (si lo has leído)' : ' (si la has visto)'}</span>${stars('ovote', myVote(fkey(it)))}</div>`;
   if (ctx === 'other') c = `<div class="acts"><button class="pri" data-act="othermine">Guardar en mi lista</button><button data-act="otherfam">Añadir al grupo</button></div>`;
   if (ctx === 'sugg') c = `<div class="acts"><button class="pri" data-act="savesugg">Guardar en mi lista</button><button data-act="suggfam">Añadir al grupo</button><button data-act="sgseen" data-id="${esc(id)}">✓ ${lib ? 'Ya lo leí' : 'Ya la vi'}</button><button class="ghost" data-act="sgno" data-id="${esc(id)}">✕ Descartar</button></div>`;
   // Sugerencias, recibidas, vistas previas y listas de otros: «Guardar en mi lista / Añadir al grupo» arriba, junto al título
@@ -1749,7 +1750,12 @@ function quickRateCands() {
   return out;
 }
 function quickRateHTML() {
-  const c = quickRateCands().slice(0, 4); S.qr = c; if (!c.length) return '';
+  // Las filas no cambian solas (aunque otros voten a la vez): solo se va la que puntúas o saltas, y entra otra al final
+  const mine = notasDe(S.uid), ok = x => !(mine[x.k] > 0) && !S.qskip?.has(x.k);
+  if (S.qrG !== S.g) { S.qrG = S.g; S.qrList = [] }
+  const c = (S.qrList || []).filter(ok);
+  if (c.length < 4) for (const x of quickRateCands()) { if (c.length >= 4) break; if (!c.some(y => y.k === x.k)) c.push(x) }
+  S.qrList = c; S.qr = c; if (!c.length) return '';
   return `<div class="qrate"><h3 class="sth">Afina tu sintonía</h3><p class="mut small">Si quieres, puntúa algunos títulos que conozcas: cuantas más notas en común, más fiable.</p>
    <ul>${c.map((x, i) => `<li data-qi="${i}"><button class="qpic" data-act="qopen" aria-label="Ver la ficha de ${esc(x.it.title)}">${posterOf(x.it) ? `<img src="${esc(posterOf(x.it))}" alt="" loading="lazy">` : `<span aria-hidden="true">${{ libro: '📖', serie: '📺' }[x.it.kind] || '🎬'}</span>`}</button><span class="qt"><button class="linkish qtt" data-act="qopen">${esc(x.it.title)}</button><small class="mut">${esc(K[x.it.kind]?.n || '')}${x.ctx === 'known' ? ' · puntuado en el grupo' : x.ctx === 'mine' ? ' · visto, sin nota' : ''}</small></span>${halfStars('qrate', 0)}${x.ctx === 'known' ? `<button class="ghost sm" data-act="qskip">${x.it.kind === 'libro' ? 'No lo he leído' : 'No lo he visto'}</button>` : '<span></span>'}</li>`).join('')}</ul></div>`;
 }
@@ -2641,13 +2647,13 @@ document.addEventListener('change', async e => {
 });
 // La etiqueta «Poner foto» también se abre con el teclado
 document.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches?.('label.btn') && e.target.querySelector('input[data-fotoin]')) { e.preventDefault(); e.target.querySelector('input').click() } });
-const fotoEd = (quien, foto, cara, txt) => `<div class="fotoed">${cara}<div class="fotoacts"><label class="btn sm" tabindex="0">📷 ${foto ? 'Cambiar foto' : 'Poner foto'}<input type="file" accept="image/*" data-fotoin="${quien}" hidden></label>${foto ? `<button class="sm ghost" data-act="fotoquita" data-v="${quien}">Quitar</button>` : ''}<p class="mut small">${txt}</p></div></div>`;
+const fotoEd = (quien, foto, cara, txt) => `<div class="fotoed">${cara}<div class="fotoacts"><label class="btn sm" tabindex="0">📷 ${foto ? 'Cambiar foto' : 'Poner foto'}<input type="file" accept="image/*" data-fotoin="${quien}" hidden></label>${foto ? `<button class="sm ghost" data-act="fotoquita" data-v="${quien}">Quitar</button>` : ''}${txt ? `<p class="mut small">${txt}</p>` : ''}</div></div>`;
 function openMe() {
   openSheet(`<h2 style="padding-right:40px">Tu perfil</h2>
-  ${window.RecTV ? '' : fotoEd('yo', fotoOk(S.perfil?.foto), avatar(S.uid, S.perfil?.alias, true), 'La ven las personas de tus grupos. Se recorta en cuadrado.')}
+  ${window.RecTV ? '' : fotoEd('yo', fotoOk(S.perfil?.foto), avatar(S.uid, S.perfil?.alias, true), '')}
   <form data-form="name"><label>Tu nombre (lo ven tus grupos)<input name="alias" maxlength="40" required value="${esc(S.perfil?.alias || '')}"></label><button class="pri" type="submit">Guardar nombre</button></form>
   <label class="toggle sml"><input type="checkbox" data-act="buscable" ${S.perfil?.buscable === false ? '' : 'checked'}> Que otras personas de la app puedan encontrarme por mi correo para enviarme recomendaciones</label>
-  <div class="acts"><button data-act="groups">Tus grupos</button><button data-act="plats">▶ Mis plataformas</button><button data-act="newsopen">🎞️ Novedades</button><button data-act="sagalist">📚 Tus sagas</button>${window.RecTV ? '<button data-act="tvupd">📲 Actualizar la app de la tele</button>' : ''}<button data-act="stats">Estadísticas de «${esc(gName(S.g))}»</button>${isOwner() ? '<button data-act="usage">📊 Uso de toda la app</button><button data-act="admin">🛠️ Grupos y usuarios</button>' : ''}<a class="btnlink" href="${FEEDBACK}/" target="_blank" rel="noopener">💡 Pedir mejoras o avisar de fallos</a></div>
+  <div class="acts"><button data-act="groups">Tus grupos</button><button data-act="plats">▶ Mis plataformas</button><button data-act="newsopen">🎞️ Novedades</button><button data-act="sagalist">📚 Tus sagas</button>${window.RecTV ? '<button data-act="tvupd">📲 Actualizar la app de la tele</button>' : ''}${isOwner() ? '<button data-act="usage">📊 Uso de toda la app</button><button data-act="admin">🛠️ Grupos y usuarios</button>' : ''}<a class="btnlink" href="${FEEDBACK}/" target="_blank" rel="noopener">💡 Pedir mejoras o avisar de fallos</a></div>
   <p class="mut small">Has entrado como ${esc(auth.currentUser?.email || '')}</p><button class="ghost sm" data-act="onbopen">Ver la bienvenida de los nuevos usuarios</button><button class="ghost sm" data-act="logout">Cerrar sesión</button>${window.RecTV ? '' : '<button class="ghost sm danger delacct" data-act="delacct">Eliminar mi cuenta…</button>'}`, 'me');
 }
 // ---------- eliminar la cuenta ----------
@@ -2898,6 +2904,7 @@ const A = {
   discard: async b => { await run(() => patch('envios', b.dataset.id, { state: 'descartada' }), 'Descartada'); if (!$('#sheet').hidden) closeSheet() },
   status: async b => { const { id, it } = S.cur, v = b.dataset.v; if (await run(() => patch(P.mine(), id, { status: v }))) { openItem('mine', id, true); if (S.status === 'pendiente' && v === 'terminado') toast(`Marcado como ${(K[it.kind] || K.peli).s[2].toLowerCase()}: lo tienes en «Vistos / leídos»`); else if (S.status === 'visto' && v !== 'terminado') toast('Vuelve a estar en «Pendientes»') } },
   rate: async b => { const { id, it } = S.cur, n = +b.dataset.v, r = myNota(it) === n ? 0 : n; if (await run(() => patch(P.mine(), id, { nota: r, rating: Math.round(r / 2) }))) { await vote(it, r); openItem('mine', id, true) } },
+  ovote: async b => { const { ctx, id, it } = S.cur, n = +b.dataset.v, cur = myVote(fkey(it)), r = cur === n ? 0 : n, mi = inMyLists(it); if (mi && !(await run(() => patch(P.mine(), mi.id, r ? { nota: r, rating: Math.round(r / 2), status: 'terminado' } : { nota: 0, rating: 0 })))) return; await vote(it, r); toast(r ? `Nota guardada: ${it.title} (${r}/10)` : 'Nota quitada'); openItem(ctx, id, true) },
   vote: async b => { const { id, it } = S.cur, n = +b.dataset.v, cur = myVote(fkey(it)); await vote(it, cur === n ? 0 : n); openItem('fam', id, true) },
   seen: async () => { const { id, it } = S.cur, s = it.seenBy || [], nx = s.includes(S.uid) ? s.filter(x => x !== S.uid) : [...s, S.uid]; if (await run(() => patch(FAM(), id, { seenBy: nx }))) openItem('fam', id, true) },
   send: () => openSend(),
@@ -2968,6 +2975,7 @@ const A = {
   othermine: async () => { const it = S.cur.it; if (await addNew(P.mine(), { ...pickL(it), note: '', by: who(S.otherId), status: 'pendiente', rating: 0, created: Date.now() }, 'Guardado en tu lista')) closeSheet() },
   otherfam: async () => { const it = S.cur.it; if (await addNew(FAM(), { ...pickL(it), note: '', by: who(S.otherId), addedBy: S.uid, seenBy: [], created: Date.now() }, 'Añadido al grupo')) closeSheet() },
   stats: () => openStats(),
+  home: () => { if (location.hash !== '#mi-lista') location.hash = '#mi-lista'; else { S.tab = 'mi-lista'; render(); window.scrollTo({ top: 0, behavior: 'smooth' }) } },
   usage: () => openUsage(),
   delacct: () => openDeleteAccount(),
   relogin: () => showLogin(),
@@ -3301,7 +3309,7 @@ function openGroups() {
   const gs = S.perfil?.grupos || [];
   openSheet(`<h2 style="padding-right:40px">Tus grupos</h2>
   <div class="glist">${gs.map(g => { const d = S.groups[g]?.doc, n = Object.keys(S.groups[g]?.mem || {}).length; const t = n + (isLegacy(g) ? Object.keys(S.legacyMem || {}).filter(id => !S.groups[g]?.mem?.[id]).length : 0); return `<button class="gitem" data-act="setgroup" data-v="${esc(g)}" aria-pressed="${g === S.g}">${gAvatar(g)}<b>${esc(gName(g))}</b><span>${t} miembro${t === 1 ? '' : 's'}${d?.admin === S.uid ? ' · lo administras' : ''}</span>${g === S.g ? '<i>✓</i>' : ''}</button>` }).join('')}</div>
-  <div class="acts"><button data-act="managegroup">Gestionar «${esc(gName(S.g))}» e invitar</button></div>
+  <div class="acts"><button data-act="managegroup">Gestionar «${esc(gName(S.g))}» e invitar</button><button data-act="stats">📊 Estadísticas de «${esc(gName(S.g))}»</button></div>
   <h3 class="sth">Crear un grupo</h3>
   <form data-form="newgroup"><label>Nombre<input name="nombre" maxlength="60" required placeholder="Amigos, Trabajo…"></label><button class="pri" type="submit">Crear grupo</button></form>
   <h3 class="sth">Unirte con una invitación</h3>
