@@ -1,6 +1,7 @@
 // Últimas novedades de la app (la primera es la más reciente). Se muestran en la cinta de la parte de arriba.
 // id: único y creciente; t: texto corto (cabe en una línea del móvil); d: fecha y hora con zona (AAAA-MM-DDTHH:MM:SS+01:00); tab/act: a dónde lleva al tocarla.
 export const NOVEDADES = [
+  { id: 43, d: '2026-12-30T22:40:00+01:00', t: '🖼️ Portadas más nítidas en la ficha de cada título', tab: 'mi-lista' },
   { id: 42, d: '2026-12-30T11:22:00+01:00', t: '🏠 Toca «Recomendados» arriba para volver a Mi lista', tab: 'mi-lista' },
   { id: 41, d: '2026-12-30T11:22:00+01:00', t: '📊 Las estadísticas del grupo, ahora en la pestaña del grupo', tab: 'grupo' },
   { id: 40, d: '2026-12-30T11:22:00+01:00', t: '⭐ Puntúa desde cualquier ficha, aunque el título no esté en tu lista', tab: 'recomendaciones' },

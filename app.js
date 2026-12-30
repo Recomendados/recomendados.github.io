@@ -1,8 +1,8 @@
 import { CONFIG } from './config.js';
 import { UNIVERSOS } from './sagas.js?v=20261221a';
-import { NOVEDADES } from './novedades.js?v=20261230g';
-import { IS_TV } from './tv.js?v=20261230g';
-import * as SN from './sintonia.js?v=20261230g';
+import { NOVEDADES } from './novedades.js?v=20261230h';
+import { IS_TV } from './tv.js?v=20261230h';
+import * as SN from './sintonia.js?v=20261230h';
 
 const FB = 'https://www.gstatic.com/firebasejs/13.4.0/';
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
@@ -94,10 +94,19 @@ function ago(ms) {
 document.addEventListener('error', e => { if (e.target?.tagName === 'IMG') e.target.remove() }, true);
 function toast(m) { const t = $('#toast'); t.textContent = m; clearTimeout(S.tt); S.tt = setTimeout(() => t.textContent = '', 2600) }
 function note(m) { $('#note').textContent = m }
-function coverHTML(it) {
+function coverHTML(it, det) {
   const p = posterOf(it), [b, f] = PAL[hash(it.title || '') % PAL.length];
-  return `<span class="cv gen" style="--b:${b};--f:${f}">${svg(it.kind)}<span style="display:grid;gap:6px"><b>${esc(it.title)}</b>${it.creator ? `<i>${esc(it.creator)}</i>` : ''}</span>${p ? `<img class="poster" src="${esc(p)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ''}</span>`;
+  // En la ficha, la portada se pide a más resolución (#85); si esa no carga, vuelve a la pequeña
+  const m = det && p ? safeImg(midImg(p)) : '', src = m && m !== p ? m : p;
+  return `<span class="cv gen" style="--b:${b};--f:${f}">${svg(it.kind)}<span style="display:grid;gap:6px"><b>${esc(it.title)}</b>${it.creator ? `<i>${esc(it.creator)}</i>` : ''}</span>${p ? `<img class="poster" src="${esc(src)}"${src !== p ? ` data-fb="${esc(p)}"` : ''} alt="" loading="lazy" referrerpolicy="no-referrer">` : ''}</span>`;
 }
+const midImg = u => {
+  if (u.includes('image.tmdb.org')) return u.replace(/\/t\/p\/w(92|154|185|342)\//, '/t/p/w500/');
+  if (u.includes('covers.openlibrary.org')) return u.replace(/-[SM]\.jpg$/, '-L.jpg');
+  if (u.includes('books.google')) return u.replace(/&zoom=\d/, '&zoom=1').replace(/&fife=[^&]*/, '') + '&fife=w500-h750';
+  return u;
+};
+document.addEventListener('error', e => { const im = e.target; if (im?.tagName === 'IMG' && im.dataset.fb && im.src !== im.dataset.fb) { im.src = im.dataset.fb; delete im.dataset.fb } }, true);
 
 /* ---------- fuentes externas ---------- */
 const img = (p, s = 'w342') => p ? `https://image.tmdb.org/t/p/${s}${p}` : '';
@@ -1375,7 +1384,7 @@ function openItem(ctx, id, keep) {
   // Sugerencias, recibidas, vistas previas y listas de otros: «Guardar en mi lista / Añadir al grupo» arriba, junto al título
   // (abajo del todo, tras el reparto, no se veían, sobre todo en la tele)
   if (c && ['sugg', 'prev', 'inbox', 'other'].includes(ctx)) { top = c.replace('<div class="acts">', '<div class="acts qa">') + top; c = '' }
-  openSheet(`<div class="det">${posterOf(it) ? `<button class="cvbtn" data-act="zoom" aria-label="Ver la portada a pantalla completa">${coverHTML(it)}</button>` : coverHTML(it)}<div><span class="kind">${edadHTML(it)}${k.n}${(it.year || f?.year) ? ' · ' + esc(it.year || f.year) : ''}</span>${it.kind !== 'libro' && edadOf(it) != null ? `<span class="mut small">${edadOf(it) ? esc(EDAD_T[edadOf(it)] || '') : 'Sin calificación por edades en España'}</span>` : ''}<h2>${esc(it.title)}</h2>${(it.creator || f?.creator) ? `<p class="m">${creatorLinks(it, String(it.creator || f.creator))}</p>` : ''}${line ? `<p class="by">${esc(line)}</p>` : ''}</div><div class="drest"><div id="shv" hidden></div><div class="dlinks">${sagaLinkOrAdd(it, ctx)}${trailerOf(it) ? `<button class="dlink" data-act="trailer">${DI.play}<span>Tráiler</span></button>` : ''}<button class="dlink" data-act="similar">${DI.sim}<span>Similares</span></button></div>
+  openSheet(`<div class="det">${posterOf(it) ? `<button class="cvbtn" data-act="zoom" aria-label="Ver la portada a pantalla completa">${coverHTML(it, true)}</button>` : coverHTML(it)}<div><span class="kind">${edadHTML(it)}${k.n}${(it.year || f?.year) ? ' · ' + esc(it.year || f.year) : ''}</span>${it.kind !== 'libro' && edadOf(it) != null ? `<span class="mut small">${edadOf(it) ? esc(EDAD_T[edadOf(it)] || '') : 'Sin calificación por edades en España'}</span>` : ''}<h2>${esc(it.title)}</h2>${(it.creator || f?.creator) ? `<p class="m">${creatorLinks(it, String(it.creator || f.creator))}</p>` : ''}${line ? `<p class="by">${esc(line)}</p>` : ''}</div><div class="drest"><div id="shv" hidden></div><div class="dlinks">${sagaLinkOrAdd(it, ctx)}${trailerOf(it) ? `<button class="dlink" data-act="trailer">${DI.play}<span>Tráiler</span></button>` : ''}<button class="dlink" data-act="similar">${DI.sim}<span>Similares</span></button></div>
    ${it.note ? `<p class="note">${esc(it.note)}</p>` : ''}${top ? `<div class="mine">${top}</div>` : ''}${probHTML(it)}</div></div>${clipsHTML(it)}${infoHTML(it)}${castHTML(it)}${c}
    <p class="mut small">Ver en: ${links(it).map(([n, u]) => `<a href="${esc(safeUrl(u))}" target="_blank" rel="noopener">${esc(n)}</a>`).join(' · ')}</p>${ctx === 'fam' ? commentsHTML(it) : ''}`, 'item', keep);
   if (!keep) enrich(it, false);
