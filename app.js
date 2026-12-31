@@ -1,8 +1,8 @@
 import { CONFIG } from './config.js';
 import { UNIVERSOS } from './sagas.js?v=20261221a';
-import { NOVEDADES } from './novedades.js?v=20261231g';
-import { IS_TV } from './tv.js?v=20261231g';
-import * as SN from './sintonia.js?v=20261231g';
+import { NOVEDADES } from './novedades.js?v=20261231h';
+import { IS_TV } from './tv.js?v=20261231h';
+import * as SN from './sintonia.js?v=20261231h';
 
 const FB = 'https://www.gstatic.com/firebasejs/13.4.0/';
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
@@ -933,6 +933,17 @@ function heroPool() {
   const fam = (S.fam || []).filter(x => x.addedBy && x.addedBy !== S.uid && x.kind !== 'libro' && tmdbRefOf(x) && !mine.has(fkey(x))).sort(by).map(it => ({ ctx: 'fam', it }));
   const own = (S.mine || []).filter(x => x.status !== 'terminado' && x.kind !== 'libro' && tmdbRefOf(x)).sort(by).map(it => ({ ctx: 'mine', it }));
   for (const e of [...fam.slice(0, 2), ...own, ...fam.slice(2)]) { const k = fkey(e.it); if (!seen.has(k)) { seen.add(k); out.push(e) } if (out.length === 4) break }
+  // Tele, del 31 de diciembre al 6 de enero: dos películas de Nochevieja abren el banner con la felicitación
+  if (IS_TV && festYear()) {
+    festHits(); const n = NOCHEVIEJA.length, fest = [];
+    for (let j = 0; j < n && fest.length < 2; j++) {
+      const i = (festI + j) % n, h = FEST.hit[i]; if (!h) continue;
+      S.prev = S.prev || []; let it = S.prev.find(x => x.id === 'fest' + i);
+      if (!it) { it = { ...h, title: NOCHEVIEJA[i].t, poster: (h.poster || '').replace('/w154/', '/w342/'), note: '', by: '', why: 'Para empezar ' + festYear() + ': ' + NOCHEVIEJA[i].w, id: 'fest' + i, _fest: i }; S.prev.push(it) }
+      fest.push({ ctx: 'prev', it });
+    }
+    return [...fest, ...out];
+  }
   return out;
 }
 const heroInfo = r => vcache('hero:' + r.type + r.id, () => tmdb(`/${r.type}/${r.id}`, {}));
@@ -956,8 +967,9 @@ function heroShow(i, keepFocus) {
   HERO.i = (i + n) % n;
   const { ctx, it } = HERO.list[HERO.i], r = tmdbRefOf(it), f = fichaOf(it) || {};
   const hadFocus = document.activeElement?.classList?.contains('tvhero');
-  const kick = ctx === 'fam' ? `Recomendado por ${esc(who(it.addedBy))} en ${esc(gName(S.g))}` : it.status === 'empezado' ? 'Sigue donde lo dejaste' : 'En tu lista';
-  const metaTxt = [f.year || it.year, it.kind === 'serie' ? 'Serie' : 'Película', f.tmdb ? '★ ' + f.tmdb : ''].filter(Boolean).join(' · ');
+  const al = S.perfil?.alias;
+  const kick = it._fest != null ? `🥂 ¡Feliz ${festYear()}${al ? ', ' + esc(al) : ''}! · Para empezar el año` : ctx === 'fam' ? `Recomendado por ${esc(who(it.addedBy))} en ${esc(gName(S.g))}` : it.status === 'empezado' ? 'Sigue donde lo dejaste' : 'En tu lista';
+  const metaTxt = [f.year || it.year, it.kind === 'serie' ? 'Serie' : 'Película', f.tmdb ? '★ ' + f.tmdb : '', it._fest != null ? NOCHEVIEJA[it._fest].w : ''].filter(Boolean).join(' · ');
   h.innerHTML = `<button class="tvhero" data-act="open" data-ctx="${ctx}" data-id="${esc(it.id)}" aria-label="${esc(it.title)}. ${kick}. OK para ver la ficha; izquierda y derecha para cambiar">
     <div class="hbg"${f.poster ? ` style="background-image:url('${esc(f.poster)}')"` : ''}></div><div class="hvid"></div><div class="hshade"></div>
     <div class="hinfo"><p class="hkick">${kick}</p><h2>${esc(it.title)}</h2><p class="hmeta">${esc(metaTxt)}</p><p class="hov">${esc((f.sinopsis || '').slice(0, 260))}</p>
@@ -968,7 +980,7 @@ function heroShow(i, keepFocus) {
     if (HERO.i !== cur || !h.querySelector('.tvhero')) return;
     const bg = h.querySelector('.hbg'); if (j.backdrop_path) bg.style.backgroundImage = `url('${img(j.backdrop_path, 'w1280')}')`, bg.classList.add('wide');
     if (!f.sinopsis && j.overview) h.querySelector('.hov').textContent = j.overview.slice(0, 260);
-    if (!f.tmdb && j.vote_average) h.querySelector('.hmeta').textContent = [f.year || it.year, it.kind === 'serie' ? 'Serie' : 'Película', '★ ' + j.vote_average.toFixed(1)].filter(Boolean).join(' · ');
+    if (!f.tmdb && j.vote_average) h.querySelector('.hmeta').textContent = [f.year || it.year, it.kind === 'serie' ? 'Serie' : 'Película', '★ ' + j.vote_average.toFixed(1), it._fest != null ? NOCHEVIEJA[it._fest].w : ''].filter(Boolean).join(' · ');
   }).catch(() => { });
   // El tráiler empieza a los 3 s; pasa al siguiente a los 40 s (o 9 s si no hay tráiler)
   clearTimeout(HERO.vid); clearInterval(HERO.auto);
@@ -2143,7 +2155,7 @@ let newsI = 0, newsT = null;
 // ── Año nuevo: felicitación en la cabecera del 1 al 6 de enero, con una película que transcurre en Nochevieja ──
 const FIESTA = { desde: [0, 1], hasta: [0, 6] }; // mes (0 = enero), día; además sale el 31 de diciembre
 const NOCHEVIEJA = [
-  { t: 'Cuando Harry conoció a Sally', q: 'When Harry Met Sally', y: 1989, w: 'su final, en Nochevieja' },
+  { t: 'Cuando Harry encontró a Sally', q: 'When Harry Met Sally', y: 1989, w: 'su final, en Nochevieja' },
   { t: 'El apartamento', q: 'The Apartment', y: 1960, w: 'acaba en una fiesta de Nochevieja' },
   { t: 'Entre pillos anda el juego', q: 'Trading Places', y: 1983, w: 'con fiesta de Nochevieja en un tren' },
   { t: 'La aventura del Poseidón', q: 'The Poseidon Adventure', y: 1972, w: 'un crucero en plena Nochevieja' },
@@ -2160,7 +2172,7 @@ async function festHits() {
   }));
   FEST.busy = false;
   try { localStorage.setItem('rec.festhit', JSON.stringify({ v: 1, hit: FEST.hit })) } catch (e) { }
-  const fw = $('#festw'); if (fw?.firstChild && NOCHEVIEJA.some((_, i) => FEST.hit[i]?.poster)) { fw.dataset.h = ''; render() }
+  const fw = $('#festw'); if (fw?.firstChild && NOCHEVIEJA.some((_, i) => FEST.hit[i]?.poster)) { fw.dataset.h = ''; render() } else if (IS_TV && NOCHEVIEJA.some((_, i) => FEST.hit[i])) render();
 }
 let festI = Math.floor(Math.random() * NOCHEVIEJA.length);
 function festYear() { const d = new Date(), m = d.getMonth(), day = d.getDate(); if (m === 11 && day === 31) return d.getFullYear() + 1; const inRange = m === FIESTA.desde[0] && day >= FIESTA.desde[1] && day <= FIESTA.hasta[1]; return inRange ? d.getFullYear() : FESTA_PREVIEW ? d.getFullYear() + (m === 11 ? 1 : 0) : 0 }
@@ -3042,7 +3054,7 @@ const A = {
   mhgo: b => mhShow(+b.dataset.v),
   festclose: () => { if (FESTA_PREVIEW) S.festHide = true; else try { localStorage.setItem('rec.fiesta2.' + festYear(), '1') } catch (e) { } render() },
   festgo: b => festGo(+b.dataset.v),
-  festopen: async b => { const i = +b.dataset.v || 0, f = NOCHEVIEJA[i]; let hit = FEST.hit[i]; if (!hit) { let r = []; try { r = await searchTitles('peli', f.q, f.y) } catch (e) { } hit = r.find(x => +x.year === f.y) || r[0] } if (hit) hit = { ...hit, poster: (hit.poster || '').replace('/w154/', '/w342/') }; if (!hit) return toast('No he podido abrir «' + f.t + '». Prueba a buscarla en Descubrir.'); S.prev = S.prev || []; const it = { ...hit, note: '', by: '', why: 'Para empezar ' + festYear() + ': ' + f.w, id: 'p' + S.prev.length }; S.prev.push(it); openItem('prev', it.id) },
+  festopen: async b => { const i = +b.dataset.v || 0, f = NOCHEVIEJA[i]; let hit = FEST.hit[i]; if (!hit) { let r = []; try { r = await searchTitles('peli', f.q, f.y) } catch (e) { } hit = r.find(x => +x.year === f.y) || r[0] } if (hit) hit = { ...hit, title: f.t, poster: (hit.poster || '').replace('/w154/', '/w342/') }; if (!hit) return toast('No he podido abrir «' + f.t + '». Prueba a buscarla en Descubrir.'); S.prev = S.prev || []; const it = { ...hit, note: '', by: '', why: 'Para empezar ' + festYear() + ': ' + f.w, id: 'p' + S.prev.length }; S.prev.push(it); openItem('prev', it.id) },
   newsdone: () => { newsDone(); closeSheet(); render() },
   instno: () => instLater(),
   instlater: () => instLater(),
