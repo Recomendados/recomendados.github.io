@@ -1,8 +1,8 @@
 import { CONFIG } from './config.js';
 import { UNIVERSOS } from './sagas.js?v=20261221a';
-import { NOVEDADES } from './novedades.js?v=20261231b';
-import { IS_TV } from './tv.js?v=20261231b';
-import * as SN from './sintonia.js?v=20261231b';
+import { NOVEDADES } from './novedades.js?v=20261231c';
+import { IS_TV } from './tv.js?v=20261231c';
+import * as SN from './sintonia.js?v=20261231c';
 
 const FB = 'https://www.gstatic.com/firebasejs/13.4.0/';
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
@@ -993,7 +993,7 @@ if (IS_TV) window.addEventListener('keydown', e => {
   if (!document.activeElement?.classList?.contains('tvhero') || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return;
   e.preventDefault(); e.stopImmediatePropagation(); heroShow(HERO.i + (e.key === 'ArrowRight' ? 1 : -1));
 }, true);
-// --- Móvil y ordenador: mini carrusel de destacados arriba de «Mi lista» (versión pequeña del de la tele, sin tráiler) ---
+// --- Móvil y ordenador: mini carrusel de destacados arriba de «Descubrir» (versión pequeña del de la tele, sin tráiler) ---
 const MH = { key: '', list: [], i: 0, t: 0, hold: false };
 const MH_MS = 7000, MH_RM = matchMedia('(prefers-reduced-motion: reduce)');
 function mhBox() {
@@ -1009,7 +1009,7 @@ function mhBox() {
 }
 function mhRender() {
   if (IS_TV) return;
-  const h = mhBox(), on = S.tab === 'mi-lista' && S.loaded && !$('#q')?.value;
+  const h = mhBox(), on = S.tab === 'descubrir' && S.loaded;
   const list = on ? heroPool() : [], key = list.map(e => e.ctx + e.it.id).join('|');
   if (!list.length) { h.hidden = true; h.innerHTML = ''; MH.key = ''; clearTimeout(MH.t); return }
   h.hidden = false;
