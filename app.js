@@ -1,8 +1,8 @@
 import { CONFIG } from './config.js';
 import { UNIVERSOS } from './sagas.js?v=20261221a';
-import { NOVEDADES } from './novedades.js?v=20261230i';
-import { IS_TV } from './tv.js?v=20261230i';
-import * as SN from './sintonia.js?v=20261230i';
+import { NOVEDADES } from './novedades.js?v=20261231a';
+import { IS_TV } from './tv.js?v=20261231a';
+import * as SN from './sintonia.js?v=20261231a';
 
 const FB = 'https://www.gstatic.com/firebasejs/13.4.0/';
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
@@ -1043,6 +1043,7 @@ function render() {
   const v = $('#view');
   if (!S.loaded && S.tab !== 'descubrir') { v.innerHTML = '<p class="mut">Cargando…</p>'; return }
   { const nw = $('#newsw'), nh = newsBar(); if (nw && nw.dataset.h !== nh) { nw.innerHTML = nh; nw.dataset.h = nh } }
+  { const fw = $('#festw'), fh = festBar(); if (fw && fw.dataset.h !== fh) { fw.innerHTML = fh; fw.dataset.h = fh } }
   const html = installBar() + (S.tab === 'mi-lista' ? dupBar(S.mine, 'mine') + grid(S.mine, 'mine') : S.tab === 'grupo' ? famView() : S.tab === 'recomendaciones' ? inboxView() : discoverView());
   if (IS_TV) tvPaint(v, html); else v.innerHTML = html;
   tnNav();
@@ -1366,7 +1367,7 @@ function openItem(ctx, id, keep) {
   const it = srcOf(ctx).find(x => x.id === id); if (!it) { closeSheet(); return }
   if (!keep) { S.synOpen = false; S.listenOpen = false; closeVideo() }
   S.cur = { ctx, id, it }; const k = K[it.kind] || K.peli, lib = it.kind === 'libro', f = fichaOf(it);
-  const line = [it.by && ctx !== 'inbox' && ctx !== 'sent' ? 'Recomendado por ' + it.by : '', ctx === 'fam' && it.addedBy ? 'Añadido por ' + who(it.addedBy) : '', ctx === 'other' ? 'En la lista de ' + who(S.otherId) + ' · ' + ((K[it.kind] || K.peli).s[ST.indexOf(it.status || 'pendiente')] || '') + (myNota(it) ? ' · ' + starsTxt(myNota(it)) + ' (' + myNota(it) + '/10)' : '') : '', ctx === 'inbox' ? 'Te lo envió ' + whoEnv(it, it.from) : '', ctx === 'sent' ? 'Enviado a ' + whoEnv(it, it.to) : '', ctx === 'sugg' && it.why ? it.why : '', ctx === 'prev' && it._back ? (it._back.sim ? `Parecida a «${it._back.name}»` : (it.kind === 'libro' ? 'De los libros de ' : 'De la filmografía de ') + it._back.name) : ''].filter(Boolean).join(' · ');
+  const line = [it.by && ctx !== 'inbox' && ctx !== 'sent' ? 'Recomendado por ' + it.by : '', ctx === 'fam' && it.addedBy ? 'Añadido por ' + who(it.addedBy) : '', ctx === 'other' ? 'En la lista de ' + who(S.otherId) + ' · ' + ((K[it.kind] || K.peli).s[ST.indexOf(it.status || 'pendiente')] || '') + (myNota(it) ? ' · ' + starsTxt(myNota(it)) + ' (' + myNota(it) + '/10)' : '') : '', ctx === 'inbox' ? 'Te lo envió ' + whoEnv(it, it.from) : '', ctx === 'sent' ? 'Enviado a ' + whoEnv(it, it.to) : '', ctx === 'sugg' && it.why ? it.why : '', ctx === 'prev' && it._back ? (it._back.sim ? `Parecida a «${it._back.name}»` : (it.kind === 'libro' ? 'De los libros de ' : 'De la filmografía de ') + it._back.name) : '', ctx === 'prev' && it.why ? it.why : ''].filter(Boolean).join(' · ');
   const stars = halfStars;
   let c = '', top = '';
   if (ctx === 'mine') top = `<div class="seg">${ST.map((s, i) => `<button data-act="status" data-v="${s}" aria-pressed="${(it.status || 'pendiente') === s}">${k.s[i]}</button>`).join('')}</div>${stars('rate', myNota(it))}`, c = `
@@ -2093,6 +2094,24 @@ async function toggleReac(cid, e) {
 const FEEDBACK = 'https://recomendados.userjot.com';
 const newsSeen = () => { try { return +localStorage.getItem('rec.news') || 0 } catch (e) { return 0 } };
 let newsI = 0, newsT = null;
+// ── Año nuevo: felicitación en la cabecera del 1 al 6 de enero, con una película que transcurre en Nochevieja ──
+const FIESTA = { desde: [0, 1], hasta: [0, 6] }; // mes (0 = enero), día
+const NOCHEVIEJA = [
+  { t: 'Cuando Harry conoció a Sally', q: 'When Harry Met Sally', y: 1989, w: 'su final, en Nochevieja' },
+  { t: 'El apartamento', q: 'The Apartment', y: 1960, w: 'acaba en una fiesta de Nochevieja' },
+  { t: 'Entre pillos anda el juego', q: 'Trading Places', y: 1983, w: 'con fiesta de Nochevieja en un tren' },
+  { t: 'La aventura del Poseidón', q: 'The Poseidon Adventure', y: 1972, w: 'un crucero en plena Nochevieja' },
+  { t: 'Días extraños', q: 'Strange Days', y: 1995, w: 'la última Nochevieja del siglo XX' }
+];
+const FESTA_PREVIEW = new URLSearchParams(location.search).has('anonuevo');
+let festI = Math.floor(Math.random() * NOCHEVIEJA.length);
+function festYear() { const d = new Date(), m = d.getMonth(), day = d.getDate(); const inRange = m === FIESTA.desde[0] && day >= FIESTA.desde[1] && day <= FIESTA.hasta[1]; return inRange ? d.getFullYear() : FESTA_PREVIEW ? d.getFullYear() + (m === 11 ? 1 : 0) : 0 }
+function festBar() {
+  const y = festYear(); if (!y || document.documentElement.classList.contains('tv')) return '';
+  try { if (localStorage.getItem('rec.fiesta.' + y)) return '' } catch (e) { }
+  const f = NOCHEVIEJA[festI], al = S.perfil?.alias;
+  return `<div class="fiesta" role="region" aria-label="Felicitación de año nuevo"><span class="fst">🥂 ¡Feliz ${y}${al ? ', ' + esc(al) : ''}!</span><button class="fpk" data-act="festopen">🎬 Para empezar el año: <b>${esc(f.t)}</b> <span>(${f.y}) · ${esc(f.w)}</span></button><button class="fotra" data-act="festnext" aria-label="Otra película">↻</button><button class="nclose" data-act="festclose" aria-label="Ocultar la felicitación">✕</button></div>`;
+}
 function newsBar() {
   const list = NOVEDADES.slice(0, 8); if (!list.length || newsSeen() >= list[0].id) return '';
   const fresh = list.filter(n => n.id > newsSeen()).length;
@@ -2940,6 +2959,9 @@ const A = {
   comreac: b => toggleReac(b.dataset.id, b.dataset.v),
   comdel: async b => { if (!await ask('¿Borrar este comentario?', 'Borrar', true)) return; await run(() => del(['grupos', S.g, 'comentarios'], b.dataset.id), 'Comentario borrado') },
   newsclose: () => { newsDone(); render() },
+  festclose: () => { try { localStorage.setItem('rec.fiesta.' + festYear(), '1') } catch (e) { } render() },
+  festnext: () => { festI = (festI + 1) % NOCHEVIEJA.length; render() },
+  festopen: async () => { const f = NOCHEVIEJA[festI]; let r = []; try { r = await searchTitles('peli', f.q, f.y) } catch (e) { } const hit = r.find(x => +x.year === f.y) || r[0]; if (!hit) return toast('No he podido abrir «' + f.t + '». Prueba a buscarla en Descubrir.'); S.prev = S.prev || []; const it = { ...hit, note: '', by: '', why: 'Para empezar ' + festYear() + ': ' + f.w, id: 'p' + S.prev.length }; S.prev.push(it); openItem('prev', it.id) },
   newsdone: () => { newsDone(); closeSheet(); render() },
   instno: () => instLater(),
   instlater: () => instLater(),
