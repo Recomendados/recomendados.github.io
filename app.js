@@ -1,8 +1,8 @@
 import { CONFIG } from './config.js';
 import { UNIVERSOS } from './sagas.js?v=20261221a';
-import { NOVEDADES } from './novedades.js?v=20261231h';
-import { IS_TV } from './tv.js?v=20261231h';
-import * as SN from './sintonia.js?v=20261231h';
+import { NOVEDADES } from './novedades.js?v=20261231i';
+import { IS_TV } from './tv.js?v=20261231i';
+import * as SN from './sintonia.js?v=20261231i';
 
 const FB = 'https://www.gstatic.com/firebasejs/13.4.0/';
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
@@ -1790,7 +1790,7 @@ function sintExpl(r) {
   return 'Faltan datos: aún no tenéis títulos ni notas en común';
 }
 const avHue = id => [...String(id)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7);
-const avatar = (id, name, big) => { const f = fotoDe(id); return f ? `<span class="av foto${big ? ' big' : ''}" aria-hidden="true"><img src="${esc(f)}" alt=""></span>` : `<span class="av${big ? ' big' : ''}" aria-hidden="true" style="--h:${avHue(id)}">${esc((String(name || '?').trim()[0] || '?').toUpperCase())}</span>` };
+const avatar = (id, name, big) => { const f = fotoDe(id); return f ? `<span class="av foto${big ? ' big' : ''}" aria-hidden="true"><img src="${esc(f)}" alt="" width="${big ? 56 : 40}" height="${big ? 56 : 40}"></span>` : `<span class="av${big ? ' big' : ''}" aria-hidden="true" style="--h:${avHue(id)}">${esc((String(name || '?').trim()[0] || '?').toUpperCase())}</span>` };
 const pctHTML = r => r.pct != null ? `<b>${r.pct} %</b>${r.estimada ? '<small>estimada</small>' : ''}` : '<small>Faltan datos</small>';
 function sintView() {
   loadSintListas();
@@ -2721,7 +2721,7 @@ async function setShare(on) {
   if (ok) { S.perfil.visibleEn = [...vis]; closeSheet() }
 }
 /* ---------- fotos de perfil y del grupo ---------- */
-const gAvatar = (g, big) => { const f = gFoto(g); return f ? `<span class="av foto${big ? ' big' : ''}" aria-hidden="true"><img src="${esc(f)}" alt=""></span>` : `<span class="av${big ? ' big' : ''}" aria-hidden="true" style="--h:${avHue(g)}">👥</span>` };
+const gAvatar = (g, big) => { const f = gFoto(g); return f ? `<span class="av foto${big ? ' big' : ''}" aria-hidden="true"><img src="${esc(f)}" alt="" width="${big ? 56 : 40}" height="${big ? 56 : 40}"></span>` : `<span class="av${big ? ' big' : ''}" aria-hidden="true" style="--h:${avHue(g)}">👥</span>` };
 // Sin Firebase Storage (pide plan de pago): la foto se recorta en cuadrado y se reduce a 160 px en el propio
 // dispositivo, y se guarda como texto (JPEG, como mucho unos 40 KB) en la ficha de miembro de cada grupo y en la del grupo.
 const FOTO_MAX = 40000;
