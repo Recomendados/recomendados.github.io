@@ -1,8 +1,8 @@
 import { CONFIG } from './config.js';
 import { UNIVERSOS } from './sagas.js?v=20261221a';
-import { NOVEDADES } from './novedades.js?v=20261231e';
-import { IS_TV } from './tv.js?v=20261231e';
-import * as SN from './sintonia.js?v=20261231e';
+import { NOVEDADES } from './novedades.js?v=20261231f';
+import { IS_TV } from './tv.js?v=20261231f';
+import * as SN from './sintonia.js?v=20261231f';
 
 const FB = 'https://www.gstatic.com/firebasejs/13.4.0/';
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
@@ -2150,14 +2150,26 @@ const NOCHEVIEJA = [
   { t: 'Días extraños', q: 'Strange Days', y: 1995, w: 'la última Nochevieja del siglo XX' }
 ];
 const FESTA_PREVIEW = new URLSearchParams(location.search).has('anonuevo');
+// Ficha y portada de cada película: se buscan en TMDB una vez y se guardan en el dispositivo
+const FEST = { hit: (() => { try { const c = JSON.parse(localStorage.getItem('rec.festhit') || 'null'); return c?.v === 1 ? c.hit : {} } catch (e) { return {} } })(), busy: false };
+async function festHits() {
+  if (FEST.busy || FEST.tried || NOCHEVIEJA.every((_, i) => FEST.hit[i])) return; FEST.busy = FEST.tried = true;
+  await Promise.all(NOCHEVIEJA.map(async (f, i) => {
+    if (FEST.hit[i]) return;
+    try { const r = await searchTitles('peli', f.q, f.y), h = r.find(x => +x.year === f.y) || r[0]; if (h) FEST.hit[i] = { ...h, poster: h.poster ? h.poster.replace('/w342/', '/w154/') : '' } } catch (e) { }
+  }));
+  FEST.busy = false;
+  try { localStorage.setItem('rec.festhit', JSON.stringify({ v: 1, hit: FEST.hit })) } catch (e) { }
+  const fw = $('#festw'); if (fw?.firstChild && NOCHEVIEJA.some((_, i) => FEST.hit[i]?.poster)) { fw.dataset.h = ''; render() }
+}
 let festI = Math.floor(Math.random() * NOCHEVIEJA.length);
 function festYear() { const d = new Date(), m = d.getMonth(), day = d.getDate(); const inRange = m === FIESTA.desde[0] && day >= FIESTA.desde[1] && day <= FIESTA.hasta[1]; return inRange ? d.getFullYear() : FESTA_PREVIEW ? d.getFullYear() + (m === 11 ? 1 : 0) : 0 }
 function festBar() {
   const y = festYear(); if (!y || document.documentElement.classList.contains('tv')) return '';
   if (FESTA_PREVIEW && S.festHide) return '';
   try { if (!FESTA_PREVIEW && localStorage.getItem('rec.fiesta2.' + y)) return '' } catch (e) { }
-  const al = S.perfil?.alias, n = NOCHEVIEJA.length;
-  return `<div class="fiesta" role="region" aria-roledescription="carrusel" aria-label="Felicitación de año nuevo"><span class="fst">🥂 ¡Feliz ${y}${al ? ', ' + esc(al) : ''}!</span><div class="fvp"><div class="ftrack" style="transform:translateX(-${festI * 100}%)">${NOCHEVIEJA.map((f, i) => `<button class="fpk" data-act="festopen" data-v="${i}" tabindex="${i === festI ? 0 : -1}" aria-label="Película ${i + 1} de ${n}: ${esc(f.t)} (${f.y}), ${esc(f.w)}. Abrir la ficha"${i === festI ? '' : ' aria-hidden="true"'}>🎬 Para empezar el año: <b>${esc(f.t)}</b> <span>(${f.y}) · ${esc(f.w)}</span></button>`).join('')}</div><span class="fdots">${NOCHEVIEJA.map((_, i) => `<button data-act="festgo" data-v="${i}" class="${i === festI ? 'on' : ''}" aria-label="Película ${i + 1} de ${n}"${i === festI ? ' aria-current="true"' : ''}></button>`).join('')}</span></div><button class="nclose" data-act="festclose" aria-label="Ocultar la felicitación">✕</button></div>`;
+  const al = S.perfil?.alias, n = NOCHEVIEJA.length; festHits();
+  return `<div class="fiesta" role="region" aria-roledescription="carrusel" aria-label="Felicitación de año nuevo"><span class="fst">🥂 ¡Feliz ${y}${al ? ', ' + esc(al) : ''}!</span><div class="fvp"><div class="ftrack" style="transform:translateX(-${festI * 100}%)">${NOCHEVIEJA.map((f, i) => `<button class="fpk" data-act="festopen" data-v="${i}" tabindex="${i === festI ? 0 : -1}" aria-label="Película ${i + 1} de ${n}: ${esc(f.t)} (${f.y}), ${esc(f.w)}. Abrir la ficha"${i === festI ? '' : ' aria-hidden="true"'}>${FEST.hit[i]?.poster ? `<img class="fimg" src="${esc(FEST.hit[i].poster)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : '<span class="fimg">🎬</span>'}<span class="ftx">Para empezar el año: <b>${esc(f.t)}</b> <span>(${f.y}) · ${esc(f.w)}</span></span></button>`).join('')}</div><span class="fdots">${NOCHEVIEJA.map((_, i) => `<button data-act="festgo" data-v="${i}" class="${i === festI ? 'on' : ''}" aria-label="Película ${i + 1} de ${n}"${i === festI ? ' aria-current="true"' : ''}></button>`).join('')}</span></div><button class="nclose" data-act="festclose" aria-label="Ocultar la felicitación">✕</button></div>`;
 }
 // Las películas de Nochevieja pasan solas cada 6 s (se para con el ratón o el foco encima, con una ficha abierta o si el sistema pide menos movimiento)
 function festGo(i) {
@@ -3030,7 +3042,7 @@ const A = {
   mhgo: b => mhShow(+b.dataset.v),
   festclose: () => { if (FESTA_PREVIEW) S.festHide = true; else try { localStorage.setItem('rec.fiesta2.' + festYear(), '1') } catch (e) { } render() },
   festgo: b => festGo(+b.dataset.v),
-  festopen: async b => { const f = NOCHEVIEJA[+b.dataset.v || 0]; let r = []; try { r = await searchTitles('peli', f.q, f.y) } catch (e) { } const hit = r.find(x => +x.year === f.y) || r[0]; if (!hit) return toast('No he podido abrir «' + f.t + '». Prueba a buscarla en Descubrir.'); S.prev = S.prev || []; const it = { ...hit, note: '', by: '', why: 'Para empezar ' + festYear() + ': ' + f.w, id: 'p' + S.prev.length }; S.prev.push(it); openItem('prev', it.id) },
+  festopen: async b => { const i = +b.dataset.v || 0, f = NOCHEVIEJA[i]; let hit = FEST.hit[i]; if (!hit) { let r = []; try { r = await searchTitles('peli', f.q, f.y) } catch (e) { } hit = r.find(x => +x.year === f.y) || r[0] } if (hit) hit = { ...hit, poster: (hit.poster || '').replace('/w154/', '/w342/') }; if (!hit) return toast('No he podido abrir «' + f.t + '». Prueba a buscarla en Descubrir.'); S.prev = S.prev || []; const it = { ...hit, note: '', by: '', why: 'Para empezar ' + festYear() + ': ' + f.w, id: 'p' + S.prev.length }; S.prev.push(it); openItem('prev', it.id) },
   newsdone: () => { newsDone(); closeSheet(); render() },
   instno: () => instLater(),
   instlater: () => instLater(),
