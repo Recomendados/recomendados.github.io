@@ -1,8 +1,8 @@
 import { CONFIG } from './config.js';
 import { UNIVERSOS } from './sagas.js?v=20261221a';
-import { NOVEDADES } from './novedades.js?v=20261231d';
-import { IS_TV } from './tv.js?v=20261231d';
-import * as SN from './sintonia.js?v=20261231d';
+import { NOVEDADES } from './novedades.js?v=20261231e';
+import { IS_TV } from './tv.js?v=20261231e';
+import * as SN from './sintonia.js?v=20261231e';
 
 const FB = 'https://www.gstatic.com/firebasejs/13.4.0/';
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
@@ -2156,8 +2156,28 @@ function festBar() {
   const y = festYear(); if (!y || document.documentElement.classList.contains('tv')) return '';
   if (FESTA_PREVIEW && S.festHide) return '';
   try { if (!FESTA_PREVIEW && localStorage.getItem('rec.fiesta2.' + y)) return '' } catch (e) { }
-  const f = NOCHEVIEJA[festI], al = S.perfil?.alias;
-  return `<div class="fiesta" role="region" aria-label="Felicitación de año nuevo"><span class="fst">🥂 ¡Feliz ${y}${al ? ', ' + esc(al) : ''}!</span><button class="fpk" data-act="festopen">🎬 Para empezar el año: <b>${esc(f.t)}</b> <span>(${f.y}) · ${esc(f.w)}</span></button><button class="fotra" data-act="festnext" aria-label="Otra película">↻</button><button class="nclose" data-act="festclose" aria-label="Ocultar la felicitación">✕</button></div>`;
+  const al = S.perfil?.alias, n = NOCHEVIEJA.length;
+  return `<div class="fiesta" role="region" aria-roledescription="carrusel" aria-label="Felicitación de año nuevo"><span class="fst">🥂 ¡Feliz ${y}${al ? ', ' + esc(al) : ''}!</span><div class="fvp"><div class="ftrack" style="transform:translateX(-${festI * 100}%)">${NOCHEVIEJA.map((f, i) => `<button class="fpk" data-act="festopen" data-v="${i}" tabindex="${i === festI ? 0 : -1}" aria-label="Película ${i + 1} de ${n}: ${esc(f.t)} (${f.y}), ${esc(f.w)}. Abrir la ficha"${i === festI ? '' : ' aria-hidden="true"'}>🎬 Para empezar el año: <b>${esc(f.t)}</b> <span>(${f.y}) · ${esc(f.w)}</span></button>`).join('')}</div><span class="fdots">${NOCHEVIEJA.map((_, i) => `<button data-act="festgo" data-v="${i}" class="${i === festI ? 'on' : ''}" aria-label="Película ${i + 1} de ${n}"${i === festI ? ' aria-current="true"' : ''}></button>`).join('')}</span></div><button class="nclose" data-act="festclose" aria-label="Ocultar la felicitación">✕</button></div>`;
+}
+// Las películas de Nochevieja pasan solas cada 6 s (se para con el ratón o el foco encima, con una ficha abierta o si el sistema pide menos movimiento)
+function festGo(i) {
+  const n = NOCHEVIEJA.length; festI = (i + n) % n;
+  const fw = $('#festw'), tr = fw?.querySelector('.ftrack'); if (!tr) return;
+  tr.style.transform = `translateX(-${festI * 100}%)`;
+  tr.querySelectorAll('.fpk').forEach((b, j) => { b.tabIndex = j === festI ? 0 : -1; j === festI ? b.removeAttribute('aria-hidden') : b.setAttribute('aria-hidden', 'true') });
+  fw.querySelectorAll('.fdots button').forEach((b, j) => { b.classList.toggle('on', j === festI); j === festI ? b.setAttribute('aria-current', 'true') : b.removeAttribute('aria-current') });
+  fw.dataset.h = festBar();
+}
+let festHold = false;
+{ const fw = $('#festw');
+  if (fw) {
+    fw.addEventListener('pointerenter', () => { festHold = true }); fw.addEventListener('pointerleave', () => { festHold = false });
+    fw.addEventListener('focusin', () => { festHold = true }); fw.addEventListener('focusout', () => { festHold = false });
+    let x0 = null, sw = 0; fw.addEventListener('touchstart', e => { x0 = e.touches[0].clientX }, { passive: true });
+    fw.addEventListener('touchend', e => { if (x0 == null) return; const dx = e.changedTouches[0].clientX - x0; x0 = null; if (Math.abs(dx) > 40) { sw = Date.now(); festGo(festI + (dx < 0 ? 1 : -1)) } }, { passive: true });
+    fw.addEventListener('click', e => { if (Date.now() - sw < 400) { e.preventDefault(); e.stopPropagation() } }, true);
+    setInterval(() => { if (!fw.firstChild || festHold || matchMedia('(prefers-reduced-motion: reduce)').matches || !$('#sheet').hidden || document.visibilityState !== 'visible') return; festGo(festI + 1) }, 6000);
+  }
 }
 function newsBar() {
   const list = NOVEDADES.slice(0, 8); if (!list.length || newsSeen() >= list[0].id) return '';
@@ -3009,8 +3029,8 @@ const A = {
   mhnav: b => mhShow(MH.i + +b.dataset.v),
   mhgo: b => mhShow(+b.dataset.v),
   festclose: () => { if (FESTA_PREVIEW) S.festHide = true; else try { localStorage.setItem('rec.fiesta2.' + festYear(), '1') } catch (e) { } render() },
-  festnext: () => { festI = (festI + 1) % NOCHEVIEJA.length; render() },
-  festopen: async () => { const f = NOCHEVIEJA[festI]; let r = []; try { r = await searchTitles('peli', f.q, f.y) } catch (e) { } const hit = r.find(x => +x.year === f.y) || r[0]; if (!hit) return toast('No he podido abrir «' + f.t + '». Prueba a buscarla en Descubrir.'); S.prev = S.prev || []; const it = { ...hit, note: '', by: '', why: 'Para empezar ' + festYear() + ': ' + f.w, id: 'p' + S.prev.length }; S.prev.push(it); openItem('prev', it.id) },
+  festgo: b => festGo(+b.dataset.v),
+  festopen: async b => { const f = NOCHEVIEJA[+b.dataset.v || 0]; let r = []; try { r = await searchTitles('peli', f.q, f.y) } catch (e) { } const hit = r.find(x => +x.year === f.y) || r[0]; if (!hit) return toast('No he podido abrir «' + f.t + '». Prueba a buscarla en Descubrir.'); S.prev = S.prev || []; const it = { ...hit, note: '', by: '', why: 'Para empezar ' + festYear() + ': ' + f.w, id: 'p' + S.prev.length }; S.prev.push(it); openItem('prev', it.id) },
   newsdone: () => { newsDone(); closeSheet(); render() },
   instno: () => instLater(),
   instlater: () => instLater(),
