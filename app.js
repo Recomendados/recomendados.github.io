@@ -1,8 +1,8 @@
 import { CONFIG } from './config.js';
 import { UNIVERSOS } from './sagas.js?v=20261221a';
-import { NOVEDADES } from './novedades.js?v=20261231c';
-import { IS_TV } from './tv.js?v=20261231c';
-import * as SN from './sintonia.js?v=20261231c';
+import { NOVEDADES } from './novedades.js?v=20261231d';
+import { IS_TV } from './tv.js?v=20261231d';
+import * as SN from './sintonia.js?v=20261231d';
 
 const FB = 'https://www.gstatic.com/firebasejs/13.4.0/';
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
@@ -2154,7 +2154,8 @@ let festI = Math.floor(Math.random() * NOCHEVIEJA.length);
 function festYear() { const d = new Date(), m = d.getMonth(), day = d.getDate(); const inRange = m === FIESTA.desde[0] && day >= FIESTA.desde[1] && day <= FIESTA.hasta[1]; return inRange ? d.getFullYear() : FESTA_PREVIEW ? d.getFullYear() + (m === 11 ? 1 : 0) : 0 }
 function festBar() {
   const y = festYear(); if (!y || document.documentElement.classList.contains('tv')) return '';
-  try { if (localStorage.getItem('rec.fiesta.' + y)) return '' } catch (e) { }
+  if (FESTA_PREVIEW && S.festHide) return '';
+  try { if (!FESTA_PREVIEW && localStorage.getItem('rec.fiesta2.' + y)) return '' } catch (e) { }
   const f = NOCHEVIEJA[festI], al = S.perfil?.alias;
   return `<div class="fiesta" role="region" aria-label="Felicitación de año nuevo"><span class="fst">🥂 ¡Feliz ${y}${al ? ', ' + esc(al) : ''}!</span><button class="fpk" data-act="festopen">🎬 Para empezar el año: <b>${esc(f.t)}</b> <span>(${f.y}) · ${esc(f.w)}</span></button><button class="fotra" data-act="festnext" aria-label="Otra película">↻</button><button class="nclose" data-act="festclose" aria-label="Ocultar la felicitación">✕</button></div>`;
 }
@@ -3007,7 +3008,7 @@ const A = {
   newsclose: () => { newsDone(); render() },
   mhnav: b => mhShow(MH.i + +b.dataset.v),
   mhgo: b => mhShow(+b.dataset.v),
-  festclose: () => { try { localStorage.setItem('rec.fiesta.' + festYear(), '1') } catch (e) { } render() },
+  festclose: () => { if (FESTA_PREVIEW) S.festHide = true; else try { localStorage.setItem('rec.fiesta2.' + festYear(), '1') } catch (e) { } render() },
   festnext: () => { festI = (festI + 1) % NOCHEVIEJA.length; render() },
   festopen: async () => { const f = NOCHEVIEJA[festI]; let r = []; try { r = await searchTitles('peli', f.q, f.y) } catch (e) { } const hit = r.find(x => +x.year === f.y) || r[0]; if (!hit) return toast('No he podido abrir «' + f.t + '». Prueba a buscarla en Descubrir.'); S.prev = S.prev || []; const it = { ...hit, note: '', by: '', why: 'Para empezar ' + festYear() + ': ' + f.w, id: 'p' + S.prev.length }; S.prev.push(it); openItem('prev', it.id) },
   newsdone: () => { newsDone(); closeSheet(); render() },
