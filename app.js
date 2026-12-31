@@ -1,8 +1,8 @@
 import { CONFIG } from './config.js';
 import { UNIVERSOS } from './sagas.js?v=20261221a';
-import { NOVEDADES } from './novedades.js?v=20261231f';
-import { IS_TV } from './tv.js?v=20261231f';
-import * as SN from './sintonia.js?v=20261231f';
+import { NOVEDADES } from './novedades.js?v=20261231g';
+import { IS_TV } from './tv.js?v=20261231g';
+import * as SN from './sintonia.js?v=20261231g';
 
 const FB = 'https://www.gstatic.com/firebasejs/13.4.0/';
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
@@ -2141,7 +2141,7 @@ const FEEDBACK = 'https://recomendados.userjot.com';
 const newsSeen = () => { try { return +localStorage.getItem('rec.news') || 0 } catch (e) { return 0 } };
 let newsI = 0, newsT = null;
 // ── Año nuevo: felicitación en la cabecera del 1 al 6 de enero, con una película que transcurre en Nochevieja ──
-const FIESTA = { desde: [0, 1], hasta: [0, 6] }; // mes (0 = enero), día
+const FIESTA = { desde: [0, 1], hasta: [0, 6] }; // mes (0 = enero), día; además sale el 31 de diciembre
 const NOCHEVIEJA = [
   { t: 'Cuando Harry conoció a Sally', q: 'When Harry Met Sally', y: 1989, w: 'su final, en Nochevieja' },
   { t: 'El apartamento', q: 'The Apartment', y: 1960, w: 'acaba en una fiesta de Nochevieja' },
@@ -2163,7 +2163,7 @@ async function festHits() {
   const fw = $('#festw'); if (fw?.firstChild && NOCHEVIEJA.some((_, i) => FEST.hit[i]?.poster)) { fw.dataset.h = ''; render() }
 }
 let festI = Math.floor(Math.random() * NOCHEVIEJA.length);
-function festYear() { const d = new Date(), m = d.getMonth(), day = d.getDate(); const inRange = m === FIESTA.desde[0] && day >= FIESTA.desde[1] && day <= FIESTA.hasta[1]; return inRange ? d.getFullYear() : FESTA_PREVIEW ? d.getFullYear() + (m === 11 ? 1 : 0) : 0 }
+function festYear() { const d = new Date(), m = d.getMonth(), day = d.getDate(); if (m === 11 && day === 31) return d.getFullYear() + 1; const inRange = m === FIESTA.desde[0] && day >= FIESTA.desde[1] && day <= FIESTA.hasta[1]; return inRange ? d.getFullYear() : FESTA_PREVIEW ? d.getFullYear() + (m === 11 ? 1 : 0) : 0 }
 function festBar() {
   const y = festYear(); if (!y || document.documentElement.classList.contains('tv')) return '';
   if (FESTA_PREVIEW && S.festHide) return '';
