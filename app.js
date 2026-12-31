@@ -1,8 +1,8 @@
 import { CONFIG } from './config.js';
 import { UNIVERSOS } from './sagas.js?v=20261221a';
-import { NOVEDADES } from './novedades.js?v=20261231a';
-import { IS_TV } from './tv.js?v=20261231a';
-import * as SN from './sintonia.js?v=20261231a';
+import { NOVEDADES } from './novedades.js?v=20261231b';
+import { IS_TV } from './tv.js?v=20261231b';
+import * as SN from './sintonia.js?v=20261231b';
 
 const FB = 'https://www.gstatic.com/firebasejs/13.4.0/';
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
@@ -993,6 +993,52 @@ if (IS_TV) window.addEventListener('keydown', e => {
   if (!document.activeElement?.classList?.contains('tvhero') || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return;
   e.preventDefault(); e.stopImmediatePropagation(); heroShow(HERO.i + (e.key === 'ArrowRight' ? 1 : -1));
 }, true);
+// --- Móvil y ordenador: mini carrusel de destacados arriba de «Mi lista» (versión pequeña del de la tele, sin tráiler) ---
+const MH = { key: '', list: [], i: 0, t: 0, hold: false };
+const MH_MS = 7000, MH_RM = matchMedia('(prefers-reduced-motion: reduce)');
+function mhBox() {
+  let h = $('#mhero');
+  if (!h) { h = document.createElement('section'); h.id = 'mhero'; h.hidden = true; h.setAttribute('aria-label', 'Destacados'); ($('#bar') || $('#view')).before(h);
+    h.addEventListener('pointerenter', () => { MH.hold = true }); h.addEventListener('pointerleave', () => { MH.hold = false });
+    h.addEventListener('focusin', () => { MH.hold = true }); h.addEventListener('focusout', () => { MH.hold = false });
+    let x0 = null; h.addEventListener('touchstart', e => { x0 = e.touches[0].clientX }, { passive: true });
+    h.addEventListener('touchend', e => { if (x0 == null) return; const dx = e.changedTouches[0].clientX - x0; x0 = null; if (Math.abs(dx) > 40) { MH.swiped = Date.now(); mhShow(MH.i + (dx < 0 ? 1 : -1)) } }, { passive: true });
+    h.addEventListener('click', e => { if (Date.now() - (MH.swiped || 0) < 400) { e.preventDefault(); e.stopPropagation() } }, true);
+  }
+  return h;
+}
+function mhRender() {
+  if (IS_TV) return;
+  const h = mhBox(), on = S.tab === 'mi-lista' && S.loaded && !$('#q')?.value;
+  const list = on ? heroPool() : [], key = list.map(e => e.ctx + e.it.id).join('|');
+  if (!list.length) { h.hidden = true; h.innerHTML = ''; MH.key = ''; clearTimeout(MH.t); return }
+  h.hidden = false;
+  if (key === MH.key && h.firstChild) return;
+  MH.key = key; MH.list = list; MH.i = Math.min(MH.i, list.length - 1);
+  mhShow(MH.i);
+}
+function mhShow(i) {
+  const h = mhBox(), n = MH.list.length; if (!n) return;
+  MH.i = (i + n) % n;
+  const { ctx, it } = MH.list[MH.i], r = tmdbRefOf(it), f = fichaOf(it) || {}, cur = MH.i;
+  const kick = ctx === 'fam' ? `Recomendado por ${esc(who(it.addedBy))}` : it.status === 'empezado' ? 'Sigue donde lo dejaste' : 'En tu lista';
+  const metaTxt = [f.year || it.year, it.kind === 'serie' ? 'Serie' : 'Película', f.tmdb ? '★ ' + f.tmdb : ''].filter(Boolean).join(' · ');
+  const hadFocus = h.contains(document.activeElement) ? document.activeElement.dataset.act : '';
+  h.innerHTML = `<div class="mh"><button class="mhc" data-act="open" data-ctx="${ctx}" data-id="${esc(it.id)}" aria-label="${esc(it.title)}. ${kick}. Abrir la ficha">
+    <span class="mhbg"${f.poster ? ` style="background-image:url('${esc(f.poster)}')"` : ''}></span><span class="mhsh"></span>
+    <span class="mhi"><span class="mhk">${kick}</span><b>${esc(it.title)}</b><span class="mhm">${esc(metaTxt)}</span></span></button>
+    ${n > 1 ? `<button class="mhn mhp" data-act="mhnav" data-v="-1" aria-label="Anterior">‹</button><button class="mhn mhx" data-act="mhnav" data-v="1" aria-label="Siguiente">›</button>
+    <span class="mhd">${MH.list.map((_, j) => `<button data-act="mhgo" data-v="${j}" class="${j === MH.i ? 'on' : ''}" aria-label="Destacado ${j + 1} de ${n}"${j === MH.i ? ' aria-current="true"' : ''}></button>`).join('')}</span>` : ''}</div>`;
+  if (hadFocus) h.querySelector(`[data-act="${hadFocus}"]${hadFocus === 'mhgo' ? `[data-v="${MH.i}"]` : ''}`)?.focus({ preventScroll: true });
+  if (r) heroInfo(r).then(j => {
+    if (MH.i !== cur) return; const bg = h.querySelector('.mhbg'); if (!bg) return;
+    if (j.backdrop_path) { bg.style.backgroundImage = `url('${img(j.backdrop_path, 'w780')}')`; bg.classList.add('wide') }
+    if (!f.tmdb && j.vote_average) h.querySelector('.mhm').textContent = [f.year || it.year, it.kind === 'serie' ? 'Serie' : 'Película', '★ ' + j.vote_average.toFixed(1)].filter(Boolean).join(' · ');
+  }).catch(() => { });
+  // Pasa solo cada 7 s, salvo con el ratón o el foco encima, con una ficha abierta o si el sistema pide menos movimiento
+  clearTimeout(MH.t);
+  if (n > 1 && !MH_RM.matches) { const tick = () => { MH.t = setTimeout(() => { if (MH.hold || !$('#sheet').hidden || document.visibilityState !== 'visible' || h.hidden) return tick(); mhShow(MH.i + 1) }, MH_MS) }; tick() }
+}
 // --- App de Android TV: canal del inicio, abrir una ficha desde fuera y búsqueda por voz ---
 let tvChTimer = 0, tvChLast = '';
 function tvChannel() {
@@ -1031,7 +1077,7 @@ window.tvSearch = text => {
 function render() {
   if ($('#app').hidden) return;
   if (window.RecTV && S.loaded && !tvUpdChecked) { tvUpdChecked = true; setTimeout(() => tvCheckUpdate(false), 5000) }
-  tvChannel(); heroRender(); renderComFoot();
+  tvChannel(); heroRender(); mhRender(); renderComFoot();
   $$('.tabs a').forEach(a => a.setAttribute('aria-current', a.getAttribute('href').slice(1) === S.tab ? 'page' : 'false'));
   const n = S.inbox.filter(x => x.state === 'nueva' && !x.hidTo).length; $('#badge').textContent = n || ''; $('#badge').hidden = !n;
   { const hg = $('#hg'), gn = S.g ? gName(S.g, '') : '', gf = S.g ? gFoto(S.g) : ''; hg.innerHTML = (gf ? `<img class="hgf" src="${esc(gf)}" alt="">` : '') + esc(gn); hg.hidden = !gn; hg.title = gn ? 'Cambiar de grupo (ahora: ' + gn + ')' : ''; document.title = gn ? 'Recomendados · ' + gn : 'Recomendados' }
@@ -2959,6 +3005,8 @@ const A = {
   comreac: b => toggleReac(b.dataset.id, b.dataset.v),
   comdel: async b => { if (!await ask('¿Borrar este comentario?', 'Borrar', true)) return; await run(() => del(['grupos', S.g, 'comentarios'], b.dataset.id), 'Comentario borrado') },
   newsclose: () => { newsDone(); render() },
+  mhnav: b => mhShow(MH.i + +b.dataset.v),
+  mhgo: b => mhShow(+b.dataset.v),
   festclose: () => { try { localStorage.setItem('rec.fiesta.' + festYear(), '1') } catch (e) { } render() },
   festnext: () => { festI = (festI + 1) % NOCHEVIEJA.length; render() },
   festopen: async () => { const f = NOCHEVIEJA[festI]; let r = []; try { r = await searchTitles('peli', f.q, f.y) } catch (e) { } const hit = r.find(x => +x.year === f.y) || r[0]; if (!hit) return toast('No he podido abrir «' + f.t + '». Prueba a buscarla en Descubrir.'); S.prev = S.prev || []; const it = { ...hit, note: '', by: '', why: 'Para empezar ' + festYear() + ': ' + f.w, id: 'p' + S.prev.length }; S.prev.push(it); openItem('prev', it.id) },
