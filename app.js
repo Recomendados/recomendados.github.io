@@ -1,8 +1,8 @@
 import { CONFIG } from './config.js';
 import { UNIVERSOS } from './sagas.js?v=20261221a';
-import { NOVEDADES } from './novedades.js?v=20270101a';
-import { IS_TV } from './tv.js?v=20270101a';
-import * as SN from './sintonia.js?v=20270101a';
+import { NOVEDADES } from './novedades.js?v=20270101b';
+import { IS_TV } from './tv.js?v=20270101b';
+import * as SN from './sintonia.js?v=20270101b';
 
 const FB = 'https://www.gstatic.com/firebasejs/13.4.0/';
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
@@ -245,6 +245,9 @@ async function run(fn, ok) {
 }
 
 /* ---------- títulos compartidos por enlace ---------- */
+const ICO_WA = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2Zm0 18.2a8.2 8.2 0 0 1-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2Zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8-.2-.1-.4-.1-.6.1l-.8 1c-.1.2-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.3-.4.2-.4.7-1.3.1-.2 0-.3 0-.5l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.7 11.9 11.9 0 0 0 4.5 4c1.7.7 2.4.8 3.2.7.5-.1 1.5-.6 1.7-1.2.2-.6.2-1.1.2-1.2-.1-.1-.3-.2-.5-.3Z"/></svg>';
+const ICO_TG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M21.9 4.3 18.7 19.4c-.2 1-.9 1.3-1.7.8l-4.8-3.5-2.3 2.2c-.3.3-.5.5-1 .5l.3-4.9 8.9-8c.4-.3-.1-.5-.6-.2L6.5 13.2l-4.7-1.5c-1-.3-1-1 .2-1.5L20.5 3c.9-.3 1.6.2 1.4 1.3Z"/></svg>';
+const ICO_MORE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M12 3v12M7 8l5-5 5 5M5 14v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5"/></svg>';
 const shareTok = it => { const r = tmdbRefOf(it); if (r) return (r.type === 'tv' ? 's' : 'm') + r.id; const b = it.ref?.src ? it.ref : fichaOf(it)?.ref; return b?.src === 'gb' ? 'g' + b.id : b?.src === 'ol' ? 'o' + b.id : '' };
 async function sharedItem(t) {
   const c = t[0], id = t.slice(1);
@@ -271,15 +274,6 @@ async function openShared() {
 }
 // Compartir fuera: en el móvil, el menú de compartir del sistema; en el ordenador, WhatsApp, Telegram o copiar
 function shareLinkOf(it) { const t = shareTok(it); if (!t) return null; const de = S.perfil?.alias || ''; const url = JW_URL.replace(/\/$/, '') + '/t/' + t + (de ? '?de=' + encodeURIComponent(de) : ''); const txt = `${de ? de + ' te recomienda' : 'Te recomiendo'} «${it.title}»${it.year ? ' (' + it.year + ')' : ''}`; return { url, txt } }
-async function shareOut(it) {
-  const l = shareLinkOf(it); if (!l) return toast('Este título no tiene enlace para compartir.');
-  if (navigator.share && matchMedia('(pointer:coarse)').matches) { try { await navigator.share({ title: it.title, text: l.txt, url: l.url }); return } catch (e) { if (e?.name === 'AbortError') return } }
-  openSheet(`<h2 style="padding-right:40px">Compartir «${esc(it.title)}»</h2><p class="mut">Cualquiera puede abrir el enlace: verá el título y, si no tiene cuenta, podrá crearla para guardarlo.</p>
-  <div class="acts"><a class="btn pri" href="https://wa.me/?text=${encodeURIComponent(l.txt + ' ' + l.url)}" target="_blank" rel="noopener">WhatsApp</a><a class="btn" href="https://t.me/share/url?url=${encodeURIComponent(l.url)}&text=${encodeURIComponent(l.txt)}" target="_blank" rel="noopener">Telegram</a><button data-act="copyshare">Copiar enlace</button></div>
-  <p class="mut small shu">${esc(l.url)}</p>`, 'shareout');
-  S.shareL = l;
-}
-
 /* ---------- pantallas de acceso ---------- */
 const gate = html => { $('#gate').innerHTML = `<div class="box">${html}</div>`; $('#gate').hidden = false; $('#app').hidden = true };
 const GLOGO = '<svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.1H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.6-.4-3.9z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.1H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.6-.4-3.9z"/></svg>';
@@ -580,7 +574,7 @@ async function openSaga(key, ctx) {
   renderSaga(true);
 }
 function sagaActs(info) {
-  const send = info.entries?.length ? '<button class="sm" data-act="sgsend">📤 Enviar a…</button>' : '';
+  const send = info.entries?.length ? '<button class="sm" data-act="sgsend">📤 Compartir…</button>' : '';
   if (info.own) { const enG = (info.own.comp || []).includes(S.g); return `<div class="acts"><button class="sm" data-act="sgedit">✏️ Editar</button>${S.g ? `<button class="sm" data-act="sgshare" data-v="${enG ? 'off' : 'on'}">${enG ? '🚫 Dejar de compartir en «' + esc(gName(S.g)) + '»' : '👥 Compartir con «' + esc(gName(S.g)) + '»'}</button>` : ''}${send}</div>` }
   if (info.env) return `<div class="acts">${info.inc && info.env.state !== 'guardada' ? `<button class="pri sm" data-act="keepsaga" data-id="${esc(info.env.id)}">Guardar en mis sagas</button>` : info.inc ? '<em class="mut small">Ya la guardaste en tus sagas.</em>' : ''}</div>`;
   return `<div class="acts">${send}<button class="sm ghost" data-act="sgcustom">✏️ ${info.shared ? 'Copiar a mis sagas' : 'Personalizar'}</button></div>`;
@@ -1472,11 +1466,11 @@ function openItem(ctx, id, keep) {
   const stars = halfStars;
   let c = '', top = '';
   if (ctx === 'mine') top = `<div class="seg">${ST.map((s, i) => `<button data-act="status" data-v="${s}" aria-pressed="${(it.status || 'pendiente') === s}">${k.s[i]}</button>`).join('')}</div>${stars('rate', myNota(it))}`, c = `
-    <div class="acts"><button class="pri" data-act="send">Enviar a…</button><button data-act="copyfam">Añadir al grupo</button><button data-act="edit">Editar</button><button class="ghost danger" data-act="del">Borrar</button></div>`;
+    <div class="acts"><button class="pri" data-act="send">Compartir…</button><button data-act="copyfam">Añadir al grupo</button><button data-act="edit">Editar</button><button class="ghost danger" data-act="del">Borrar</button></div>`;
   if (ctx === 'fam') {
     const seen = it.seenBy || [], me = seen.includes(S.uid);
     top = `${stars('vote', myVote(fkey(it)))}<button class="wide ${me ? 'ok' : ''}" data-act="seen">${me ? '✓ ' + (lib ? 'Lo he leído' : 'Lo he visto') : (lib ? 'Marcar como leído' : 'Marcar como visto')}</button>${seen.length ? `<p class="mut">${lib ? 'Leído' : 'Visto'} por: ${esc(seen.map(who).join(', '))}</p>` : ''}`; c = `
-    <div class="acts"><button class="pri" data-act="send">Enviar a…</button><button data-act="copymine">Guardar en mi lista</button>${famMine(it) ? '<button data-act="edit">Editar</button>' : ''}${famMine(it) || famAdmin() ? '<button class="ghost danger" data-act="del">Borrar</button>' : ''}</div>`;
+    <div class="acts"><button class="pri" data-act="send">Compartir…</button><button data-act="copymine">Guardar en mi lista</button>${famMine(it) ? '<button data-act="edit">Editar</button>' : ''}${famMine(it) || famAdmin() ? '<button class="ghost danger" data-act="del">Borrar</button>' : ''}</div>`;
   }
   if (ctx === 'inbox') c = it.state === 'nueva' ? `<div class="acts"><button class="pri" data-act="keep" data-id="${esc(id)}">Guardar en mi lista</button><button data-act="tofam" data-id="${esc(id)}">Añadir al grupo</button><button class="ghost" data-act="discard" data-id="${esc(id)}">Descartar</button></div>` : `<p class="mut">${it.state === 'guardada' ? 'Ya la guardaste.' : 'La descartaste.'}</p>`;
   if (ctx === 'prev') { const mineIt = inMyLists(it); c = `<div class="acts">${mineIt ? `<button class="pri" data-act="personopen" data-v="${esc(mineIt.id)}">Ya está en tu lista: abrir</button>` : '<button class="pri" data-act="prevmine">＋ Mi lista</button>'}<button data-act="prevfam">Añadir al grupo</button></div>${it._back ? `<div class="acts"><button class="sm ghost" data-act="prevback">‹ Volver a ${it._back.sim ? 'los similares' : esc(it._back.name)}</button></div>` : ''}` }
@@ -1488,7 +1482,7 @@ function openItem(ctx, id, keep) {
   if (c && ['sugg', 'prev', 'inbox', 'other'].includes(ctx)) { top = c.replace('<div class="acts">', '<div class="acts qa">') + top; c = '' }
   openSheet(`<div class="det">${posterOf(it) ? `<button class="cvbtn" data-act="zoom" aria-label="Ver la portada a pantalla completa">${coverHTML(it, true)}</button>` : coverHTML(it)}<div><span class="kind">${edadHTML(it)}${k.n}${(it.year || f?.year) ? ' · ' + esc(it.year || f.year) : ''}</span>${it.kind !== 'libro' && edadOf(it) != null ? `<span class="mut small">${edadOf(it) ? esc(EDAD_T[edadOf(it)] || '') : 'Sin calificación por edades en España'}</span>` : ''}<h2>${esc(it.title)}</h2>${(it.creator || f?.creator) ? `<p class="m">${creatorLinks(it, String(it.creator || f.creator))}</p>` : ''}${line ? `<p class="by">${esc(line)}</p>` : ''}</div><div class="drest"><div id="shv" hidden></div><div class="dlinks">${sagaLinkOrAdd(it, ctx)}${trailerOf(it) ? `<button class="dlink" data-act="trailer">${DI.play}<span>Tráiler</span></button>` : ''}<button class="dlink" data-act="similar">${DI.sim}<span>Similares</span></button></div>
    ${it.note ? `<p class="note">${esc(it.note)}</p>` : ''}${top ? `<div class="mine">${top}</div>` : ''}${probHTML(it)}</div></div>${clipsHTML(it)}${infoHTML(it)}${castHTML(it)}${c}
-   ${!IS_TV && shareTok(it) ? '<div class="acts shout"><button class="ghost" data-act="shareout">🔗 Compartir fuera de la app</button></div>' : ''}<p class="mut small">Ver en: ${links(it).map(([n, u]) => `<a href="${esc(safeUrl(u))}" target="_blank" rel="noopener">${esc(n)}</a>`).join(' · ')}</p>${ctx === 'fam' ? commentsHTML(it) : ''}`, 'item', keep);
+   ${ctx !== 'mine' && ctx !== 'fam' && it.kind !== 'saga' ? '<div class="acts shout"><button data-act="send">Compartir…</button></div>' : ''}<p class="mut small">Ver en: ${links(it).map(([n, u]) => `<a href="${esc(safeUrl(u))}" target="_blank" rel="noopener">${esc(n)}</a>`).join(' · ')}</p>${ctx === 'fam' ? commentsHTML(it) : ''}`, 'item', keep);
   upgradeImgs($('#sheet .det'));
   if (!keep) enrich(it, false);
   loadDeep(it);
@@ -2730,7 +2724,9 @@ function openSend(obj) {
   for (const g of gs) for (const [id, m] of Object.entries(S.groups[g]?.mem || {})) if (id !== S.uid && m?.alias && !seen.has(id)) seen.set(id, { alias: m.alias, g });
   const multi = gs.length > 1, ppl = [...seen.entries()].map(([id, m]) => [id + '|' + m.g, { alias: m.alias + (multi ? ` · ${gName(m.g)}` : '') }]).sort((a, b) => a[1].alias.localeCompare(b[1].alias));
   for (const [id, alias] of contacts()) if (!seen.has(id)) ppl.push([id + '|', { alias: alias + ' · fuera de tus grupos', raw: alias }]);
-  openSheet(`<h2 style="padding-right:40px">Enviar ${it.kind === 'saga' ? 'la saga ' : ''}«${esc(it.title)}»</h2>${it.kind === 'saga' ? `<p class="mut small">Le llegan los ${it.items.length} títulos con tu orden; el de estreno lo verá también. Si la guarda, se queda una copia suya.</p>` : ''}<form data-form="send"><div class="ppl" role="group" aria-label="Para" ${ppl.length ? '' : 'hidden'}>${ppl.map(([id, m]) => `<label class="pp"><input type="checkbox" name="to" value="${esc(id)}" data-alias="${esc(m.raw || '')}"><span>${esc(m.alias)}</span></label>`).join('')}</div>
+  const L = it.kind === 'saga' || IS_TV ? null : shareLinkOf(it); S.shareL = L;
+  const ext = L ? `<div class="shext"><span class="lbl">Fuera de la app</span><div class="shrow"><button class="pri" data-act="copyshare">🔗 Copiar enlace</button><a class="shico wa" href="https://wa.me/?text=${encodeURIComponent(L.url)}" target="_blank" rel="noopener" aria-label="Compartir por WhatsApp" title="WhatsApp">${ICO_WA}</a><a class="shico tg" href="https://t.me/share/url?url=${encodeURIComponent(L.url)}" target="_blank" rel="noopener" aria-label="Compartir por Telegram" title="Telegram">${ICO_TG}</a>${navigator.share ? `<button class="shico" data-act="sysshare" aria-label="Más opciones para compartir" title="Más…">${ICO_MORE}</button>` : ''}</div><p class="mut small">Cualquiera puede abrirlo: verá el título y, si no tiene cuenta, podrá crearla para guardarlo.</p></div><span class="lbl shin">Con alguien de la app</span>` : '';
+  openSheet(`<h2 style="padding-right:40px">Compartir ${it.kind === 'saga' ? 'la saga ' : ''}«${esc(it.title)}»</h2>${ext}${it.kind === 'saga' ? `<p class="mut small">Le llegan los ${it.items.length} títulos con tu orden; el de estreno lo verá también. Si la guarda, se queda una copia suya.</p>` : ''}<form data-form="send"><div class="ppl" role="group" aria-label="Para" ${ppl.length ? '' : 'hidden'}>${ppl.map(([id, m]) => `<label class="pp"><input type="checkbox" name="to" value="${esc(id)}" data-alias="${esc(m.raw || '')}"><span>${esc(m.alias)}</span></label>`).join('')}</div>
   ${ppl.length ? '' : '<p class="mut">Todavía no hay nadie más en tus grupos. Busca a alguien de la app por su correo:</p>'}
   <label>Mensaje (opcional)<textarea name="msg" rows="3" maxlength="300" placeholder="Te va a gustar porque…"></textarea></label><button class="pri wide" type="submit" id="sendbtn" ${ppl.length ? '' : 'hidden'}>Enviar</button></form>
   <details class="fu" ${ppl.length ? '' : 'open'}><summary>Enviar a otra persona de la app</summary><form data-form="finduser" class="furow"><input name="email" type="email" placeholder="Su correo" autocomplete="off" required><button class="sm" type="submit">Buscar</button></form><div id="fuout"></div><p class="mut small">Solo encuentras a quien ya usa la app y no ha desactivado que le encuentren por correo.</p></details>`, 'send');
@@ -3071,8 +3067,8 @@ const A = {
   vote: async b => { const { id, it } = S.cur, n = +b.dataset.v, cur = myVote(fkey(it)); await vote(it, cur === n ? 0 : n); openItem('fam', id, true) },
   seen: async () => { const { id, it } = S.cur, s = it.seenBy || [], nx = s.includes(S.uid) ? s.filter(x => x !== S.uid) : [...s, S.uid]; if (await run(() => patch(FAM(), id, { seenBy: nx }))) openItem('fam', id, true) },
   send: () => openSend(),
-  shareout: () => shareOut(S.cur.it),
-  copyshare: async () => { const l = S.shareL; if (!l) return; try { await navigator.clipboard.writeText(l.txt + ' ' + l.url); toast('Enlace copiado') } catch (e) { toast('No se pudo copiar: ' + l.url) } },
+  copyshare: async () => { const l = S.shareL; if (!l) return; try { await navigator.clipboard.writeText(l.url); toast('Enlace copiado') } catch (e) { toast('No se pudo copiar: ' + l.url) } },
+  sysshare: async () => { const l = S.shareL; if (!l) return; try { await navigator.share({ url: l.url }) } catch (e) { } },
   sgsend: () => sendSaga(),
   person: b => openPerson(b.dataset.v),
   similar: () => openSimilar(),

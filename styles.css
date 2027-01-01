@@ -861,3 +861,14 @@ html.tv #mhero{display:none!important}
 .shout{margin-top:6px}
 .shu{word-break:break-all}
 a.btn{text-decoration:none}
+
+/* Compartir: fuera de la app (copiar enlace, WhatsApp, Telegram) + gente de la app */
+.shext{margin:0 0 14px;padding:12px;border-radius:var(--r);background:color-mix(in srgb,var(--ink) 5%,transparent);display:grid;gap:8px}
+.shext .lbl,.shin{font-size:12px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--mut)}
+.shin{display:block;margin:0 0 6px}
+.shext p{margin:0}
+.shrow{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.shico{width:44px;height:44px;min-height:44px;padding:0;border-radius:50%;display:inline-grid;place-items:center;border:1px solid var(--line);background:var(--card);color:var(--ink);text-decoration:none;cursor:pointer}
+.shico svg{width:22px;height:22px}
+.shico.wa{color:#1f9d55}.shico.tg{color:#229ed9}
+.shico:hover,.shico:focus-visible{border-color:currentColor}

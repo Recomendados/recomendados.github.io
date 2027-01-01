@@ -1,7 +1,7 @@
 // Últimas novedades de la app (la primera es la más reciente). Se muestran en la cinta de la parte de arriba.
 // id: único y creciente; t: texto corto (cabe en una línea del móvil); d: fecha y hora con zona (AAAA-MM-DDTHH:MM:SS+01:00); tab/act: a dónde lleva al tocarla.
 export const NOVEDADES = [
-  { id: 45, d: '2027-01-01T16:30:00+01:00', t: '🔗 Comparte un título por WhatsApp, Telegram… con un enlace, aunque no tengan la app', tab: 'mi-lista' },
+  { id: 45, d: '2027-01-01T16:30:00+01:00', t: '🔗 «Compartir…»: mándalo a alguien de la app o copia su enlace para enviarlo por donde quieras', tab: 'mi-lista' },
   { id: 44, d: '2026-12-31T17:20:00+01:00', t: '🎞️ Mini carrusel de destacados en Descubrir, como en la tele', tab: 'descubrir' },
   { id: 43, d: '2026-12-30T22:40:00+01:00', t: '🖼️ Portadas más nítidas en la ficha de cada título', tab: 'mi-lista' },
   { id: 42, d: '2026-12-30T11:22:00+01:00', t: '🏠 Toca «Recomendados» arriba para volver a Mi lista', tab: 'mi-lista' },
