@@ -1,8 +1,8 @@
 import { CONFIG } from './config.js';
 import { UNIVERSOS } from './sagas.js?v=20261221a';
-import { NOVEDADES } from './novedades.js?v=20270101c';
-import { IS_TV } from './tv.js?v=20270101c';
-import * as SN from './sintonia.js?v=20270101c';
+import { NOVEDADES } from './novedades.js?v=20270101d';
+import { IS_TV } from './tv.js?v=20270101d';
+import * as SN from './sintonia.js?v=20270101d';
 
 const FB = 'https://www.gstatic.com/firebasejs/13.4.0/';
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
@@ -373,7 +373,8 @@ function card(it, ctx) {
   // En el grupo importa quién lo añadió; en las demás listas, quién lo recomendó
   const by = ctx === 'sugg' ? (it.showWhy ? it.why : '') : ctx === 'fam' && it.addedBy ? `Añadido por ${who(it.addedBy)}` : it.by ? `Recomendado por ${it.by}` : '';
   const nc = ctx === 'fam' ? comsOf(it.id).length : 0, nn = nc ? comsNew(it.id) : 0;
-  return `<button class="card" data-act="open" data-ctx="${ctx}" data-id="${esc(it.id)}">${coverHTML(it)}${tag}<span class="t">${esc(it.title)}</span><span class="m">${edadHTML(it)}${esc(meta(it))}</span>${by ? `<span class="by">${esc(by)}</span>` : ''}${rtLine(it)}${nc ? `<span class="cm${nn ? ' cnew' : ''}">💬 ${nc}${nn ? ` · ${nn} ${nn === 1 ? 'nuevo' : 'nuevos'}` : ''}</span>` : ''}</button>`;
+  const bgb = ctx === 'mine' && bgOn() && bgIn(it) ? '<em class="bgb" title="Disponible en HBO Max Bulgaria">HBO Max 🇧🇬</em>' : '';
+  return `<button class="card${bgb ? ' hbobg' : ''}" data-act="open" data-ctx="${ctx}" data-id="${esc(it.id)}">${coverHTML(it)}${tag}${bgb}<span class="t">${esc(it.title)}</span><span class="m">${edadHTML(it)}${esc(meta(it))}</span>${by ? `<span class="by">${esc(by)}</span>` : ''}${rtLine(it)}${nc ? `<span class="cm${nn ? ' cnew' : ''}">💬 ${nc}${nn ? ` · ${nn} ${nn === 1 ? 'nuevo' : 'nuevos'}` : ''}</span>` : ''}</button>`;
 }
 const stack = `<div class="stack" aria-hidden="true">${coverHTML({ title: 'Un libro', kind: 'libro' })}${coverHTML({ title: 'Esa serie', kind: 'serie' })}${coverHTML({ title: 'La peli', kind: 'peli' })}</div>`;
 function empty(ctx, total) {
@@ -1434,14 +1435,35 @@ function loadDeep(it) {
 // Solo para la cuenta de Miguel, que tiene HBO Max de Bulgaria: se mira en JustWatch Bulgaria al abrir una ficha
 const HBO_BG_UID = 'hXs7mlgpJ9cXzJP46vK8Dhn77Ze2';
 const BG = {};
+// Resultados guardados en el dispositivo 3 días, para marcar en verde las tarjetas de «Mi lista» sin volver a preguntar
+const BGC = (() => { try { return JSON.parse(localStorage.getItem('rec.bgc') || '{}') } catch (e) { return {} } })(), BG_TTL = 3 * 864e5;
+const bgSaveC = () => { try { localStorage.setItem('rec.bgc', JSON.stringify(BGC)) } catch (e) { } };
+const bgOn = () => S.uid === HBO_BG_UID && !!JW_URL;
+function bgFetch(it) {
+  const t = tmdbType(it), f = fichaOf(it), k = fkey(it);
+  const qs = new URLSearchParams({ q: f?.origTitle || it.title || '', y: f?.year || it.year || '', imdb: f?.imdbId || '', tmdb: String(it.ref?.id || tmdbRefOf(it)?.id || ''), k: t, c: 'BG' });
+  return fetch(JW_URL + '?' + qs).then(r => r.ok ? r.json() : Promise.reject(r.status))
+    .then(j => { const o = (Array.isArray(j.offers) ? j.offers : []).filter(o => /^(HBO )?Max$/i.test(o.n) && (o.m === 'FLATRATE' || o.m === 'ADS' || o.m === 'FREE')).slice(0, 1); BG[k] = o; BGC[k] = { v: o.length ? 1 : 0, at: Date.now() }; bgSaveC(); return o });
+}
 function loadBG(it) {
-  const t = tmdbType(it), k = fkey(it); if (S.uid !== HBO_BG_UID || !JW_URL || !t || BG[k]) return;
+  const t = tmdbType(it), k = fkey(it); if (!bgOn() || !t || BG[k]) return;
   const f = fichaOf(it); if (!f?.act) return;
   BG[k] = 'cargando';
-  const qs = new URLSearchParams({ q: f.origTitle || it.title || '', y: f.year || it.year || '', imdb: f.imdbId || '', tmdb: String(it.ref?.id || tmdbRefOf(it)?.id || ''), k: t, c: 'BG' });
-  fetch(JW_URL + '?' + qs).then(r => r.ok ? r.json() : Promise.reject(r.status))
-    .then(j => { BG[k] = (Array.isArray(j.offers) ? j.offers : []).filter(o => /^(HBO )?Max$/i.test(o.n) && (o.m === 'FLATRATE' || o.m === 'ADS' || o.m === 'FREE')).slice(0, 1); if (S.cur?.it && fkey(S.cur.it) === k) refreshDetail() })
-    .catch(e => { console.warn('JustWatch BG', e); BG[k] = [] });
+  bgFetch(it).then(() => { if (S.cur?.it && fkey(S.cur.it) === k) refreshDetail(); bgRerender() }).catch(e => { console.warn('JustWatch BG', e); BG[k] = [] });
+}
+const bgIn = it => { const c = BGC[fkey(it)]; return !!c?.v && Date.now() - c.at < BG_TTL * 2 };
+// Cola en segundo plano: de dos en dos, con pausa, solo pelis y series de «Mi lista» con la ficha ya cargada
+let bgBusy = false, bgT = 0;
+const bgRerender = () => { clearTimeout(bgT); bgT = setTimeout(() => { if (S.tab === 'mi-lista') render() }, 900) };
+async function bgSweep() {
+  if (!bgOn() || bgBusy) return; bgBusy = true;
+  try {
+    const todo = S.mine.filter(it => tmdbType(it) && fichaOf(it)?.act && !BG[fkey(it)] && !(BGC[fkey(it)] && Date.now() - BGC[fkey(it)].at < BG_TTL));
+    for (let i = 0; i < todo.length; i += 2) {
+      await Promise.all(todo.slice(i, i + 2).map(it => { const k = fkey(it); BG[k] = 'cargando'; return bgFetch(it).catch(() => { BG[k] = [] }) }));
+      bgRerender(); await new Promise(r => setTimeout(r, 400));
+    }
+  } finally { bgBusy = false }
 }
 function bgHTML(it) {
   const o = BG[fkey(it)]; if (!Array.isArray(o) || !o.length) return '';
@@ -3292,8 +3314,8 @@ function startApp() {
   const C = (...p) => F.collection(db, ...p);
   unsubs.push(
     F.onSnapshot(D('perfiles', S.uid), s => { if (!s.exists()) return; S.perfil = s.data(); syncGroups() }, err),
-    F.onSnapshot(C(...P.mine()), s => { S.mine = list(s); S.loaded = true; if (!s.metadata.fromCache || S.wantOnb) setTimeout(maybeOnboard, 1200); render(); S.mineAny = true; autoDiscover(); loadCols(); setTimeout(loadBookSeries, 2500); if (!s.metadata.fromCache) { S.mineOk = true; if (S.fichasOk) refreshStale(); queueStats() } }, err),
-    F.onSnapshot(C('fichas'), s => { S.fichas = Object.fromEntries(s.docs.map(d => [d.id, d.data()])); S.fichasAny = true; autoDiscover(); if (!s.metadata.fromCache) { S.fichasOk = true; if (S.mineOk) refreshStale() } render(); refreshDetail() }, err),
+    F.onSnapshot(C(...P.mine()), s => { S.mine = list(s); S.loaded = true; if (!s.metadata.fromCache || S.wantOnb) setTimeout(maybeOnboard, 1200); render(); S.mineAny = true; autoDiscover(); loadCols(); setTimeout(loadBookSeries, 2500); if (!s.metadata.fromCache) { S.mineOk = true; if (S.fichasOk) { refreshStale(); setTimeout(bgSweep, 2500) } queueStats() } }, err),
+    F.onSnapshot(C('fichas'), s => { S.fichas = Object.fromEntries(s.docs.map(d => [d.id, d.data()])); S.fichasAny = true; autoDiscover(); if (!s.metadata.fromCache) { S.fichasOk = true; if (S.mineOk) refreshStale() } render(); refreshDetail(); if (S.mineOk) setTimeout(bgSweep, 2500) }, err),
     F.onSnapshot(F.query(C('envios'), F.where('to', '==', S.uid)), s => { S.inbox = list(s); render() }, err),
     F.onSnapshot(F.query(C('envios'), F.where('from', '==', S.uid)), s => { S.sent = list(s); render(); queueStats() }, err),
     F.onSnapshot(C(...SGP()), s => { S.mySagas = s.docs.map(d => ({ id: d.id, ...d.data() })); indexMySagas(); render(); if (S.sheet === 'saga' && !S.saga?.edit) renderSaga() }, err),

@@ -872,3 +872,7 @@ a.btn{text-decoration:none}
 .shico svg{width:22px;height:22px}
 .shico.wa{color:#1f9d55}.shico.tg{color:#229ed9}
 .shico:hover,.shico:focus-visible{border-color:currentColor}
+
+/* Solo la cuenta con HBO Max Bulgaria: en verde lo que está disponible allí */
+.card .bgb{position:absolute;right:8px;top:8px;z-index:2;font-style:normal;font-size:11px;font-weight:800;letter-spacing:.02em;padding:3px 7px;border-radius:999px;background:#1f9d55;color:#fff;box-shadow:0 2px 6px rgba(0,0,0,.35)}
+.card.hbobg .cv{box-shadow:0 0 0 3px #1f9d55}
