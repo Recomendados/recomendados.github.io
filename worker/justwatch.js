@@ -51,6 +51,10 @@ export default {
     const cache = caches.default, hit = await cache.match(key);
     if (hit) { const b = await hit.json(); return json(b, o, 200, { 'X-Cache': 'HIT' }) }
 
+    // Si JustWatch nos ha cortado hace poco, no insistir durante 10 minutos (así se recupera antes)
+    const blockKey = new Request('https://cache.local/jw-bloqueado');
+    if (await cache.match(blockKey)) return json({ error: 'JustWatch', detail: 'en pausa' }, o, 503);
+    const pause = () => ctx.waitUntil(cache.put(blockKey, new Response('1', { headers: { 'Cache-Control': 'public, max-age=600' } })));
     let data;
     try {
       const r = await fetch(GQL, {
@@ -58,7 +62,9 @@ export default {
         headers: { 'Content-Type': 'application/json', 'User-Agent': 'Mozilla/5.0 (Recomendados)' },
         body: JSON.stringify({ query: QUERY, variables: { filter: { searchQuery: q, ...(kind ? { objectTypes: [kind] } : {}) }, country, language: lang, first: 8 } }),
       });
-      data = await r.json();
+      const txt = await r.text();
+      try { data = JSON.parse(txt) } catch (e) { pause(); return json({ error: 'JustWatch', detail: 'respuesta no válida (' + r.status + ')' }, o, 502) }
+      if (r.status === 429 || r.status === 403) { pause(); return json({ error: 'JustWatch', detail: r.status }, o, 502) }
       if (!r.ok || data.errors) return json({ error: 'JustWatch', detail: (data.errors || [])[0]?.message || r.status }, o, 502);
     } catch (e) { return json({ error: 'JustWatch', detail: String(e).slice(0, 200) }, o, 502) }
 

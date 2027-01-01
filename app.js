@@ -1,8 +1,8 @@
 import { CONFIG } from './config.js';
 import { UNIVERSOS } from './sagas.js?v=20261221a';
-import { NOVEDADES } from './novedades.js?v=20270101e';
-import { IS_TV } from './tv.js?v=20270101e';
-import * as SN from './sintonia.js?v=20270101e';
+import { NOVEDADES } from './novedades.js?v=20270101f';
+import { IS_TV } from './tv.js?v=20270101f';
+import * as SN from './sintonia.js?v=20270101f';
 
 const FB = 'https://www.gstatic.com/firebasejs/13.4.0/';
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
@@ -1450,19 +1450,23 @@ function loadBG(it) {
   const t = tmdbType(it), k = fkey(it); if (!bgOn() || !t || BG[k]) return;
   const f = fichaOf(it); if (!f?.act) return;
   BG[k] = 'cargando';
-  bgFetch(it).then(() => { if (S.cur?.it && fkey(S.cur.it) === k) refreshDetail(); bgRerender() }).catch(e => { console.warn('JustWatch BG', e); BG[k] = [] });
+  bgFetch(it).then(() => { if (S.cur?.it && fkey(S.cur.it) === k) refreshDetail(); bgRerender() }).catch(e => { console.warn('JustWatch BG', e); delete BG[k] });
 }
 const bgIn = it => { const c = BGC[fkey(it)]; return !!c?.v && Date.now() - c.at < BG_TTL * 2 };
-// Cola en segundo plano: de dos en dos, con pausa, solo pelis y series de «Mi lista» con la ficha ya cargada
-let bgBusy = false, bgT = 0;
+// Cola en segundo plano, con mucha calma para no saturar JustWatch (del que dependen los enlaces de todos):
+// de una en una, cada 4 s, como mucho 25 por sesión; si falla una, se para y no vuelve a intentarlo hasta dentro de 2 horas.
+let bgBusy = false, bgT = 0, bgDone = 0;
+const bgOff = () => { try { return Date.now() < +(localStorage.getItem('rec.bgoff') || 0) } catch (e) { return false } };
 const bgRerender = () => { clearTimeout(bgT); bgT = setTimeout(() => { if (S.tab === 'mi-lista') render() }, 900) };
 async function bgSweep() {
-  if (!bgOn() || bgBusy) return; bgBusy = true;
+  if (!bgOn() || bgBusy || bgOff() || document.visibilityState !== 'visible') return; bgBusy = true;
   try {
     const todo = S.mine.filter(it => tmdbType(it) && fichaOf(it)?.act && !BG[fkey(it)] && !(BGC[fkey(it)] && Date.now() - BGC[fkey(it)].at < BG_TTL));
-    for (let i = 0; i < todo.length; i += 2) {
-      await Promise.all(todo.slice(i, i + 2).map(it => { const k = fkey(it); BG[k] = 'cargando'; return bgFetch(it).catch(() => { BG[k] = [] }) }));
-      bgRerender(); await new Promise(r => setTimeout(r, 400));
+    for (const it of todo) {
+      if (bgDone >= 25 || bgOff() || document.visibilityState !== 'visible') break;
+      const k = fkey(it); BG[k] = 'cargando'; bgDone++;
+      try { await bgFetch(it) } catch (e) { delete BG[k]; try { localStorage.setItem('rec.bgoff', String(Date.now() + 2 * 36e5)) } catch (e2) { } break }
+      bgRerender(); await new Promise(r => setTimeout(r, 4000));
     }
   } finally { bgBusy = false }
 }
