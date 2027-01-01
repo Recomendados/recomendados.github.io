@@ -1,8 +1,8 @@
 import { CONFIG } from './config.js';
 import { UNIVERSOS } from './sagas.js?v=20261221a';
-import { NOVEDADES } from './novedades.js?v=20270101b';
-import { IS_TV } from './tv.js?v=20270101b';
-import * as SN from './sintonia.js?v=20270101b';
+import { NOVEDADES } from './novedades.js?v=20270101c';
+import { IS_TV } from './tv.js?v=20270101c';
+import * as SN from './sintonia.js?v=20270101c';
 
 const FB = 'https://www.gstatic.com/firebasejs/13.4.0/';
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
@@ -1431,6 +1431,23 @@ function loadDeep(it) {
     .then(j => { DEEP[k] = Array.isArray(j.offers) ? j.offers : []; if (S.cur?.it && fkey(S.cur.it) === k) refreshDetail() })
     .catch(e => { console.warn('JustWatch', e); DEEP[k] = [] });
 }
+// Solo para la cuenta de Miguel, que tiene HBO Max de Bulgaria: se mira en JustWatch Bulgaria al abrir una ficha
+const HBO_BG_UID = 'hXs7mlgpJ9cXzJP46vK8Dhn77Ze2';
+const BG = {};
+function loadBG(it) {
+  const t = tmdbType(it), k = fkey(it); if (S.uid !== HBO_BG_UID || !JW_URL || !t || BG[k]) return;
+  const f = fichaOf(it); if (!f?.act) return;
+  BG[k] = 'cargando';
+  const qs = new URLSearchParams({ q: f.origTitle || it.title || '', y: f.year || it.year || '', imdb: f.imdbId || '', tmdb: String(it.ref?.id || tmdbRefOf(it)?.id || ''), k: t, c: 'BG' });
+  fetch(JW_URL + '?' + qs).then(r => r.ok ? r.json() : Promise.reject(r.status))
+    .then(j => { BG[k] = (Array.isArray(j.offers) ? j.offers : []).filter(o => /^(HBO )?Max$/i.test(o.n) && (o.m === 'FLATRATE' || o.m === 'ADS' || o.m === 'FREE')).slice(0, 1); if (S.cur?.it && fkey(S.cur.it) === k) refreshDetail() })
+    .catch(e => { console.warn('JustWatch BG', e); BG[k] = [] });
+}
+function bgHTML(it) {
+  const o = BG[fkey(it)]; if (!Array.isArray(o) || !o.length) return '';
+  const u = safeUrl(o[0].u), pk = appPkg('HBO Max');
+  return `<p class="plbg"><span class="mut">En Bulgaria (solo tú):</span> ${u ? `<a href="${esc(u)}" target="_blank" rel="noopener" title="Abrir en HBO Max Bulgaria" data-t="${esc(it.title)}" data-n="HBO Max"${pk ? ` data-pkg="${esc(pk)}"` : ''} data-deep="1" class="logo">` : '<span class="logo">'}🇧🇬 HBO Max${u ? '<span class="go" aria-hidden="true">↗</span></a>' : '</span>'}</p>`;
+}
 function deepUrl(it, n) {
   const o = DEEP[fkey(it)]; if (!Array.isArray(o) || !o.length) return '';
   const nn = norm(n), pn = platOf(n), m = o.find(x => norm(x.n) === nn) || (pn && o.find(x => platOf(x.n) === pn));
@@ -1453,7 +1470,7 @@ function infoHTML(it) {
   if (!book && f?.act) {
     const g = {}; (f.plataformas || []).forEach(p => (g[p.t || 'otras'] ??= []).push(p));
     const order = [['suscripción', 'Con suscripción'], ['gratis', 'Gratis'], ['alquiler', 'Alquiler'], ['compra', 'Compra']];
-    plat = `<div class="plat"><h4>Dónde verla en España</h4>${(f.plataformas || []).length ? order.filter(([k]) => g[k]).map(([k, l]) => `<p><span class="mut">${l}:</span> ${g[k].map(p => { const u = watchUrl(p.n, it, f), pk = u && appPkg(p.n), dp = !!deepUrl(it, p.n); return `<${u ? `a href="${esc(u)}" target="_blank" rel="noopener" title="Abrir en ${esc(p.n)}"${` data-t="${esc(it.title)}" data-n="${esc(p.n)}"${pk ? ` data-pkg="${esc(pk)}"` : ''}${dp ? ' data-deep="1"' : ''}`}` : 'span'} class="logo">${/^\/[\w.-]+$/.test(p.logo || '') ? `<img src="${esc(img(p.logo, 'w92'))}" alt="">` : ''}${esc(p.n)}${u ? '<span class="go" aria-hidden="true">↗</span>' : ''}</${u ? 'a' : 'span'}>` }).join('')}</p>`).join('') : '<p class="mut">Ahora mismo no está en ninguna plataforma de streaming en España.</p>'}<p class="mut small">Datos de JustWatch${f.jw ? ` · <a href="${esc(f.jw)}" target="_blank" rel="noopener">ver en JustWatch</a>` : ''}</p></div>`;
+    plat = `<div class="plat"><h4>Dónde verla en España</h4>${(f.plataformas || []).length ? order.filter(([k]) => g[k]).map(([k, l]) => `<p><span class="mut">${l}:</span> ${g[k].map(p => { const u = watchUrl(p.n, it, f), pk = u && appPkg(p.n), dp = !!deepUrl(it, p.n); return `<${u ? `a href="${esc(u)}" target="_blank" rel="noopener" title="Abrir en ${esc(p.n)}"${` data-t="${esc(it.title)}" data-n="${esc(p.n)}"${pk ? ` data-pkg="${esc(pk)}"` : ''}${dp ? ' data-deep="1"' : ''}`}` : 'span'} class="logo">${/^\/[\w.-]+$/.test(p.logo || '') ? `<img src="${esc(img(p.logo, 'w92'))}" alt="">` : ''}${esc(p.n)}${u ? '<span class="go" aria-hidden="true">↗</span>' : ''}</${u ? 'a' : 'span'}>` }).join('')}</p>`).join('') : '<p class="mut">Ahora mismo no está en ninguna plataforma de streaming en España.</p>'}${bgHTML(it)}<p class="mut small">Datos de JustWatch${f.jw ? ` · <a href="${esc(f.jw)}" target="_blank" rel="noopener">ver en JustWatch</a>` : ''}</p></div>`;
   }
   const state = busy ? '<p class="mut">Buscando datos…</p>' : S.lerr[key] ? `<p class="err">${esc(S.lerr[key])}</p>` : f?.act && !f.ref ? '<p class="mut">No encontré este título en la base de datos. Usa «Editar» para elegir el correcto.</p>' : '';
   return `<div class="info"><div class="scores">${notas}</div>${f?.sinopsis ? `<p class="syn${S.synOpen ? ' open' : ''}">${esc(f.sinopsis)}</p>${f.sinopsis.length > 220 && !S.synOpen ? '<button class="ghost sm" data-act="synmore" style="justify-self:start">Ver más</button>' : ''}` : ''}${plat}${state}
@@ -1495,7 +1512,7 @@ function openItem(ctx, id, keep) {
    ${ctx !== 'mine' && ctx !== 'fam' && it.kind !== 'saga' ? '<div class="acts shout"><button data-act="send">Compartir…</button></div>' : ''}<p class="mut small">Ver en: ${links(it).map(([n, u]) => `<a href="${esc(safeUrl(u))}" target="_blank" rel="noopener">${esc(n)}</a>`).join(' · ')}</p>${ctx === 'fam' ? commentsHTML(it) : ''}`, 'item', keep);
   upgradeImgs($('#sheet .det'));
   if (!keep) enrich(it, false);
-  loadDeep(it);
+  loadDeep(it); loadBG(it);
 }
 
 /* ---------- datos de cada título ---------- */

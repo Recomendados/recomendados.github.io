@@ -42,10 +42,12 @@ export default {
     const imdb = /^tt\d{5,12}$/.test(p.get('imdb') || '') ? p.get('imdb') : '';
     const tmdb = /^\d{1,9}$/.test(p.get('tmdb') || '') ? p.get('tmdb') : '';
     const kind = p.get('k') === 'tv' ? 'SHOW' : p.get('k') === 'movie' ? 'MOVIE' : '';
+    // País: España por defecto; Bulgaria para quien tiene HBO Max de allí (se busca por el título original)
+    const country = p.get('c') === 'BG' ? 'BG' : 'ES', lang = country === 'BG' ? 'en' : 'es';
     if (!q) return json({ error: 'falta el título' }, o, 400);
 
     // Caché de un día por consulta
-    const key = new Request(`https://cache.local/jw?q=${encodeURIComponent(norm(q))}&y=${y}&imdb=${imdb}&tmdb=${tmdb}&k=${kind}`);
+    const key = new Request(`https://cache.local/jw?q=${encodeURIComponent(norm(q))}&y=${y}&imdb=${imdb}&tmdb=${tmdb}&k=${kind}${country === 'ES' ? '' : '&c=' + country}`);
     const cache = caches.default, hit = await cache.match(key);
     if (hit) { const b = await hit.json(); return json(b, o, 200, { 'X-Cache': 'HIT' }) }
 
@@ -54,7 +56,7 @@ export default {
       const r = await fetch(GQL, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'User-Agent': 'Mozilla/5.0 (Recomendados)' },
-        body: JSON.stringify({ query: QUERY, variables: { filter: { searchQuery: q, ...(kind ? { objectTypes: [kind] } : {}) }, country: 'ES', language: 'es', first: 8 } }),
+        body: JSON.stringify({ query: QUERY, variables: { filter: { searchQuery: q, ...(kind ? { objectTypes: [kind] } : {}) }, country, language: lang, first: 8 } }),
       });
       data = await r.json();
       if (!r.ok || data.errors) return json({ error: 'JustWatch', detail: (data.errors || [])[0]?.message || r.status }, o, 502);
