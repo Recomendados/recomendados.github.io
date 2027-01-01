@@ -1,8 +1,8 @@
 import { CONFIG } from './config.js';
 import { UNIVERSOS } from './sagas.js?v=20261221a';
-import { NOVEDADES } from './novedades.js?v=20270101f';
-import { IS_TV } from './tv.js?v=20270101f';
-import * as SN from './sintonia.js?v=20270101f';
+import { NOVEDADES } from './novedades.js?v=20270101g';
+import { IS_TV } from './tv.js?v=20270101g';
+import * as SN from './sintonia.js?v=20270101g';
 
 const FB = 'https://www.gstatic.com/firebasejs/13.4.0/';
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
@@ -1426,12 +1426,29 @@ const JW_URL = 'https://recomendados-jw.recomendados-gdm.workers.dev/';
 const DEEP = {};
 function loadDeep(it) {
   const t = tmdbType(it), k = fkey(it); if (!JW_URL || !t || DEEP[k]) return;
-  const f = fichaOf(it); if (!(f?.plataformas || []).length) return;
+  const f = fichaOf(it); if (!f?.act || !f.ref) return;
   DEEP[k] = 'cargando';
-  const qs = new URLSearchParams({ q: it.title || '', y: f.year || it.year || '', imdb: f.imdbId || '', tmdb: String(it.ref.id), k: t });
+  const qs = new URLSearchParams({ q: it.title || '', y: f.year || it.year || '', imdb: f.imdbId || '', tmdb: String(it.ref?.id || f.ref.id), k: t });
   fetch(JW_URL + '?' + qs).then(r => r.ok ? r.json() : Promise.reject(r.status))
-    .then(j => { DEEP[k] = Array.isArray(j.offers) ? j.offers : []; if (S.cur?.it && fkey(S.cur.it) === k) refreshDetail() })
+    .then(j => { DEEP[k] = Array.isArray(j.offers) ? j.offers : []; if (j.title) jwReconcile(it, k, DEEP[k]); if (S.cur?.it && fkey(S.cur.it) === k) refreshDetail() })
     .catch(e => { console.warn('JustWatch', e); DEEP[k] = [] });
+}
+// TMDB recibe las plataformas de JustWatch con retraso (y la ficha se guarda hasta una semana).
+// Si JustWatch (al día) dice otra cosa, manda JustWatch: se corrige la ficha para todos.
+const JW_T = { FLATRATE: 'suscripción', FREE: 'gratis', ADS: 'gratis', RENT: 'alquiler', BUY: 'compra' };
+function jwReconcile(it, k, offers) {
+  const f = S.fichas[k]; if (!f) return;
+  const logo = n => (f.plataformas || []).find(p => norm(p.n) === norm(n) || (platOf(p.n) && platOf(p.n) === platOf(n)))?.logo || '';
+  const seen = new Set(), next = [];
+  for (const o of offers) { const t = JW_T[o.m]; if (!t || !o.n) continue; const key = o.n + '|' + t; if (seen.has(key)) continue; seen.add(key); next.push({ n: o.n, t, logo: logo(o.n) }) }
+  const sig = a => (a || []).filter(p => p.t === 'suscripción' || p.t === 'gratis').map(p => norm(p.n) + '|' + p.t).sort().join(',');
+  if (sig(next) === sig(f.plataformas)) return;
+  // Se conservan alquiler y compra de TMDB si JustWatch no los trae (solo se corrige lo que importa: suscripción y gratis)
+  const keep = next.some(p => p.t === 'alquiler' || p.t === 'compra') ? [] : (f.plataformas || []).filter(p => p.t === 'alquiler' || p.t === 'compra');
+  const plataformas = [...next, ...keep].slice(0, 40);
+  S.fichas[k] = { ...f, plataformas };
+  mergeFicha(k, { plataformas }).catch(e => console.warn('ficha', e));
+  render();
 }
 // Solo para la cuenta de Miguel, que tiene HBO Max de Bulgaria: se mira en JustWatch Bulgaria al abrir una ficha
 const HBO_BG_UID = 'hXs7mlgpJ9cXzJP46vK8Dhn77Ze2';
