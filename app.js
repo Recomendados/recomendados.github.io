@@ -247,6 +247,16 @@ async function run(fn, ok) {
 /* ---------- títulos compartidos por enlace ---------- */
 const ICO_WA = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2Zm0 18.2a8.2 8.2 0 0 1-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2Zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8-.2-.1-.4-.1-.6.1l-.8 1c-.1.2-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.3-.4.2-.4.7-1.3.1-.2 0-.3 0-.5l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.7 11.9 11.9 0 0 0 4.5 4c1.7.7 2.4.8 3.2.7.5-.1 1.5-.6 1.7-1.2.2-.6.2-1.1.2-1.2-.1-.1-.3-.2-.5-.3Z"/></svg>';
 const ICO_TG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M21.9 4.3 18.7 19.4c-.2 1-.9 1.3-1.7.8l-4.8-3.5-2.3 2.2c-.3.3-.5.5-1 .5l.3-4.9 8.9-8c.4-.3-.1-.5-.6-.2L6.5 13.2l-4.7-1.5c-1-.3-1-1 .2-1.5L20.5 3c.9-.3 1.6.2 1.4 1.3Z"/></svg>';
+// Menú de compartir del sistema: solo en pantallas táctiles (en el ordenador suele fallar sin avisar).
+// Si falla, se copia el enlace para que el botón nunca se quede sin hacer nada.
+const CAN_SYS_SHARE = !!navigator.share && matchMedia('(pointer: coarse)').matches;
+async function sysShare(data) {
+  try { if (navigator.canShare && !navigator.canShare(data)) throw new Error('canShare'); await navigator.share(data) }
+  catch (e) {
+    if (e?.name === 'AbortError') return;
+    try { await navigator.clipboard.writeText(data.url); toast('No se pudo abrir el menú de compartir: enlace copiado') } catch (e2) { toast('No se pudo compartir: ' + data.url) }
+  }
+}
 const ICO_MORE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M12 3v12M7 8l5-5 5 5M5 14v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5"/></svg>';
 const shareTok = it => { const r = tmdbRefOf(it); if (r) return (r.type === 'tv' ? 's' : 'm') + r.id; const b = it.ref?.src ? it.ref : fichaOf(it)?.ref; return b?.src === 'gb' ? 'g' + b.id : b?.src === 'ol' ? 'o' + b.id : '' };
 async function sharedItem(t) {
@@ -2725,7 +2735,7 @@ function openSend(obj) {
   const multi = gs.length > 1, ppl = [...seen.entries()].map(([id, m]) => [id + '|' + m.g, { alias: m.alias + (multi ? ` · ${gName(m.g)}` : '') }]).sort((a, b) => a[1].alias.localeCompare(b[1].alias));
   for (const [id, alias] of contacts()) if (!seen.has(id)) ppl.push([id + '|', { alias: alias + ' · fuera de tus grupos', raw: alias }]);
   const L = it.kind === 'saga' || IS_TV ? null : shareLinkOf(it); S.shareL = L;
-  const ext = L ? `<div class="shext"><span class="lbl">Fuera de la app</span><div class="shrow"><button class="pri" data-act="copyshare">🔗 Copiar enlace</button><a class="shico wa" href="https://wa.me/?text=${encodeURIComponent(L.url)}" target="_blank" rel="noopener" aria-label="Compartir por WhatsApp" title="WhatsApp">${ICO_WA}</a><a class="shico tg" href="https://t.me/share/url?url=${encodeURIComponent(L.url)}" target="_blank" rel="noopener" aria-label="Compartir por Telegram" title="Telegram">${ICO_TG}</a>${navigator.share ? `<button class="shico" data-act="sysshare" aria-label="Más opciones para compartir" title="Más…">${ICO_MORE}</button>` : ''}</div><p class="mut small">Cualquiera puede abrirlo: verá el título y, si no tiene cuenta, podrá crearla para guardarlo.</p></div><span class="lbl shin">Con alguien de la app</span>` : '';
+  const ext = L ? `<div class="shext"><span class="lbl">Fuera de la app</span><div class="shrow"><button class="pri" data-act="copyshare">🔗 Copiar enlace</button><a class="shico wa" href="https://wa.me/?text=${encodeURIComponent(L.url)}" target="_blank" rel="noopener" aria-label="Compartir por WhatsApp" title="WhatsApp">${ICO_WA}</a><a class="shico tg" href="https://t.me/share/url?url=${encodeURIComponent(L.url)}" target="_blank" rel="noopener" aria-label="Compartir por Telegram" title="Telegram">${ICO_TG}</a>${CAN_SYS_SHARE ? `<button class="shico" data-act="sysshare" aria-label="Más opciones para compartir" title="Más…">${ICO_MORE}</button>` : ''}</div><p class="mut small">Cualquiera puede abrirlo: verá el título y, si no tiene cuenta, podrá crearla para guardarlo.</p></div><span class="lbl shin">Con alguien de la app</span>` : '';
   openSheet(`<h2 style="padding-right:40px">Compartir ${it.kind === 'saga' ? 'la saga ' : ''}«${esc(it.title)}»</h2>${ext}${it.kind === 'saga' ? `<p class="mut small">Le llegan los ${it.items.length} títulos con tu orden; el de estreno lo verá también. Si la guarda, se queda una copia suya.</p>` : ''}<form data-form="send"><div class="ppl" role="group" aria-label="Para" ${ppl.length ? '' : 'hidden'}>${ppl.map(([id, m]) => `<label class="pp"><input type="checkbox" name="to" value="${esc(id)}" data-alias="${esc(m.raw || '')}"><span>${esc(m.alias)}</span></label>`).join('')}</div>
   ${ppl.length ? '' : '<p class="mut">Todavía no hay nadie más en tus grupos. Busca a alguien de la app por su correo:</p>'}
   <label>Mensaje (opcional)<textarea name="msg" rows="3" maxlength="300" placeholder="Te va a gustar porque…"></textarea></label><button class="pri wide" type="submit" id="sendbtn" ${ppl.length ? '' : 'hidden'}>Enviar</button></form>
@@ -3055,8 +3065,8 @@ const A = {
     if (!r.creator && r.ref?.src === 'tmdb') fillCreator(r, f);
   },
   copy: async b => { try { await navigator.clipboard.writeText(b.dataset.v); toast('Enlace copiado') } catch (e) { toast('No se pudo copiar') } },
-  share: async b => { try { await navigator.share({ title: 'Recomendados', text: inviteText(gName(S.g)), url: b.dataset.v }) } catch (e) { } },
-  shareinv: async b => { try { await navigator.share({ title: 'Recomendados', text: inviteText(gName(S.g)), url: b.dataset.v }) } catch (e) { } },
+  share: b => sysShare({ title: 'Recomendados', text: inviteText(gName(S.g)), url: b.dataset.v }),
+  shareinv: b => sysShare({ title: 'Recomendados', text: inviteText(gName(S.g)), url: b.dataset.v }),
   invite: () => openInvite(false),
   keep: b => keepEnv(b.dataset.id, 'mine'), tofam: b => keepEnv(b.dataset.id, 'fam'),
   envhide: async b => { const id = b.dataset.id, inc = S.inbox.some(x => x.id === id && x.to === S.uid); await run(() => patch('envios', id, inc ? { hidTo: true } : { hidFrom: true }), inc ? 'Quitada de Recibidas' : 'Quitada de Enviadas'); if (!$('#sheet').hidden) closeSheet() },
@@ -3068,7 +3078,7 @@ const A = {
   seen: async () => { const { id, it } = S.cur, s = it.seenBy || [], nx = s.includes(S.uid) ? s.filter(x => x !== S.uid) : [...s, S.uid]; if (await run(() => patch(FAM(), id, { seenBy: nx }))) openItem('fam', id, true) },
   send: () => openSend(),
   copyshare: async () => { const l = S.shareL; if (!l) return; try { await navigator.clipboard.writeText(l.url); toast('Enlace copiado') } catch (e) { toast('No se pudo copiar: ' + l.url) } },
-  sysshare: async () => { const l = S.shareL; if (!l) return; try { await navigator.share({ url: l.url }) } catch (e) { } },
+  sysshare: () => { const l = S.shareL; if (l) sysShare({ url: l.url }) },
   sgsend: () => sendSaga(),
   person: b => openPerson(b.dataset.v),
   similar: () => openSimilar(),
@@ -3351,7 +3361,7 @@ function openInvite(nuevo) {
   if (!d.codigo) { openManage(); return }
   openSheet(`<h2 style="padding-right:40px">${nuevo ? `Tu grupo «${esc(n)}» está listo 🎉` : `Invita a «${esc(n)}»`}</h2>
   <p>${nuevo ? 'Ahora invita a los tuyos: ' : ''}quien abra este enlace entra directamente en el grupo. Veréis la lista común y podréis enviaros recomendaciones.</p>
-  <div class="acts invacts"><a class="btnlink pri" href="https://wa.me/?text=${enc(inviteText(n) + link)}" target="_blank" rel="noopener">💬 Invitar por WhatsApp</a>${navigator.share ? `<button data-act="shareinv" data-v="${esc(link)}">Compartir…</button>` : ''}<button data-act="copy" data-v="${esc(link)}">Copiar enlace</button></div>
+  <div class="acts invacts"><a class="btnlink pri" href="https://wa.me/?text=${enc(inviteText(n) + link)}" target="_blank" rel="noopener">💬 Invitar por WhatsApp</a>${CAN_SYS_SHARE ? `<button data-act="shareinv" data-v="${esc(link)}">Compartir…</button>` : ''}<button data-act="copy" data-v="${esc(link)}">Copiar enlace</button></div>
   <p class="mut small">Puedes volver a invitar cuando quieras desde «Gestionar e invitar», en la pestaña del grupo.</p>
   ${nuevo ? '<div class="acts"><button class="ghost" data-act="close">Ahora no</button></div>' : ''}`, 'invitenew');
 }
@@ -3490,7 +3500,7 @@ function openManage() {
   ${adm ? fotoEd('grupo', !!gFoto(g), gAvatar(g, true), 'Sale junto al nombre del grupo. Solo la cambia quien lo administra.') : ''}
   ${adm ? `<form data-form="renamegroup"><label>Nombre del grupo<input name="nombre" maxlength="60" required value="${esc(d.nombre || '')}"></label><button class="sm" type="submit">Cambiar nombre</button></form>` : ''}
   <div class="invite"><b>Invitar a alguien</b><p class="mut small">Pásale este enlace. Entrará con su cuenta y se unirá a «${esc(gName(g))}».</p>${d.codigo ? `<code>${esc(link)}</code>
-  <div class="acts"><button class="sm" data-act="copy" data-v="${esc(link)}">Copiar enlace</button>${navigator.share ? `<button class="sm" data-act="share" data-v="${esc(link)}">Compartir…</button>` : ''}${adm ? '<button class="sm ghost" data-act="renewcode">Renovar enlace</button>' : ''}</div>${adm ? '<p class="mut small">«Renovar enlace» anula el anterior: úsalo si se ha compartido con quien no debía.</p>' : ''}` : '<p class="mut">Cargando…</p>'}</div>
+  <div class="acts"><button class="sm" data-act="copy" data-v="${esc(link)}">Copiar enlace</button>${CAN_SYS_SHARE ? `<button class="sm" data-act="share" data-v="${esc(link)}">Compartir…</button>` : ''}${adm ? '<button class="sm ghost" data-act="renewcode">Renovar enlace</button>' : ''}</div>${adm ? '<p class="mut small">«Renovar enlace» anula el anterior: úsalo si se ha compartido con quien no debía.</p>' : ''}` : '<p class="mut">Cargando…</p>'}</div>
   <h3 class="sth">Miembros (${mem.length + old.length})</h3>
   <ul class="mlist">${mem.map(([id, m]) => `<li><span class="mwho">${avatar(id, m.alias)}<b>${esc(m.alias || 'alguien')}</b>${id === S.uid ? ' (tú)' : ''}${id === d.admin ? ' <em class="adm">admin</em>' : ''}${m.publico ? ' <span class="mut small">· comparte su lista</span>' : ''}</span>${adm && id !== S.uid ? `<span class="acts"><button class="sm ghost" data-act="makeadmin" data-v="${esc(id)}">Hacer admin</button><button class="sm danger" data-act="kick" data-v="${esc(id)}">Sacar</button></span>` : ''}</li>`).join('')}${old.map(([id, m]) => `<li><span><b>${esc(m.alias || 'alguien')}</b> <span class="mut small">· aún no ha abierto la versión nueva; entrará solo al abrirla</span></span></li>`).join('')}</ul>
   <button class="ghost sm" data-act="leavegroup">Salir de «${esc(gName(g))}»</button>`, 'manage');
