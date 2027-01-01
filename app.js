@@ -1,8 +1,8 @@
 import { CONFIG } from './config.js';
 import { UNIVERSOS } from './sagas.js?v=20261221a';
-import { NOVEDADES } from './novedades.js?v=20270101d';
-import { IS_TV } from './tv.js?v=20270101d';
-import * as SN from './sintonia.js?v=20270101d';
+import { NOVEDADES } from './novedades.js?v=20270101e';
+import { IS_TV } from './tv.js?v=20270101e';
+import * as SN from './sintonia.js?v=20270101e';
 
 const FB = 'https://www.gstatic.com/firebasejs/13.4.0/';
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
@@ -364,6 +364,8 @@ function rtLine(it) {
   const f = fichaOf(it), a = avgK(fkey(it)), p = [];
   if (f?.imdb) p.push('IMDb ' + f.imdb); if (f?.gb) p.push('Google ' + f.gb); else if (f?.ol) p.push('OL ' + Number(f.ol).toFixed(1));
   const pv = provsOf(it), cw = myPlats().size ? canWatch(pv) : [];
+  // Solo la cuenta con HBO Max Bulgaria: cuenta como una de sus plataformas (si no está ya en HBO Max España)
+  if (bgOn() && tmdbType(it) && bgIn(it) && !cw.some(n => /max/i.test(n))) cw.push('HBO Max 🇧🇬');
   const subs = cw.length ? cw.slice(0, 2) : [...new Set((pv || []).filter(x => x.t === 'suscripción' || x.t === 'gratis').map(x => platOf(x.n) || x.n))].slice(0, 2);
   return (p.length || a ? `<span class="rt">${esc(p.join(' · '))}${a ? `${p.length ? ' · ' : ''}<b>App ${a.a}</b>` : ''}</span>` : '') + (subs.length ? `<span class="pl${cw.length ? ' mia' : ''}">${cw.length ? '▶ ' : ''}${esc(subs.join(', '))}</span>` : '');
 }
@@ -373,8 +375,7 @@ function card(it, ctx) {
   // En el grupo importa quién lo añadió; en las demás listas, quién lo recomendó
   const by = ctx === 'sugg' ? (it.showWhy ? it.why : '') : ctx === 'fam' && it.addedBy ? `Añadido por ${who(it.addedBy)}` : it.by ? `Recomendado por ${it.by}` : '';
   const nc = ctx === 'fam' ? comsOf(it.id).length : 0, nn = nc ? comsNew(it.id) : 0;
-  const bgb = ctx === 'mine' && bgOn() && bgIn(it) ? '<em class="bgb" title="Disponible en HBO Max Bulgaria">HBO Max 🇧🇬</em>' : '';
-  return `<button class="card${bgb ? ' hbobg' : ''}" data-act="open" data-ctx="${ctx}" data-id="${esc(it.id)}">${coverHTML(it)}${tag}${bgb}<span class="t">${esc(it.title)}</span><span class="m">${edadHTML(it)}${esc(meta(it))}</span>${by ? `<span class="by">${esc(by)}</span>` : ''}${rtLine(it)}${nc ? `<span class="cm${nn ? ' cnew' : ''}">💬 ${nc}${nn ? ` · ${nn} ${nn === 1 ? 'nuevo' : 'nuevos'}` : ''}</span>` : ''}</button>`;
+  return `<button class="card" data-act="open" data-ctx="${ctx}" data-id="${esc(it.id)}">${coverHTML(it)}${tag}<span class="t">${esc(it.title)}</span><span class="m">${edadHTML(it)}${esc(meta(it))}</span>${by ? `<span class="by">${esc(by)}</span>` : ''}${rtLine(it)}${nc ? `<span class="cm${nn ? ' cnew' : ''}">💬 ${nc}${nn ? ` · ${nn} ${nn === 1 ? 'nuevo' : 'nuevos'}` : ''}</span>` : ''}</button>`;
 }
 const stack = `<div class="stack" aria-hidden="true">${coverHTML({ title: 'Un libro', kind: 'libro' })}${coverHTML({ title: 'Esa serie', kind: 'serie' })}${coverHTML({ title: 'La peli', kind: 'peli' })}</div>`;
 function empty(ctx, total) {
