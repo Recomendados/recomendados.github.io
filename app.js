@@ -1,8 +1,8 @@
 import { CONFIG } from './config.js';
 import { UNIVERSOS } from './sagas.js?v=20261221a';
-import { NOVEDADES } from './novedades.js?v=20261231i';
-import { IS_TV } from './tv.js?v=20261231i';
-import * as SN from './sintonia.js?v=20261231i';
+import { NOVEDADES } from './novedades.js?v=20270101a';
+import { IS_TV } from './tv.js?v=20270101a';
+import * as SN from './sintonia.js?v=20270101a';
 
 const FB = 'https://www.gstatic.com/firebasejs/13.4.0/';
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
@@ -20,6 +20,11 @@ S.agrupar = true; S.orden = 'recientes'; S.soloMias = false;
 // ?bienvenida en el enlace abre la bienvenida una sola vez: se quita del enlace nada más leerlo
 // (si se quedaba, volvía a salir al recargar la app o al guardar algo en la lista)
 S.wantOnb = new URLSearchParams(location.search).has('bienvenida');
+// Enlace a un título compartido fuera de la app (#86): ?t=m603 (película), s1399 (serie), g<id> (Google Books) u o<id> (Open Library); &de=quién lo manda
+{ const u = new URL(location.href), t = u.searchParams.get('t') || '';
+  if (/^([ms]\d{1,9}|[go][A-Za-z0-9_-]{1,40})$/.test(t)) { try { sessionStorage.setItem('rec.wantT', JSON.stringify({ t, de: (u.searchParams.get('de') || '').slice(0, 40) })) } catch (e) { } }
+  if (u.searchParams.has('t') || u.searchParams.has('de')) { u.searchParams.delete('t'); u.searchParams.delete('de'); history.replaceState(history.state, '', u.pathname + u.search + u.hash) } }
+const wantT = () => { try { return JSON.parse(sessionStorage.getItem('rec.wantT') || 'null') } catch (e) { return null } };
 if (S.wantOnb) try { const u = new URL(location.href); u.searchParams.delete('bienvenida'); history.replaceState(history.state, '', u.pathname + u.search + u.hash) } catch (e) { }
 try { const p = JSON.parse(localStorage.getItem('rec.prefs2') || '{}'); if (p.kind) S.kind = p.kind; if (p.status) S.status = p.status; if (p.agrupar === false) S.agrupar = false; if (p.orden) S.orden = p.orden; if (p.soloMias) S.soloMias = true } catch (e) { }
 if (IS_TV) S.kind = 'todo';
@@ -239,11 +244,48 @@ async function run(fn, ok) {
   }
 }
 
+/* ---------- títulos compartidos por enlace ---------- */
+const shareTok = it => { const r = tmdbRefOf(it); if (r) return (r.type === 'tv' ? 's' : 'm') + r.id; const b = it.ref?.src ? it.ref : fichaOf(it)?.ref; return b?.src === 'gb' ? 'g' + b.id : b?.src === 'ol' ? 'o' + b.id : '' };
+async function sharedItem(t) {
+  const c = t[0], id = t.slice(1);
+  if (c === 'm' || c === 's') { const type = c === 's' ? 'tv' : 'movie', j = await tmdb(`/${type}/${id}`); return { kind: c === 's' ? 'serie' : 'peli', ref: { src: 'tmdb', type, id: +id }, title: j.title || j.name || '', year: (j.release_date || j.first_air_date || '').slice(0, 4), creator: '', poster: img(j.poster_path), syn: j.overview || '' } }
+  if (c === 'g') { const u = new URL('https://www.googleapis.com/books/v1/volumes/' + encodeURIComponent(id)); if (CONFIG.booksKey) u.searchParams.set('key', CONFIG.booksKey); const r = await fetch(u); if (!r.ok) throw new Error('GB ' + r.status); const i = (await r.json()).volumeInfo || {}; return { kind: 'libro', ref: { src: 'gb', id }, title: i.title || '', creator: (i.authors || []).slice(0, 2).join(', '), year: (i.publishedDate || '').slice(0, 4), poster: gbImg(i.imageLinks), syn: String(i.description || '').replace(/<[^>]+>/g, ' ') } }
+  if (c === 'o') { const r = await fetch(`https://openlibrary.org/works/${encodeURIComponent(id)}.json`); if (!r.ok) throw new Error('OL ' + r.status); const j = await r.json(); return { kind: 'libro', ref: { src: 'ol', id }, title: j.title || '', creator: '', year: '', poster: olCover(j.covers?.[0]), syn: typeof j.description === 'string' ? j.description : j.description?.value || '' } }
+  throw new Error('enlace');
+}
+// Quien abre el enlace sin haber entrado ve el título encima de la pantalla de acceso
+async function fillSharedPreview() {
+  const w = wantT(), box = $('#shprev'); if (!w || !box) return;
+  try {
+    const it = await sharedItem(w.t); if (!$('#shprev')) return;
+    box.innerHTML = `${it.poster ? `<img src="${esc(it.poster)}" alt="" referrerpolicy="no-referrer">` : ''}<div><p class="shk">${w.de ? esc(w.de) + ' te recomienda' : 'Te recomiendan'}</p><h3>${esc(it.title)}</h3><p class="mut small">${esc([(K[it.kind] || K.peli).n, it.year, it.creator].filter(Boolean).join(' · '))}</p>${it.syn ? `<p class="shs">${esc(it.syn.slice(0, 320))}${it.syn.length > 320 ? '…' : ''}</p>` : ''}<p class="small"><b>Entra o crea tu cuenta gratis</b> para guardarla en tu lista, ver dónde verla y compartir recomendaciones.</p></div>`;
+  } catch (e) { box.remove() }
+}
+// Ya dentro de la app: se abre su ficha para guardarla o puntuarla
+async function openShared() {
+  const w = wantT(); if (!w) return;
+  try { sessionStorage.removeItem('rec.wantT') } catch (e) { }
+  let it; try { it = await sharedItem(w.t) } catch (e) { return toast('No se ha podido abrir el título del enlace.') }
+  S.prev = S.prev || []; const x = { ...it, note: '', by: '', why: w.de ? `${w.de} te lo ha mandado por un enlace` : 'Te lo han mandado por un enlace', id: 'sh' + S.prev.length }; S.prev.push(x);
+  openItem('prev', x.id);
+}
+// Compartir fuera: en el móvil, el menú de compartir del sistema; en el ordenador, WhatsApp, Telegram o copiar
+function shareLinkOf(it) { const t = shareTok(it); if (!t) return null; const de = S.perfil?.alias || ''; const url = JW_URL.replace(/\/$/, '') + '/t/' + t + (de ? '?de=' + encodeURIComponent(de) : ''); const txt = `${de ? de + ' te recomienda' : 'Te recomiendo'} «${it.title}»${it.year ? ' (' + it.year + ')' : ''}`; return { url, txt } }
+async function shareOut(it) {
+  const l = shareLinkOf(it); if (!l) return toast('Este título no tiene enlace para compartir.');
+  if (navigator.share && matchMedia('(pointer:coarse)').matches) { try { await navigator.share({ title: it.title, text: l.txt, url: l.url }); return } catch (e) { if (e?.name === 'AbortError') return } }
+  openSheet(`<h2 style="padding-right:40px">Compartir «${esc(it.title)}»</h2><p class="mut">Cualquiera puede abrir el enlace: verá el título y, si no tiene cuenta, podrá crearla para guardarlo.</p>
+  <div class="acts"><a class="btn pri" href="https://wa.me/?text=${encodeURIComponent(l.txt + ' ' + l.url)}" target="_blank" rel="noopener">WhatsApp</a><a class="btn" href="https://t.me/share/url?url=${encodeURIComponent(l.url)}&text=${encodeURIComponent(l.txt)}" target="_blank" rel="noopener">Telegram</a><button data-act="copyshare">Copiar enlace</button></div>
+  <p class="mut small shu">${esc(l.url)}</p>`, 'shareout');
+  S.shareL = l;
+}
+
 /* ---------- pantallas de acceso ---------- */
 const gate = html => { $('#gate').innerHTML = `<div class="box">${html}</div>`; $('#gate').hidden = false; $('#app').hidden = true };
 const GLOGO = '<svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.1H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.6-.4-3.9z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.1H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.6-.4-3.9z"/></svg>';
 function showLogin(msg, mode = 'in', email = '', ok = false) {
-  gate(`<h2>Entra para empezar</h2><p class="mut">Con tu cuenta de Google o con cualquier email. Solo sirve para saber quién eres: tus listas se guardan a tu nombre.</p>
+  const sh = wantT() && !IS_TV;
+  gate(`${sh ? '<div id="shprev" class="shprev"><p class="mut small">Cargando el título que te han mandado…</p></div>' : ''}<h2>Entra para empezar</h2><p class="mut">Con tu cuenta de Google o con cualquier email. Solo sirve para saber quién eres: tus listas se guardan a tu nombre.</p>
   ${IS_TV ? '<button class="gbtn" data-act="tvlogin">📱 Entrar con el móvil (cuenta de Google)</button>' : `<button class="gbtn" data-act="login">${GLOGO} Entrar con Google</button>`}
   <p class="mut small">o con email y contraseña</p>
   <form data-form="email" data-mode="${mode}"><label>Email<input name="email" type="email" autocomplete="email" required value="${esc(email)}"></label>
@@ -251,6 +293,7 @@ function showLogin(msg, mode = 'in', email = '', ok = false) {
   <button class="pri wide" type="submit">${mode === 'up' ? 'Crear cuenta' : 'Entrar'}</button></form>
   <div class="acts" style="justify-content:center"><button class="ghost sm" data-act="mode" data-v="${mode === 'up' ? 'in' : 'up'}">${mode === 'up' ? 'Ya tengo cuenta' : 'Crear cuenta nueva'}</button>${mode === 'up' ? '' : '<button class="ghost sm" data-act="reset">He olvidado la contraseña</button>'}</div>
   ${msg ? `<p class="${ok ? 'linked' : 'err'}">${esc(msg)}</p>` : ''}`);
+  if (sh) fillSharedPreview();
 }
 const AUTH_ERR = { 'auth/invalid-credential': 'Email o contraseña incorrectos.', 'auth/wrong-password': 'Email o contraseña incorrectos.', 'auth/user-not-found': 'Email o contraseña incorrectos.', 'auth/invalid-login-credentials': 'Email o contraseña incorrectos.', 'auth/email-already-in-use': 'Ya hay una cuenta con ese email. Pulsa «Ya tengo cuenta».', 'auth/weak-password': 'La contraseña debe tener al menos 8 caracteres.', 'auth/password-does-not-meet-requirements': 'La contraseña debe tener al menos 8 caracteres.', 'auth/invalid-email': 'Ese email no es válido.', 'auth/too-many-requests': 'Demasiados intentos. Espera un poco y vuelve a probar.', 'auth/network-request-failed': 'Sin conexión. Revisa internet.' };
 async function emailAuth(f) {
@@ -1445,7 +1488,7 @@ function openItem(ctx, id, keep) {
   if (c && ['sugg', 'prev', 'inbox', 'other'].includes(ctx)) { top = c.replace('<div class="acts">', '<div class="acts qa">') + top; c = '' }
   openSheet(`<div class="det">${posterOf(it) ? `<button class="cvbtn" data-act="zoom" aria-label="Ver la portada a pantalla completa">${coverHTML(it, true)}</button>` : coverHTML(it)}<div><span class="kind">${edadHTML(it)}${k.n}${(it.year || f?.year) ? ' · ' + esc(it.year || f.year) : ''}</span>${it.kind !== 'libro' && edadOf(it) != null ? `<span class="mut small">${edadOf(it) ? esc(EDAD_T[edadOf(it)] || '') : 'Sin calificación por edades en España'}</span>` : ''}<h2>${esc(it.title)}</h2>${(it.creator || f?.creator) ? `<p class="m">${creatorLinks(it, String(it.creator || f.creator))}</p>` : ''}${line ? `<p class="by">${esc(line)}</p>` : ''}</div><div class="drest"><div id="shv" hidden></div><div class="dlinks">${sagaLinkOrAdd(it, ctx)}${trailerOf(it) ? `<button class="dlink" data-act="trailer">${DI.play}<span>Tráiler</span></button>` : ''}<button class="dlink" data-act="similar">${DI.sim}<span>Similares</span></button></div>
    ${it.note ? `<p class="note">${esc(it.note)}</p>` : ''}${top ? `<div class="mine">${top}</div>` : ''}${probHTML(it)}</div></div>${clipsHTML(it)}${infoHTML(it)}${castHTML(it)}${c}
-   <p class="mut small">Ver en: ${links(it).map(([n, u]) => `<a href="${esc(safeUrl(u))}" target="_blank" rel="noopener">${esc(n)}</a>`).join(' · ')}</p>${ctx === 'fam' ? commentsHTML(it) : ''}`, 'item', keep);
+   ${!IS_TV && shareTok(it) ? '<div class="acts shout"><button class="ghost" data-act="shareout">🔗 Compartir fuera de la app</button></div>' : ''}<p class="mut small">Ver en: ${links(it).map(([n, u]) => `<a href="${esc(safeUrl(u))}" target="_blank" rel="noopener">${esc(n)}</a>`).join(' · ')}</p>${ctx === 'fam' ? commentsHTML(it) : ''}`, 'item', keep);
   upgradeImgs($('#sheet .det'));
   if (!keep) enrich(it, false);
   loadDeep(it);
@@ -3028,6 +3071,8 @@ const A = {
   vote: async b => { const { id, it } = S.cur, n = +b.dataset.v, cur = myVote(fkey(it)); await vote(it, cur === n ? 0 : n); openItem('fam', id, true) },
   seen: async () => { const { id, it } = S.cur, s = it.seenBy || [], nx = s.includes(S.uid) ? s.filter(x => x !== S.uid) : [...s, S.uid]; if (await run(() => patch(FAM(), id, { seenBy: nx }))) openItem('fam', id, true) },
   send: () => openSend(),
+  shareout: () => shareOut(S.cur.it),
+  copyshare: async () => { const l = S.shareL; if (!l) return; try { await navigator.clipboard.writeText(l.txt + ' ' + l.url); toast('Enlace copiado') } catch (e) { toast('No se pudo copiar: ' + l.url) } },
   sgsend: () => sendSaga(),
   person: b => openPerson(b.dataset.v),
   similar: () => openSimilar(),
@@ -3218,6 +3263,7 @@ function stopSubs() { unsubs.forEach(u => u()); unsubs = []; S.otherUnsub?.(); S
 function startApp() {
   if (S.inviteNew) { S.inviteNew = false; setTimeout(() => openInvite(true), 400) }
   $('#gate').hidden = true; $('#app').hidden = false; route();
+  if (wantT()) setTimeout(openShared, 700);
   const list = s => s.docs.map(d => ({ id: d.id, ...d.data() }));
   const err = e => { console.warn(e); note(e?.code === 'permission-denied' ? 'No tienes acceso a estos datos.' : 'No se pudieron cargar algunos datos.') };
   const C = (...p) => F.collection(db, ...p);

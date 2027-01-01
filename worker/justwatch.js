@@ -36,6 +36,7 @@ export default {
     if (req.method === 'OPTIONS') return new Response(null, { headers: cors(o) });
     const url = new URL(req.url), p = url.searchParams;
     if (url.pathname === '/tv/code' || url.pathname === '/tv/token') return tvAuth(req, url.pathname, o, env);
+    if (url.pathname.startsWith('/t/')) return sharePage(url, ctx);
     if (req.method !== 'GET') return json({ error: 'método' }, o, 405);
     const q = (p.get('q') || '').slice(0, 120).trim(), y = +p.get('y') || 0;
     const imdb = /^tt\d{5,12}$/.test(p.get('imdb') || '') ? p.get('imdb') : '';
@@ -97,4 +98,55 @@ async function tvAuth(req, path, o, env) {
   const j = await r.json().catch(() => ({}));
   if (path === '/tv/code') return json(r.ok ? { device_code: j.device_code, user_code: j.user_code, url: j.verification_url, expires_in: j.expires_in, interval: j.interval } : { error: j.error || r.status }, o, r.ok ? 200 : 502);
   return json(j.id_token ? { id_token: j.id_token } : { error: j.error || 'error' }, o, 200);
+}
+
+// Enlace para compartir un título fuera de la app (#86): /t/m603?de=Miguel
+// Da a WhatsApp, Telegram, etc. la portada y el título (Open Graph) y lleva a la persona a la app, a la ficha de ese título.
+// La clave de TMDB es la misma clave pública (de solo lectura) que usa la app en el navegador.
+const APP = 'https://recomendados.github.io/';
+const TMDB_KEY = '95fe8c79675782797092b13316eab5da';
+const BOOKS_KEY = 'AIzaSyC3d6pKw8SylsyQcSpiQJ6g-v1CY8mJIRU';
+const esc = s => String(s || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+async function titleInfo(t) {
+  const c = t[0], id = t.slice(1);
+  if (c === 'm' || c === 's') {
+    const r = await fetch(`https://api.themoviedb.org/3/${c === 's' ? 'tv' : 'movie'}/${id}?api_key=${TMDB_KEY}&language=es-ES`, { cf: { cacheTtl: 86400 } });
+    if (!r.ok) return null; const j = await r.json();
+    return { title: j.title || j.name, year: (j.release_date || j.first_air_date || '').slice(0, 4), kind: c === 's' ? 'Serie' : 'Película', desc: j.overview, img: j.poster_path ? 'https://image.tmdb.org/t/p/w500' + j.poster_path : '' };
+  }
+  if (c === 'g') {
+    const r = await fetch(`https://www.googleapis.com/books/v1/volumes/${encodeURIComponent(id)}?key=${BOOKS_KEY}`, { cf: { cacheTtl: 86400 } });
+    if (!r.ok) return null; const i = (await r.json()).volumeInfo || {}, l = i.imageLinks || {};
+    return { title: i.title, year: (i.publishedDate || '').slice(0, 4), kind: 'Libro' + ((i.authors || []).length ? ' de ' + i.authors.slice(0, 2).join(', ') : ''), desc: String(i.description || '').replace(/<[^>]+>/g, ' '), img: (l.thumbnail || l.smallThumbnail || '').replace(/^http:/, 'https:').replace('&edge=curl', '') };
+  }
+  if (c === 'o') {
+    const r = await fetch(`https://openlibrary.org/works/${encodeURIComponent(id)}.json`, { cf: { cacheTtl: 86400 } });
+    if (!r.ok) return null; const j = await r.json();
+    return { title: j.title, year: '', kind: 'Libro', desc: typeof j.description === 'string' ? j.description : j.description?.value, img: j.covers?.[0] ? `https://covers.openlibrary.org/b/id/${j.covers[0]}-L.jpg` : '' };
+  }
+  return null;
+}
+async function sharePage(url, ctx) {
+  const t = url.pathname.slice(3), de = (url.searchParams.get('de') || '').slice(0, 40);
+  if (!/^([ms]\d{1,9}|[go][A-Za-z0-9_-]{1,40})$/.test(t)) return Response.redirect(APP, 302);
+  const cache = caches.default, key = new Request(url.toString());
+  const hit = await cache.match(key); if (hit) return hit;
+  const info = await titleInfo(t).catch(() => null);
+  const go = APP + '?t=' + encodeURIComponent(t) + (de ? '&de=' + encodeURIComponent(de) : '');
+  const name = info?.title || 'un título';
+  const head = `${de ? de + ' te recomienda' : 'Te recomiendan'} «${name}»${info?.year ? ' (' + info.year + ')' : ''}`;
+  const desc = [info?.kind, (info?.desc || '').replace(/\s+/g, ' ').trim().slice(0, 200)].filter(Boolean).join(' · ') || 'Libros, series y películas que no queremos olvidar.';
+  const imgU = info?.img || APP + 'og.jpg';
+  const html = `<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>${esc(head)} · Recomendados</title>
+<meta property="og:type" content="website"><meta property="og:site_name" content="Recomendados">
+<meta property="og:title" content="${esc(head)}"><meta property="og:description" content="${esc(desc)}">
+<meta property="og:image" content="${esc(imgU)}"><meta property="og:url" content="${esc(url.toString())}">
+<meta name="twitter:card" content="summary"><meta name="description" content="${esc(desc)}">
+<meta http-equiv="refresh" content="0;url=${esc(go)}"><link rel="canonical" href="${esc(go)}">
+<style>body{font-family:system-ui,sans-serif;background:#d7263d;color:#fff;display:grid;place-items:center;min-height:100vh;margin:0;text-align:center}a{color:#fff}</style></head>
+<body><p>Abriendo <a href="${esc(go)}">${esc(name)} en Recomendados</a>…</p><script>location.replace(${JSON.stringify(go)})</script></body></html>`;
+  const res = new Response(html, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'public, max-age=86400', 'X-Robots-Tag': 'noindex' } });
+  if (info) ctx.waitUntil(cache.put(key, res.clone()));
+  return res;
 }

@@ -850,3 +850,14 @@ html.tv #festw{display:none!important}
 .mhd button:focus-visible{outline:2px solid #fff;border-radius:4px}
 @media(min-width:700px){.mhc{height:150px}.mhi{left:22px;right:46%}.mhi b{font-size:21px}.mhbg{inset:0 0 0 40%}.mhsh{background:linear-gradient(90deg,#15131f 40%,rgba(21,19,31,.7) 56%,rgba(21,19,31,0) 85%)}.mhd{left:22px}}
 html.tv #mhero{display:none!important}
+
+/* Título compartido por enlace (#86) */
+.shprev{display:flex;gap:14px;align-items:flex-start;text-align:left;margin:0 0 18px;padding:12px;border-radius:var(--r);background:color-mix(in srgb,var(--acc) 12%,transparent);border:1px solid color-mix(in srgb,var(--acc) 35%,transparent)}
+.shprev img{width:84px;height:126px;object-fit:cover;border-radius:8px;flex:none;box-shadow:0 4px 14px -6px rgba(0,0,0,.5)}
+.shprev h3{margin:2px 0 2px;font-size:20px;line-height:1.15}
+.shprev .shk{margin:0;font-size:12px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--red)}
+.shprev .shs{margin:6px 0;font-size:14px;line-height:1.4;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
+.shprev p{margin:4px 0}
+.shout{margin-top:6px}
+.shu{word-break:break-all}
+a.btn{text-decoration:none}
